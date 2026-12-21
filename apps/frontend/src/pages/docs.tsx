@@ -156,7 +156,7 @@ function DocsPageInner({ workspaceId }: { workspaceId: string }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-11 w-11 shrink-0 text-muted-foreground sm:h-8 sm:w-8"
+                className="shrink-0 text-muted-foreground"
                 aria-label="New doc"
                 disabled={createDoc.pending}
                 onClick={() => void createDoc.run()}
@@ -294,8 +294,7 @@ function FilterMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant={selected === null ? "ghost" : "secondary"}
-          size="sm"
-          className="h-9 min-w-0 gap-1 px-2.5 text-xs"
+          className="min-w-0 gap-1 px-2.5 text-xs"
           aria-label={selected === null ? `Filter by ${name.toLowerCase()}` : `${name}: ${valueLabel}`}
         >
           <span className="max-w-[7rem] truncate">{selected === null ? name : valueLabel}</span>
@@ -441,7 +440,7 @@ function DocsEmpty({ kind, clearHref }: { kind: keyof typeof EMPTY_COPY; clearHr
         <p className="max-w-[28ch] text-xs text-muted-foreground">{body}</p>
       </div>
       {clearHref && (
-        <Link to={clearHref} replace className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <Link to={clearHref} replace className={buttonVariants({ variant: "outline", size: "md" })}>
           Clear filters
         </Link>
       )}

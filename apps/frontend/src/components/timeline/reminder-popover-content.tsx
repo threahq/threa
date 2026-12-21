@@ -160,7 +160,6 @@ export function ReminderPopoverContent({
             />
             <div className="flex justify-end">
               <Button
-                size="sm"
                 onClick={handleCustom}
                 disabled={!customDate || !customTime || saveMutation.isPending || updateMutation.isPending}
               >
@@ -235,7 +234,6 @@ function PopoverMenuButton({ children, onClick, className, menu }: PopoverMenuBu
   return (
     <Button
       variant="ghost"
-      size="sm"
       onClick={onClick}
       className={cn("w-full justify-start gap-2 h-auto px-2 py-1.5 text-sm font-normal", className)}
     >

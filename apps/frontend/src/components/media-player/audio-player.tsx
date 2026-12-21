@@ -46,7 +46,8 @@ export interface AudioPlayerProps {
   ref?: React.Ref<MediaKeyHandle>
 }
 
-const iconButtonClass = "h-10 w-10 shrink-0 rounded-full"
+const iconButtonClass = "shrink-0 rounded-full"
+const STAGE_PLAY_BUTTON = "size-12"
 
 function SpeedMenu({ rate }: { rate: number }) {
   const label = formatPlaybackRate(rate)
@@ -54,8 +55,9 @@ function SpeedMenu({ rate }: { rate: number }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          size="lg"
           variant="ghost"
-          className="h-10 min-w-10 shrink-0 rounded-control px-2 text-xs font-medium tabular-nums"
+          className="min-w-10 shrink-0 rounded-control px-2 text-xs font-medium tabular-nums"
           aria-label={`Playback speed ${label}`}
         >
           {label}
@@ -93,7 +95,7 @@ function DownloadButton({ filename, onDownload, onDownloadProcessed }: DownloadB
   const button = (
     <Button
       variant="ghost"
-      size="icon"
+      size="icon-lg"
       className={iconButtonClass}
       aria-label={`Download ${filename}`}
       disabled={busy}
@@ -241,8 +243,8 @@ export function AudioPlayer({
   const playButton = (
     <Button
       variant="secondary"
-      size="icon"
-      className={cn("shrink-0 rounded-full", stage ? "h-12 w-12" : "h-10 w-10")}
+      size="icon-lg"
+      className={cn(iconButtonClass, stage && STAGE_PLAY_BUTTON)}
       aria-label={playing ? "Pause" : "Play"}
       disabled={playDisabled}
       onClick={handlePlay}
@@ -316,7 +318,7 @@ export function AudioPlayer({
           {onExpand && (
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-lg"
               className={iconButtonClass}
               aria-label={`Open ${filename}`}
               onClick={onExpand}

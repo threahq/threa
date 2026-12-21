@@ -588,7 +588,7 @@ function SidebarCreateButton({ actions, isTouch }: { actions: SidebarActionItem[
       <>
         <Button
           variant="ghost"
-          size="icon"
+          size="icon-lg"
           className={CREATE_BUTTON_CLASS}
           data-state={open ? "open" : "closed"}
           aria-haspopup="dialog"
@@ -616,7 +616,7 @@ function SidebarCreateButton({ actions, isTouch }: { actions: SidebarActionItem[
       align="end"
       contentClassName="w-56"
       trigger={
-        <Button variant="ghost" size="icon" className={CREATE_BUTTON_CLASS} aria-label="New">
+        <Button variant="ghost" size="icon-lg" className={CREATE_BUTTON_CLASS} aria-label="New">
           <SidebarCreateButtonFace />
         </Button>
       }

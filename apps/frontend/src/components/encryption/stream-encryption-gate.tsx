@@ -59,7 +59,7 @@ function GatePanel({ kind, pending, onAction }: { kind: "setup" | "unlock"; pend
             : "Unlock with your passphrase to read and write messages. Your messages stay encrypted on the server."}
         </p>
       </div>
-      <Button onClick={onAction} disabled={pending} className="gap-1.5">
+      <Button size="lg" onClick={onAction} disabled={pending} className="gap-1.5">
         {isSetup ? (
           <ShieldPlus className="h-4 w-4" aria-hidden="true" />
         ) : (

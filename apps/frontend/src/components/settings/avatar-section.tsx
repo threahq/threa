@@ -79,7 +79,6 @@ export function AvatarSection({ workspaceId, userName, avatarUrl }: AvatarSectio
         />
         <Button
           variant="outline"
-          size="sm"
           className={cn("flex-1", SETTING_CONTROL_HEIGHT)}
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
@@ -90,7 +89,6 @@ export function AvatarSection({ workspaceId, userName, avatarUrl }: AvatarSectio
         {avatarUrl && (
           <Button
             variant="ghost"
-            size="sm"
             onClick={handleRemove}
             disabled={uploading || removeAvatar.isPending}
             className={cn("text-muted-foreground", SETTING_CONTROL_HEIGHT)}

@@ -111,7 +111,9 @@ export function CreateInviteLinkDialog({
               Copy this link now. It cannot be shown again after you close this dialog.
             </p>
             <ResponsiveDialogFooter>
-              <Button onClick={close}>Done</Button>
+              <Button size="lg" onClick={close}>
+                Done
+              </Button>
             </ResponsiveDialogFooter>
           </div>
         ) : (
@@ -130,10 +132,10 @@ export function CreateInviteLinkDialog({
               </p>
             )}
             <ResponsiveDialogFooter>
-              <Button variant="outline" onClick={close}>
+              <Button size="lg" variant="outline" onClick={close}>
                 Cancel
               </Button>
-              <Button onClick={submit} disabled={createMutation.isPending}>
+              <Button size="lg" onClick={submit} disabled={createMutation.isPending}>
                 <LinkIcon className="mr-2 h-4 w-4" />
                 {createMutation.isPending ? "Creating..." : "Create link"}
               </Button>

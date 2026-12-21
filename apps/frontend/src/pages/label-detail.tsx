@@ -214,7 +214,7 @@ function LabelHero({
           )}
         </div>
         {canEdit && (
-          <Button size="sm" variant="outline" className="h-8 shrink-0 gap-1.5 px-2.5 text-xs" onClick={onEdit}>
+          <Button variant="outline" className="shrink-0 gap-1.5 px-2.5 text-xs" onClick={onEdit}>
             <EditIcon className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Edit</span>
           </Button>
@@ -366,7 +366,7 @@ function NotFound({ workspaceId }: { workspaceId: string }) {
       <p className="mt-1 max-w-md text-sm text-muted-foreground">
         This label may have been deleted or is no longer shared with you.
       </p>
-      <Link to={`/w/${workspaceId}/labels`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4")}>
+      <Link to={`/w/${workspaceId}/labels`} className={cn(buttonVariants({ variant: "outline", size: "md" }), "mt-4")}>
         Back to labels
       </Link>
     </div>

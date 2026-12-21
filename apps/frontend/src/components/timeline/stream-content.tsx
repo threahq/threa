@@ -3009,7 +3009,7 @@ function BatchSelectionBar({ count, onCancel }: { count: number; onCancel: () =>
         <span className="truncate">{hint}</span>
       </div>
 
-      <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={onCancel} aria-label="Cancel selection">
+      <Button variant="ghost" size="icon-sm" className="shrink-0" onClick={onCancel} aria-label="Cancel selection">
         <X className="h-3.5 w-3.5" />
       </Button>
     </div>
@@ -3068,7 +3068,7 @@ function SplitSelectionBar({
           <DropdownMenuTrigger asChild>
             <Button
               size="sm"
-              className="h-7 gap-1.5"
+              className="gap-1.5"
               disabled={disabled}
               aria-label="Move selected messages to a conversation"
             >
@@ -3110,14 +3110,7 @@ function SplitSelectionBar({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          disabled={busy}
-          onClick={onCancel}
-          aria-label="Cancel selection"
-        >
+        <Button variant="ghost" size="icon-sm" disabled={busy} onClick={onCancel} aria-label="Cancel selection">
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>

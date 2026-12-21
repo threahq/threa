@@ -51,7 +51,7 @@ export function JoinChannelBar({
           {streamName}
         </span>
       </div>
-      <Button onClick={handleJoin} disabled={isJoining} size="sm">
+      <Button onClick={handleJoin} disabled={isJoining}>
         {isJoining ? "Joining..." : `Join ${noun}`}
       </Button>
       {error && <p className="text-xs text-destructive">{error}</p>}

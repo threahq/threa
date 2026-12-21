@@ -142,11 +142,11 @@ function DetailBody({
       <p className="text-sm text-muted-foreground">{explanation}</p>
       <div className={cn("flex gap-2", compact ? "flex-col-reverse" : "justify-end")}>
         {alternative && (
-          <Button type="button" variant="outline" size={compact ? "default" : "sm"} onClick={onAlternative}>
+          <Button type="button" variant="outline" size={compact ? "lg" : "md"} onClick={onAlternative}>
             {alternative.full}
           </Button>
         )}
-        <Button type="button" size={compact ? "default" : "sm"} onClick={onPrimary} autoFocus={!compact}>
+        <Button type="button" size={compact ? "lg" : "md"} onClick={onPrimary} autoFocus={!compact}>
           {copy.primary.full}
         </Button>
       </div>

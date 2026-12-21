@@ -138,10 +138,10 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
         </div>
 
         <div className="border-t border-border px-4 sm:px-6 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] flex items-center justify-end gap-2 bg-muted/30">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button size="sm" onClick={handleSave} disabled={!canSave || updateMutation.isPending} className="min-w-20">
+          <Button onClick={handleSave} disabled={!canSave || updateMutation.isPending} className="min-w-20">
             {updateMutation.isPending ? (
               <>
                 <LoaderCircle className="h-3.5 w-3.5 animate-spin" />

@@ -81,7 +81,7 @@ export function DocTitle({ workspaceId, docId, canWrite, onSubmit, className }: 
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-lg"
               aria-label="Regenerate title"
               className="-my-0.5 ml-auto"
               disabled={regeneration.isPending}

@@ -490,8 +490,8 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
   const triggerElement = trigger ?? (
     <Button
       variant="outline"
-      size="icon"
-      className={cn("h-6 w-6 shadow-sm hover:border-primary/30 text-muted-foreground shrink-0", triggerClassName)}
+      size="icon-xs"
+      className={cn("shadow-sm hover:border-primary/30 text-muted-foreground shrink-0", triggerClassName)}
       aria-label="Add reaction"
     >
       <SmilePlus className="h-3.5 w-3.5" />

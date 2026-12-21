@@ -192,7 +192,7 @@ export function UserSetupPage() {
             </p>
           )}
 
-          <Button className="w-full" onClick={() => setupMutation.mutate()} disabled={!canSubmit}>
+          <Button size="lg" className="w-full" onClick={() => setupMutation.mutate()} disabled={!canSubmit}>
             {setupMutation.isPending ? "Setting up..." : "Complete Setup"}
           </Button>
         </div>

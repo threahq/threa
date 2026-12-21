@@ -60,7 +60,7 @@ export function OlderModelHint({
       <Button
         type="button"
         size="sm"
-        className={cn("h-7 shrink-0 px-3 text-xs", COARSE_ROW)}
+        className="shrink-0 px-3 text-xs"
         aria-describedby={textId}
         onClick={() => onSwitch(successor.id)}
       >

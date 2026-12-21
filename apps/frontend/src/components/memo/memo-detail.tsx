@@ -250,10 +250,10 @@ function MemoEditForm({
       </div>
 
       <div className="flex items-center gap-2">
-        <Button size="sm" onClick={handleSave} disabled={!canSave}>
+        <Button onClick={handleSave} disabled={!canSave}>
           Save
         </Button>
-        <Button size="sm" variant="ghost" onClick={onDone} disabled={controls.isMutating}>
+        <Button variant="ghost" onClick={onDone} disabled={controls.isMutating}>
           Cancel
         </Button>
       </div>
@@ -320,7 +320,7 @@ function CopyMemoLinkButton({ workspaceId, memoId }: { workspaceId: string; memo
     <Button
       size="sm"
       variant="ghost"
-      className={cn("h-7 gap-1.5 px-2 text-xs", copied && "text-emerald-500")}
+      className={cn("gap-1.5 px-2 text-xs", copied && "text-emerald-500")}
       onClick={() => void handleCopy()}
       aria-label={copied ? "Copy link, copied" : undefined}
     >
@@ -404,12 +404,7 @@ export function MemoDetailContent({
               <CopyMemoLinkButton workspaceId={workspaceId} memoId={data.memo.id} />
               {edit && (
                 <>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 gap-1.5 px-2 text-xs"
-                    onClick={() => setIsEditing(true)}
-                  >
+                  <Button size="sm" variant="ghost" className="gap-1.5 px-2 text-xs" onClick={() => setIsEditing(true)}>
                     <EditIcon className="h-3 w-3" />
                     Edit
                   </Button>
@@ -417,7 +412,7 @@ export function MemoDetailContent({
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-7 gap-1.5 px-2 text-xs"
+                      className="gap-1.5 px-2 text-xs"
                       disabled={edit.isMutating}
                       onClick={() => void edit.onUnarchive()}
                     >
@@ -429,7 +424,7 @@ export function MemoDetailContent({
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
+                      className="gap-1.5 px-2 text-xs text-muted-foreground"
                       disabled={edit.isMutating}
                       onClick={() => void edit.onArchive()}
                     >
@@ -442,7 +437,7 @@ export function MemoDetailContent({
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 gap-1.5 px-2 text-xs text-destructive hover:text-destructive"
+                        className="gap-1.5 px-2 text-xs text-destructive hover:text-destructive"
                         disabled={edit.isMutating}
                         onClick={() => setConfirmDeleteOpen(true)}
                       >

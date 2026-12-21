@@ -97,7 +97,7 @@ export function ConnectionStatus() {
           {state === "storage" && "Storage reconnecting"}
         </span>
         {state === "disconnected" && (
-          <Button variant="ghost" size="sm" className="pointer-events-auto shrink-0" onClick={retryConnection}>
+          <Button variant="ghost" className="pointer-events-auto shrink-0" onClick={retryConnection}>
             Try again
           </Button>
         )}

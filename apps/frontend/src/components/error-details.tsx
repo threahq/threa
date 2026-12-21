@@ -36,8 +36,8 @@ export function ErrorDetails({ text, className }: ErrorDetailsProps) {
       <div className="relative mt-2">
         <Button
           variant="ghost"
-          size="icon"
-          className="absolute top-1 right-1 h-6 w-6 z-10"
+          size="icon-xs"
+          className="absolute top-1 right-1 z-10"
           onClick={handleCopy}
           aria-label="Copy error details"
         >

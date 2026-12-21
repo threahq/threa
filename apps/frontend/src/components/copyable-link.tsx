@@ -31,7 +31,6 @@ export function CopyableLink({ url, label }: { url: string; label: string }) {
         />
         <Button
           type="button"
-          size="sm"
           variant="outline"
           onClick={() => void copy()}
           aria-label={copied ? "Copied" : "Copy link"}

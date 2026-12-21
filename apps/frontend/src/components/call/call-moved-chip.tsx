@@ -26,9 +26,8 @@ export function CallMovedChip() {
       <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
       <span className="min-w-0 truncate text-muted-foreground">{DISPLACED_TEXT[displaced.reason]}</span>
       <Button
-        size="sm"
         variant="secondary"
-        className="h-8 shrink-0 px-2 text-[11px]"
+        className="shrink-0 px-2 text-[11px]"
         onClick={() =>
           launch({
             workspaceId: displaced.workspaceId,
@@ -44,7 +43,7 @@ export function CallMovedChip() {
       <Button
         size="icon"
         variant="ghost"
-        className="h-8 w-8 shrink-0"
+        className="shrink-0"
         aria-label="Dismiss"
         onClick={() => setDisplacedCall(null)}
       >

@@ -710,7 +710,7 @@ export function BoardCard({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+              className="shrink-0 text-muted-foreground hover:text-foreground"
               aria-label="Clear from unread"
               onClick={onClearUnread}
             >
@@ -725,7 +725,7 @@ export function BoardCard({
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+            className="shrink-0 text-muted-foreground hover:text-foreground"
             aria-label="Open conversation"
             asChild
           >

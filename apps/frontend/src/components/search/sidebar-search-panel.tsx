@@ -154,7 +154,7 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 shrink-0 text-muted-foreground"
+                  className="shrink-0 text-muted-foreground"
                   onClick={closeSearch}
                   aria-label="Back to streams"
                 >
@@ -227,7 +227,7 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
               <p className="min-w-0 truncate text-[11px] tabular-nums text-muted-foreground">{resultSummary}</p>
               <div className="flex items-center gap-1">
                 {searchText.trim().length > 0 && (
-                  <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" asChild>
+                  <Button variant="ghost" size="xs" className="px-1.5 text-[11px]" asChild>
                     <Link to={exploreHref}>
                       <MemoryIcon className="h-3.5 w-3.5" />
                       Search memory

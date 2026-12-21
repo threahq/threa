@@ -90,7 +90,7 @@ export function DocPaneBody({ workspaceId, docId, canWrite, view, archived, onUn
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
         <p className="text-sm text-muted-foreground">This doc couldn't be loaded.</p>
-        <Button variant="outline" size="sm" onClick={view.retry}>
+        <Button variant="outline" onClick={view.retry}>
           Retry
         </Button>
       </div>
@@ -469,7 +469,7 @@ function DocArchivedBar({ workspaceId, sealedById, onUnarchive }: DocArchivedBar
         <Archive className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{sealedByName ? `Archived with ${sealedByName}` : "Archived"}</span>
         {onUnarchive && (
-          <Button variant="outline" size="sm" className="shrink-0" onClick={onUnarchive}>
+          <Button variant="outline" className="shrink-0" onClick={onUnarchive}>
             Unarchive
           </Button>
         )}
@@ -555,7 +555,7 @@ function AttachButton({ touch, onAttach }: { touch: boolean; onAttach: () => voi
       variant="ghost"
       size="icon"
       aria-label="Attach files"
-      className={cn("shrink-0 p-0", touch ? "h-9 w-9" : "h-8 w-8")}
+      className="shrink-0 p-0"
       onMouseDown={(event) => event.preventDefault()}
       onClick={onAttach}
     >

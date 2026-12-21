@@ -196,7 +196,7 @@ function UpdateAction({ update }: { update: AppUpdate }) {
   const { phase, check, apply } = update
   if (phase === "applying") {
     return (
-      <Button disabled aria-busy="true" className={ACTION_CLASS}>
+      <Button size="lg" disabled aria-busy="true" className={ACTION_CLASS}>
         <LoaderCircle className="animate-spin" />
         Updating…
       </Button>
@@ -205,7 +205,7 @@ function UpdateAction({ update }: { update: AppUpdate }) {
 
   if (hasReadyBuild(update)) {
     return (
-      <Button onClick={() => void apply()} className={ACTION_CLASS}>
+      <Button size="lg" onClick={() => void apply()} className={ACTION_CLASS}>
         <RefreshCw />
         {isActivationFailure(update) ? "Try again" : "Reload and update"}
       </Button>
@@ -249,7 +249,7 @@ export function AppStatusPage() {
     <div className="flex h-full flex-col">
       <header className="flex h-12 items-center gap-2 border-b px-4">
         <SidebarToggle location="page" />
-        <Button asChild variant="ghost" size="icon" className="h-11 w-11">
+        <Button asChild variant="ghost" size="icon-lg">
           <Link to={`/w/${workspaceId}`} aria-label="Back to workspace">
             <BackIcon className="h-4 w-4" />
           </Link>

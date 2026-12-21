@@ -30,7 +30,6 @@ export function SidebarToggle({ location, className }: SidebarToggleProps) {
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8"
             onClick={togglePinned}
             tabIndex={hidden ? -1 : 0}
             aria-label={willCollapse ? "Collapse sidebar" : "Pin sidebar"}

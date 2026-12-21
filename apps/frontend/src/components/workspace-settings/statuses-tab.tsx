@@ -145,7 +145,6 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
           <Button
             type="button"
             variant="ghost"
-            size="sm"
             className={cn("gap-1.5 px-2", SETTING_CONTROL_HEIGHT)}
             onClick={() => setConfirmDefaults(true)}
           >
@@ -291,7 +290,6 @@ function StatusPresetItem({
         <Button
           type="button"
           variant="outline"
-          size="sm"
           aria-label={`Edit ${name}`}
           className={cn("shrink-0", SETTING_CONTROL_HEIGHT)}
           onClick={onEdit}
@@ -437,10 +435,10 @@ function StatusPresetForm({
         {error && <SettingFieldError id={ids.error}>{error}</SettingFieldError>}
       </ResponsiveDialogBody>
       <ResponsiveDialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
+        <Button size="lg" type="button" variant="outline" onClick={onCancel} disabled={isPending}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isPending}>
+        <Button size="lg" type="submit" disabled={isPending}>
           {isPending ? "Saving…" : "Save"}
         </Button>
       </ResponsiveDialogFooter>

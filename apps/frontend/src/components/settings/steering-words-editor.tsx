@@ -87,6 +87,7 @@ export function SteeringWordsEditor({
         className={cn(SETTING_CONTROL_HEIGHT, "min-w-0 flex-1")}
       />
       <Button
+        size="lg"
         type="button"
         variant="outline"
         className={cn(SETTING_CONTROL_HEIGHT, "shrink-0")}

@@ -30,7 +30,7 @@ export function ZoomControls({ subscribeScale, onZoomIn, onZoomOut, onReset, cla
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8 rounded-full text-white hover:bg-white/20 disabled:opacity-40"
+        className="rounded-full text-white hover:bg-white/20 disabled:opacity-40"
         onClick={onZoomOut}
         disabled={!canZoomOut}
         aria-label="Zoom out"
@@ -41,7 +41,7 @@ export function ZoomControls({ subscribeScale, onZoomIn, onZoomOut, onReset, cla
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8 rounded-full text-white hover:bg-white/20 disabled:opacity-40"
+        className="rounded-full text-white hover:bg-white/20 disabled:opacity-40"
         onClick={onZoomIn}
         disabled={!canZoomIn}
         aria-label="Zoom in"
@@ -52,7 +52,7 @@ export function ZoomControls({ subscribeScale, onZoomIn, onZoomOut, onReset, cla
         variant="ghost"
         size="icon"
         className={cn(
-          "h-8 w-8 rounded-full text-white hover:bg-white/20 disabled:opacity-40 transition-opacity",
+          "rounded-full text-white hover:bg-white/20 disabled:opacity-40 transition-opacity",
           canZoomOut ? "opacity-100" : "opacity-0 pointer-events-none"
         )}
         onClick={onReset}

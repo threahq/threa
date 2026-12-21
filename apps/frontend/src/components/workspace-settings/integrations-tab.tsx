@@ -196,7 +196,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
         control={
           configured ? (
             <Button
-              size="sm"
               variant="outline"
               className={SETTING_CONTROL_HEIGHT}
               onClick={() => connectMutation.mutate("github")}
@@ -270,7 +269,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
                         {isActive && (
                           <Button
                             variant="outline"
-                            size="sm"
                             className={SETTING_CONTROL_HEIGHT}
                             onClick={() => syncMutation.mutate(installation.id)}
                             disabled={syncPending}
@@ -288,7 +286,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
                         {installation.status === "error" && (
                           <Button
                             variant="outline"
-                            size="sm"
                             className={SETTING_CONTROL_HEIGHT}
                             onClick={() => connectMutation.mutate("github")}
                             disabled={connecting("github")}
@@ -301,7 +298,7 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
                           <DropdownMenuTrigger asChild>
                             <Button
                               variant="ghost"
-                              size="icon"
+                              size="icon-lg"
                               className={SETTING_ICON_BUTTON}
                               aria-label={`Actions for ${accountName}`}
                             >
@@ -345,7 +342,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
           linearConfigured ? (
             <SettingActions>
               <Button
-                size="sm"
                 variant="outline"
                 className={SETTING_CONTROL_HEIGHT}
                 onClick={() => connectMutation.mutate("linear")}
@@ -357,7 +353,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
               {linearIsActive && (
                 <Button
                   variant="ghost"
-                  size="sm"
                   className={SETTING_CONTROL_HEIGHT}
                   onClick={() => disconnectLinearMutation.mutate(linearIntegration.id)}
                   disabled={disconnectLinearMutation.isPending}
@@ -394,7 +389,6 @@ function UnavailableConnect({ setting, children }: { setting: SettingId; childre
   return (
     <Button
       type="button"
-      size="sm"
       variant="outline"
       aria-disabled
       aria-describedby={describedBy}

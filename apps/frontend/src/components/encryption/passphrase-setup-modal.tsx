@@ -276,7 +276,6 @@ export function PassphraseSetupModal({
                       <Button
                         type="button"
                         variant="outline"
-                        size="sm"
                         className="gap-1.5"
                         disabled={registeringBiometric || submitting}
                         onClick={handleSetupBiometric}
@@ -291,10 +290,16 @@ export function PassphraseSetupModal({
             )}
           </ResponsiveDialogBody>
           <ResponsiveDialogFooter className="gap-2 px-6 pb-6">
-            <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)} disabled={submitting}>
+            <Button
+              size="lg"
+              type="button"
+              variant="ghost"
+              onClick={() => handleOpenChange(false)}
+              disabled={submitting}
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button size="lg" type="submit" disabled={!canSubmit}>
               {submitting ? "Setting up…" : "Enable encryption"}
             </Button>
           </ResponsiveDialogFooter>

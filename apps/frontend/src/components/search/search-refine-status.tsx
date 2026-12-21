@@ -35,7 +35,6 @@ export function SearchRefineStatus({ note, failed, onRetry, size = "sm" }: Searc
           <Button
             type="button"
             variant="ghost"
-            size="sm"
             className={cn("text-destructive hover:bg-destructive/10 hover:text-destructive", RETRY_SIZE[size])}
             onClick={onRetry}
           >

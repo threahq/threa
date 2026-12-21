@@ -157,7 +157,6 @@ export function WorkScheduleEditor({ value, onChange, disabled }: WorkScheduleEd
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
                   className={cn("gap-1 px-2", SETTING_CONTROL_HEIGHT, INACTIVE_CONTROL_CLASS)}
                   disabled={disabled || lastShiftEnd === null}
                   aria-disabled={addBlocked ? true : undefined}

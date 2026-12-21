@@ -194,8 +194,7 @@ export function UnsentMessageEditForm({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
-          className="h-8 px-2.5 text-xs text-destructive shrink-0"
+          className="px-2.5 text-xs text-destructive shrink-0"
           onPointerDown={(e) => e.preventDefault()}
           onClick={handleDelete}
           disabled={isSaving}
@@ -205,8 +204,7 @@ export function UnsentMessageEditForm({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
-          className="h-8 px-2.5 text-xs shrink-0"
+          className="px-2.5 text-xs shrink-0"
           onPointerDown={(e) => e.preventDefault()}
           onClick={requestCancel}
           disabled={isSaving}
@@ -215,8 +213,7 @@ export function UnsentMessageEditForm({
         </Button>
         <Button
           type="button"
-          size="sm"
-          className="h-8 px-3 text-xs shrink-0"
+          className="px-3 text-xs shrink-0"
           onPointerDown={(e) => e.preventDefault()}
           onClick={handleSave}
           disabled={isSaving}
@@ -341,8 +338,8 @@ export function UnsentMessageEditForm({
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
-              size="icon"
-              className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+              size="icon-xs"
+              className="shrink-0 text-muted-foreground hover:text-foreground"
               onClick={() => setDocEditorOpen(true)}
               disabled={isSaving}
             >
@@ -353,17 +350,17 @@ export function UnsentMessageEditForm({
         </Tooltip>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-6 px-2 text-xs text-destructive"
+          size="xs"
+          className="px-2 text-xs text-destructive"
           onClick={handleDelete}
           disabled={isSaving}
         >
           Delete
         </Button>
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={requestCancel} disabled={isSaving}>
+        <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={requestCancel} disabled={isSaving}>
           Cancel
         </Button>
-        <Button size="sm" className="h-6 px-2.5 text-xs" onClick={handleSave} disabled={isSaving}>
+        <Button size="xs" className="px-2.5 text-xs" onClick={handleSave} disabled={isSaving}>
           {isSaving ? "Saving..." : "Save"}
         </Button>
       </div>

@@ -80,7 +80,7 @@ export function FilterMenuShell({
           <div className="flex items-center justify-between gap-2 px-4 pt-2">
             <DrawerTitle className="text-base">{title}</DrawerTitle>
             <DrawerClose asChild>
-              <Button variant="ghost" className="h-10 px-3">
+              <Button size="lg" variant="ghost" className="px-3">
                 Done
               </Button>
             </DrawerClose>
@@ -252,12 +252,7 @@ export function BoardScopeOptions({
       </div>
       {(scopeStreamIds.length > 0 || excludeStreamIds.length > 0) && (
         <div className="flex justify-end border-t p-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="[@media(pointer:coarse)]:h-10"
-            onClick={() => onStreamFilterChange([], [])}
-          >
+          <Button variant="ghost" onClick={() => onStreamFilterChange([], [])}>
             Clear streams
           </Button>
         </div>
@@ -415,12 +410,7 @@ export function BoardLabelOptions({
       </div>
       {(scopeLabelIds.length > 0 || excludeLabelIds.length > 0) && (
         <div className="flex justify-end border-t p-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="[@media(pointer:coarse)]:h-10"
-            onClick={() => onLabelFilterChange([], [])}
-          >
+          <Button variant="ghost" onClick={() => onLabelFilterChange([], [])}>
             Clear labels
           </Button>
         </div>

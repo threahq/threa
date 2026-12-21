@@ -451,8 +451,8 @@ function SettingsWindow({
             <Button
               ref={searchTriggerRef}
               variant="ghost"
-              size="icon"
-              className="h-11 w-11 shrink-0"
+              size="icon-lg"
+              className="shrink-0"
               aria-label="Search settings"
               onClick={() => setPageSearchOpen(true)}
             >
@@ -1065,7 +1065,6 @@ function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, o
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
                     className={cn("shrink-0 px-3 text-muted-foreground", SETTING_CONTROL_HEIGHT)}
                     aria-label={`Reset ${SETTINGS[id].label}`}
                     onClick={() => reset(id)}

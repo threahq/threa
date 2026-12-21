@@ -89,14 +89,14 @@ export function AsideHeaderChip({ action, compact = false }: AsideHeaderChipProp
   return (
     <Button
       variant="ghost"
-      size={compact ? "icon" : "sm"}
+      size={compact ? "icon" : "md"}
       aria-label={label}
       title={label}
       data-testid="aside-header-chip"
       data-attention={attention}
       onClick={action.run}
       className={cn(
-        compact ? "h-8 w-8" : "h-8 gap-1.5 px-2",
+        !compact && "gap-1.5 px-2",
         highlighted ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" : "text-muted-foreground"
       )}
     >

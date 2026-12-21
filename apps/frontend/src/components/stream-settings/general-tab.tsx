@@ -560,6 +560,7 @@ function ThreadNameRow({ workspaceId, stream }: { workspaceId: string; stream: S
       control={
         canRegenerate && (
           <Button
+            size="lg"
             variant="outline"
             className={SETTING_CONTROL_HEIGHT}
             disabled={regeneration.isPending}
@@ -656,6 +657,7 @@ function ArchiveSection({
         }
         control={
           <Button
+            size="lg"
             variant="outline"
             className={SETTING_CONTROL_HEIGHT}
             onClick={() => setConfirmOpen(true)}

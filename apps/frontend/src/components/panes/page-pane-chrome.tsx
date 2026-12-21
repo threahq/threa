@@ -31,7 +31,7 @@ export function PageBackLink({ to, label }: { to: string; label: string }) {
         event.preventDefault()
         navigate(-1)
       }}
-      className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "h-8 w-8 shrink-0")}
+      className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "shrink-0")}
       aria-label={label}
     >
       <BackIcon className="h-4 w-4" />

@@ -170,7 +170,7 @@ export function ScheduledMessagesPicker({
                 ref={setTriggerRef}
                 type="button"
                 variant={size === "fab" ? "outline" : "ghost"}
-                size="icon"
+                size="icon-lg"
                 aria-label={count > 0 ? `Scheduled (${count} pending)` : "Scheduled"}
                 className={cn("relative shrink-0 p-0", triggerSizeClass)}
                 disabled={controlsDisabled}
@@ -304,7 +304,7 @@ function ListMode({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 px-2 gap-1 text-xs"
+          className="px-2 gap-1 text-xs"
           onClick={onSchedulePress}
           disabled={!canSchedule}
         >
@@ -390,7 +390,7 @@ function PickingMode({
   return (
     <>
       <div className="flex items-center gap-2 px-3 py-2 border-b">
-        <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label="Back" onClick={onBack}>
+        <Button type="button" variant="ghost" size="icon-xs" aria-label="Back" onClick={onBack}>
           <BackIcon className="h-3.5 w-3.5" />
         </Button>
         <p className="text-sm font-medium">Schedule send</p>
@@ -446,7 +446,7 @@ function PickingMode({
           />
           {previewLabel && <div className="text-xs text-muted-foreground">Sends {previewLabel}</div>}
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" size="sm" onClick={onCustomSubmit} disabled={!canSubmit}>
+            <Button type="button" onClick={onCustomSubmit} disabled={!canSubmit}>
               Schedule
             </Button>
           </div>

@@ -317,7 +317,6 @@ function PushDeviceSetting({
             <Button
               onClick={push.unsubscribe}
               variant="ghost"
-              size="sm"
               className={cn("w-full sm:w-auto", SETTING_CONTROL_HEIGHT)}
             >
               Stop trying on this device
@@ -407,19 +406,13 @@ function PauseSetting({ workspaceId }: { workspaceId: string }) {
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       <Button
         variant="ghost"
-        size="sm"
         onClick={() => setCustom(null)}
         disabled={busy}
         className={cn("w-full sm:w-auto", SETTING_CONTROL_HEIGHT)}
       >
         Cancel
       </Button>
-      <Button
-        size="sm"
-        onClick={onPause}
-        disabled={busy || !canPause}
-        className={cn("w-full sm:w-auto", SETTING_CONTROL_HEIGHT)}
-      >
+      <Button onClick={onPause} disabled={busy || !canPause} className={cn("w-full sm:w-auto", SETTING_CONTROL_HEIGHT)}>
         Pause
       </Button>
     </div>

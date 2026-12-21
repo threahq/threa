@@ -216,7 +216,6 @@ function AttachmentActions({
         {onOpen && (
           <Button
             variant="ghost"
-            size="sm"
             onClick={() => {
               dismissedOutside.current = true
               setOpen(false)
@@ -229,7 +228,6 @@ function AttachmentActions({
         {display && (
           <Button
             variant="ghost"
-            size="sm"
             onClick={() => {
               updateAttributes({ display: toggledDisplay(display) })
               setOpen(false)

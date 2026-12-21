@@ -97,8 +97,8 @@ export function SearchFilterMenu({
           <div className="flex items-center gap-1 border-b px-2 py-1.5">
             <Button
               variant="ghost"
-              size="icon"
-              className="h-6 w-6 shrink-0 text-muted-foreground"
+              size="icon-xs"
+              className="shrink-0 text-muted-foreground"
               onClick={() => setStep(null)}
               aria-label="Back to filter list"
             >
@@ -118,9 +118,8 @@ export function SearchFilterMenu({
   const trigger = (
     <Button
       variant="ghost"
-      size="sm"
       className={cn(
-        "h-8 gap-1.5 rounded-control px-2 text-xs font-normal text-muted-foreground hover:text-foreground",
+        "gap-1.5 rounded-control px-2 text-xs font-normal text-muted-foreground hover:text-foreground",
         className
       )}
       aria-label="Add search filter"
@@ -390,8 +389,8 @@ function DateValuePicker({ type, onSelect }: { type: "after" | "before"; onSelec
       <div className="p-2">
         <Button
           variant="ghost"
-          size="sm"
-          className="mb-1 h-6 gap-1 px-1.5 text-xs text-muted-foreground"
+          size="xs"
+          className="mb-1 gap-1 px-1.5 text-xs text-muted-foreground"
           onClick={() => setShowCalendar(false)}
         >
           <BackIcon className="h-3 w-3" />

@@ -169,10 +169,10 @@ export function SaveViewDialog({ open, initialName, isRename, onOpenChange, onSu
           />
         </ResponsiveDialogBody>
         <ResponsiveDialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button size="lg" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!canSave}>
+          <Button size="lg" onClick={submit} disabled={!canSave}>
             {isRename ? "Rename" : "Save"}
           </Button>
         </ResponsiveDialogFooter>

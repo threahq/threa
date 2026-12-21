@@ -319,7 +319,6 @@ export function CustomPersonaEditor({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => avatarInputRef.current?.click()}
               disabled={uploadAvatar.isPending}
             >
@@ -330,7 +329,6 @@ export function CustomPersonaEditor({
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
                 className="text-muted-foreground"
                 onClick={() => removeAvatar.mutate(undefined, { onError: () => toast.error("Failed to remove image") })}
                 disabled={removeAvatar.isPending}
@@ -473,8 +471,8 @@ export function CustomPersonaEditor({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0 text-muted-foreground"
+                  size="icon-sm"
+                  className="shrink-0 text-muted-foreground"
                   aria-label={`Remove ${attachment.filename}`}
                   disabled={deleteAttachment.isPending}
                   onClick={() => handleRemoveAttachment(attachment.id)}
@@ -507,7 +505,7 @@ export function CustomPersonaEditor({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 shrink-0"
+                    className="shrink-0"
                     onClick={() => knowledge.retry(row.jobId)}
                   >
                     Retry
@@ -516,8 +514,8 @@ export function CustomPersonaEditor({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0 text-muted-foreground"
+                  size="icon-sm"
+                  className="shrink-0 text-muted-foreground"
                   aria-label={`Cancel ${row.filename}`}
                   onClick={() => knowledge.cancel(row.jobId)}
                 >
@@ -531,7 +529,6 @@ export function CustomPersonaEditor({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={() => attachmentInputRef.current?.click()}
             disabled={atAttachmentCap}
           >
@@ -541,7 +538,6 @@ export function CustomPersonaEditor({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={() => setAttachExistingOpen(true)}
             disabled={atAttachmentCap}
           >
@@ -659,7 +655,7 @@ export function CustomPersonaEditor({
           </div>
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={archive.isPending}>
+              <Button type="button" variant="outline" className="shrink-0" disabled={archive.isPending}>
                 Archive
               </Button>
             </AlertDialogTrigger>

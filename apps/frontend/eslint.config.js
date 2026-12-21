@@ -1,6 +1,7 @@
 import tsParser from "@typescript-eslint/parser"
 import threaPlugin, {
   bootstrapCacheOwnerPaths,
+  buttonSizeRestrictedSyntax,
   componentApiCallExemptions,
   decorativeStyleRestrictedSyntax,
   dotenvRestrictedImportPattern,
@@ -27,7 +28,7 @@ const STORAGE_MESSAGE =
 const STORAGE_GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch"]
 const GLOBAL_OBJECTS = ["window", "globalThis", "self"]
 
-const STYLE_SYNTAX = [...decorativeStyleRestrictedSyntax, ...radiusRestrictedSyntax]
+const STYLE_SYNTAX = [...decorativeStyleRestrictedSyntax, ...radiusRestrictedSyntax, ...buttonSizeRestrictedSyntax]
 
 const COMPONENTS = ["src/components/**/*.{ts,tsx}", "src/pages/**/*.{ts,tsx}"]
 const ICON_DICTIONARY = "src/components/icons.ts"

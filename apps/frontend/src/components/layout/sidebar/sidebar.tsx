@@ -636,7 +636,7 @@ const SidebarBody = memo(function SidebarBody({
         body={
           <div className="flex flex-col items-center justify-center h-full p-4 text-center">
             <p className="text-sm text-muted-foreground mb-3">Failed to load workspace</p>
-            <Button variant="outline" size="sm" onClick={() => syncEngine.retryWorkspace()} className="gap-2">
+            <Button variant="outline" onClick={() => syncEngine.retryWorkspace()} className="gap-2">
               <RefreshCw className="h-4 w-4" />
               Retry
             </Button>

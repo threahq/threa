@@ -188,7 +188,7 @@ export function DraftsPage() {
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 shrink-0"
+              className="shrink-0"
               onClick={exitBatchMode}
               aria-label="Cancel selection"
             >
@@ -197,18 +197,11 @@ export function DraftsPage() {
             {countPill}
             <span className="hidden text-sm font-medium sm:inline">selected</span>
             <div className="ml-auto flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="shrink-0"
-                onClick={toggleSelectAll}
-                disabled={drafts.length === 0}
-              >
+              <Button variant="ghost" className="shrink-0" onClick={toggleSelectAll} disabled={drafts.length === 0}>
                 {allSelected ? "Deselect all" : "Select all"}
               </Button>
               <Button
                 variant="destructive"
-                size="sm"
                 className="shrink-0"
                 onClick={() => setBulkConfirmOpen(true)}
                 disabled={selectedCount === 0}
@@ -227,7 +220,7 @@ export function DraftsPage() {
             title="Drafts"
           >
             {!isLoading && drafts.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={enterBatchMode} aria-label="Select drafts">
+              <Button variant="ghost" onClick={enterBatchMode} aria-label="Select drafts">
                 <SquareCheckBig className="h-4 w-4 sm:mr-1.5" />
                 <span className="hidden sm:inline">Select</span>
               </Button>

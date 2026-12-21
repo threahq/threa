@@ -138,7 +138,7 @@ export function StreamHeaderEncryptionAction({
 
   if (action?.kind === "setup") {
     return (
-      <Button size="sm" variant="outline" className="h-7 shrink-0 gap-1 px-2" onClick={() => action.unlock.openSetup()}>
+      <Button size="sm" variant="outline" className="shrink-0 gap-1 px-2" onClick={() => action.unlock.openSetup()}>
         <ShieldPlus className="h-3.5 w-3.5" />
         Set up encryption
       </Button>
@@ -149,7 +149,7 @@ export function StreamHeaderEncryptionAction({
       <Button
         size="sm"
         variant="outline"
-        className="h-7 shrink-0 gap-1 px-2"
+        className="shrink-0 gap-1 px-2"
         disabled={action.pending}
         onClick={() => action.unlock.openUnlock()}
       >
@@ -172,7 +172,7 @@ function StreamHeaderRepairAction({ workspaceId, streamId }: { workspaceId: stri
     <Button
       size="sm"
       variant="outline"
-      className="h-7 shrink-0 gap-1 px-2"
+      className="shrink-0 gap-1 px-2"
       disabled={repair.pending}
       onClick={() => repair.repair()}
     >
@@ -213,12 +213,7 @@ export function ComposerEncryptionNotice({
       }
       action={
         isSetup ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 shrink-0 gap-1 px-2"
-            onClick={() => action.unlock.openSetup()}
-          >
+          <Button size="sm" variant="outline" className="shrink-0 gap-1 px-2" onClick={() => action.unlock.openSetup()}>
             <ShieldPlus className="h-3.5 w-3.5" />
             Set up
           </Button>
@@ -226,7 +221,7 @@ export function ComposerEncryptionNotice({
           <Button
             size="sm"
             variant="outline"
-            className="h-7 shrink-0 gap-1 px-2"
+            className="shrink-0 gap-1 px-2"
             disabled={action.pending}
             onClick={() => action.unlock.openUnlock()}
           >
@@ -258,7 +253,7 @@ function ComposerRepairNotice({
         <Button
           size="sm"
           variant="outline"
-          className="h-7 shrink-0 gap-1 px-2"
+          className="shrink-0 gap-1 px-2"
           disabled={repair.pending}
           onClick={() => repair.repair()}
         >

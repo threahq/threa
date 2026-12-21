@@ -139,7 +139,7 @@ export function AIUsageAdminPage() {
           {spendSettingsHref && (
             <Link
               to={spendSettingsHref}
-              className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-11 shrink-0 sm:h-8")}
+              className={cn(buttonVariants({ variant: "ghost", size: "md" }), "h-11 shrink-0 sm:h-8")}
             >
               <SettingsIcon className="mr-1 h-4 w-4" aria-hidden />
               Spend settings

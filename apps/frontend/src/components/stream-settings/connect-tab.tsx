@@ -130,6 +130,7 @@ export function ConnectTab({ workspaceId, stream, inviteLinks, onInviteLinkCreat
       {!refusal && (
         <Button
           variant="outline"
+          size="lg"
           className={cn("w-full shrink-0 sm:w-auto", SETTING_CONTROL_HEIGHT)}
           onClick={load.retry}
         >
@@ -244,6 +245,7 @@ export function ConnectTab({ workspaceId, stream, inviteLinks, onInviteLinkCreat
                   </span>
                   {connection.role !== "peer" && (
                     <Button
+                      size="lg"
                       variant="outline"
                       className={cn("shrink-0", SETTING_CONTROL_HEIGHT)}
                       aria-describedby={`${nameIdPrefix}-${connection.id}`}
@@ -335,6 +337,7 @@ function PendingInvite({
           {note}
         </p>
         <Button
+          size="lg"
           variant="outline"
           className={cn("shrink-0", SETTING_CONTROL_HEIGHT)}
           onClick={onRevoke}

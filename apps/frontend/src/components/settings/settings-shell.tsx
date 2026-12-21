@@ -22,7 +22,7 @@ import { getEffectiveKeyBinding, matchesKeyBinding } from "@/lib/keyboard-shortc
 import { useIsMobile } from "@/hooks/use-mobile"
 import { SETTINGS_PAGE_CONFIG, settingResultTrail, type SettingSearchResult } from "./settings-registry"
 import { SETTING_GROUP_BAND_CLASS, SettingBadge, SettingScopeBadges } from "./setting-primitives"
-import { SETTING_LEGIBLE_MUTED, SETTING_NOTE_TEXT } from "./setting-text"
+import { SETTING_ICON_BUTTON, SETTING_LEGIBLE_MUTED, SETTING_NOTE_TEXT } from "./setting-text"
 import { useSettingsLinkHistory, type SettingsLinkHistory } from "./settings-link-history"
 
 export const SETTINGS_WINDOW_CLASSNAMES = {
@@ -47,13 +47,7 @@ export function useSettingsSingleColumn(): boolean {
 
 function SettingsCloseButton({ onClose }: { onClose: () => void }) {
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="h-11 w-11 shrink-0 sm:h-9 sm:w-9 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-      onClick={onClose}
-      aria-label="Close settings"
-    >
+    <Button variant="ghost" size="icon" className={SETTING_ICON_BUTTON} onClick={onClose} aria-label="Close settings">
       <X className="h-5 w-5 sm:h-4 sm:w-4" />
     </Button>
   )
@@ -577,7 +571,7 @@ export function SettingsMobileLayout({
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
       <header className="flex items-center gap-1 border-b px-2 pb-2 pt-3 sm:pt-2">
         {back ? (
-          <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" asChild>
+          <Button variant="ghost" size="icon-lg" className="shrink-0" asChild>
             <Link to={back.href} aria-label={back.label} onClick={back.onClick}>
               <BackIcon className="h-5 w-5" />
             </Link>

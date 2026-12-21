@@ -117,6 +117,17 @@ export const radiusRestrictedSyntax = classPattern(
   "Use the radius scale (DESIGN.md §3): rounded-inline for marks in text, rounded-control for controls, rounded-surface for cards and popovers, rounded-sheet for dialogs and drawers, rounded-full for round things. Sides take the same names (rounded-l-control)."
 )
 
+const BUTTON_CLASS_NAME = "JSXOpeningElement[name.name='Button'] > JSXAttribute[name.name='className']"
+const BUTTON_SIZE_CLASS =
+  "/(^|\\s)(\\[@media[^\\]\\s]*\\]:|[\\w\\x2f-]+(\\[[^\\]\\s]*\\])?:)*!?(h|w|size|min-h|max-h)-(?!(auto|full|fit)(?![\\w.-]))([\\w.[]|$)/"
+const BUTTON_SIZE_MESSAGE =
+  "Pick a Button size (xs, sm, md, lg, or icon-xs, icon-sm, icon, icon-lg; DESIGN.md §3) instead of setting its height or width. Every size already has a 44px touch area on coarse pointers."
+
+export const buttonSizeRestrictedSyntax = [
+  { selector: `${BUTTON_CLASS_NAME} Literal[value=${BUTTON_SIZE_CLASS}]`, message: BUTTON_SIZE_MESSAGE },
+  { selector: `${BUTTON_CLASS_NAME} TemplateElement[value.raw=${BUTTON_SIZE_CLASS}]`, message: BUTTON_SIZE_MESSAGE },
+]
+
 export const decorativeStyleRestrictedSyntax = [
   {
     selector: "ImportDeclaration[source.value='lucide-react'] > ImportSpecifier[imported.name=/Sparkle/]",

@@ -102,7 +102,7 @@ export function CustomDurationPicker({
         </SelectContent>
       </Select>
       {showSubmit && (
-        <Button size="sm" className={cn("h-8 px-2 text-xs", buttonClassName)} onClick={submit} disabled={!canSubmit}>
+        <Button className={cn("px-2 text-xs", buttonClassName)} onClick={submit} disabled={!canSubmit}>
           {submitLabel}
         </Button>
       )}

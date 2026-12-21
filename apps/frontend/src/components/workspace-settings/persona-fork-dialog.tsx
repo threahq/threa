@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useForkPersona } from "@/hooks/use-personas"
-import { SettingAddButton } from "@/components/settings/setting-primitives"
+import { SETTING_CONTROL_HEIGHT, SettingAddButton } from "@/components/settings/setting-primitives"
 
 interface PersonaForkDialogProps {
   workspaceId: string
@@ -76,7 +76,7 @@ export function PersonaForkDialog({ workspaceId, sources, scope = "workspace" }:
           <div className="space-y-1.5">
             <Label htmlFor="fork-source">Copy from</Label>
             <Select value={sourceId} onValueChange={setSourceId}>
-              <SelectTrigger id="fork-source" className="h-11 sm:h-9 [@media(pointer:coarse)]:min-h-11">
+              <SelectTrigger id="fork-source" className={SETTING_CONTROL_HEIGHT}>
                 <SelectValue placeholder="Pick an agent" />
               </SelectTrigger>
               <SelectContent>
@@ -96,7 +96,7 @@ export function PersonaForkDialog({ workspaceId, sources, scope = "workspace" }:
               value={name}
               maxLength={PERSONA_NAME_MAX_CHARS}
               placeholder="e.g. Researcher"
-              className="h-11 sm:h-9 [@media(pointer:coarse)]:min-h-11"
+              className={SETTING_CONTROL_HEIGHT}
               onChange={(event) => setName(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
@@ -109,17 +109,11 @@ export function PersonaForkDialog({ workspaceId, sources, scope = "workspace" }:
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button type="button" variant="ghost" size="sm" className="h-11 sm:h-9 [@media(pointer:coarse)]:min-h-11">
+            <Button type="button" variant="ghost" className={SETTING_CONTROL_HEIGHT}>
               Cancel
             </Button>
           </DialogClose>
-          <Button
-            type="button"
-            size="sm"
-            className="h-11 sm:h-9 [@media(pointer:coarse)]:min-h-11"
-            onClick={handleCreate}
-            disabled={!canCreate}
-          >
+          <Button type="button" className={SETTING_CONTROL_HEIGHT} onClick={handleCreate} disabled={!canCreate}>
             {fork.isPending ? "Creating…" : "Create"}
           </Button>
         </DialogFooter>

@@ -48,7 +48,7 @@ function PersonaTestChatEmptyState({ onStart, isStarting }: { onStart: () => voi
         Talk to the candidate persona before you commit. Turns run against your draft config, and nothing here is saved
         to memory. Saving or discarding the draft ends the test chat.
       </p>
-      <Button type="button" size="sm" onClick={onStart} disabled={isStarting}>
+      <Button type="button" onClick={onStart} disabled={isStarting}>
         {isStarting ? "Starting…" : "Start test chat"}
       </Button>
     </div>
@@ -80,7 +80,7 @@ export function PersonaTestChatPane({ workspaceId, personaId, className }: Perso
           <p className="min-w-0 flex-1 text-xs text-muted-foreground" aria-live="polite">
             <MetaLine truncate parts={["Chatting with the draft config", syncHint]} />
           </p>
-          <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0" onClick={end} disabled={isEnding}>
+          <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={end} disabled={isEnding}>
             End test chat
           </Button>
         </div>

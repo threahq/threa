@@ -47,13 +47,13 @@ function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRow
           <p className="truncate text-sm font-medium text-foreground">Signed-out account</p>
           <p className="truncate text-xs text-muted-foreground">Session expired — sign in again</p>
         </div>
-        <Button variant="ghost" size="sm" onClick={onReauth}>
+        <Button variant="ghost" onClick={onReauth}>
           <UserPlus className="mr-1.5 h-4 w-4" />
           Add an account
         </Button>
         <Button
           variant="ghost"
-          size="icon"
+          size="icon-lg"
           aria-label={`Remove ${account.email || account.id || "account"}`}
           onClick={() => onRemove(account.id)}
         >
@@ -97,7 +97,7 @@ function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRow
       </button>
       <Button
         variant="ghost"
-        size="icon"
+        size="icon-lg"
         aria-label={`Remove ${label.name || label.email || account.id || "account"}`}
         onClick={() => onRemove(account.id)}
       >
@@ -217,7 +217,7 @@ export function AccountSwitcherDialog() {
         </ResponsiveDialogBody>
 
         <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
-          <Button variant="outline" className="w-full" onClick={addAccount} disabled={!canAddAccount}>
+          <Button size="lg" variant="outline" className="w-full" onClick={addAccount} disabled={!canAddAccount}>
             <UserPlus className="mr-2 h-4 w-4" />
             Add account
           </Button>

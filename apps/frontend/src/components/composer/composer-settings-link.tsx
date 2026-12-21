@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils"
 const LABEL = "Composer settings"
 const SEND_HINT_ACTION = "Change send key"
 
+export const FOOT_MENU_ROW = "h-11 w-full justify-start gap-2 px-2 text-sm sm:h-9"
+
 function useComposerSetting() {
   return useComposerActionSide() === "left" ? "send-side" : "send-key"
 }
@@ -19,7 +21,7 @@ export function ComposerSettingsMenuRow({ onNavigate }: { onNavigate: () => void
   const href = useSettingHref(useComposerSetting())
   if (!href) return null
   return (
-    <Button asChild variant="ghost" size="sm" className="h-11 w-full justify-start gap-2 px-2 text-sm sm:h-9">
+    <Button asChild variant="ghost" className={FOOT_MENU_ROW}>
       <Link to={href} onPointerDown={(e) => e.preventDefault()} onClick={onNavigate}>
         <SettingsIcon className="h-4 w-4" aria-hidden />
         {LABEL}

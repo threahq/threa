@@ -42,7 +42,7 @@ export function StreamErrorView({ type, workspaceId }: StreamErrorViewProps) {
       </EmptyHeader>
       {workspaceId && (
         <EmptyContent>
-          <Button asChild>
+          <Button size="lg" asChild>
             <Link to={`/w/${workspaceId}`}>Return to Workspace</Link>
           </Button>
           <Link to="/workspaces" className="text-sm text-muted-foreground hover:text-foreground transition-colors">

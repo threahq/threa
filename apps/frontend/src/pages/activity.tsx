@@ -165,10 +165,9 @@ function ActivityPageInner({ workspaceId, filter }: InnerProps) {
           unreadActivityCount > 0 ? (
             <Button
               variant="ghost"
-              size="sm"
               onClick={() => markAllRead.mutate()}
               disabled={markAllRead.isPending}
-              className="text-xs gap-1.5 shrink-0 max-sm:h-8 max-sm:w-8 max-sm:p-0"
+              className="text-xs gap-1.5 shrink-0 max-sm:aspect-square max-sm:p-0"
               title="Mark all read"
             >
               <Check className="h-3.5 w-3.5" />

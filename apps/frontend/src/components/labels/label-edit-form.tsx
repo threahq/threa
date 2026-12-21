@@ -182,10 +182,10 @@ export function LabelEditForm({
         rows={2}
       />
       <div className="flex justify-end gap-2">
-        <Button type="button" size="sm" variant="ghost" onClick={onDone}>
+        <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={updateMutation.isPending || !name.trim()}>
+        <Button type="submit" disabled={updateMutation.isPending || !name.trim()}>
           Save
         </Button>
       </div>

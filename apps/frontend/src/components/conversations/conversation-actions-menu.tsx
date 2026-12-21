@@ -167,7 +167,7 @@ export function ConversationActionsMenu({
     <Button
       variant="ghost"
       size="icon"
-      className={cn("h-8 w-8 text-muted-foreground hover:text-foreground", triggerClassName)}
+      className={cn("text-muted-foreground hover:text-foreground", triggerClassName)}
       aria-label="Conversation actions"
     >
       <OverflowIcon className="h-3.5 w-3.5" />
@@ -300,10 +300,10 @@ function RenameConversationDialog({ open, onOpenChange, initialTopic, onSave, ti
           {saveError && <p className="text-sm text-destructive">{saveError}</p>}
         </ResponsiveDialogBody>
         <ResponsiveDialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button size="lg" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={() => void save()} disabled={!canSave || isSaving}>
+          <Button size="lg" onClick={() => void save()} disabled={!canSave || isSaving}>
             {isSaving ? "Saving…" : "Save"}
           </Button>
         </ResponsiveDialogFooter>

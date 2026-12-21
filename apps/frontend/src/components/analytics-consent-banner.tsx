@@ -39,10 +39,10 @@ export function AnalyticsConsentBanner({ workspaceId }: { workspaceId: string })
         only and you can change it later under Settings → Privacy.
       </p>
       <div className="mt-3 flex justify-end gap-2">
-        <Button variant="outline" size="sm" disabled={isSubmitting} onClick={() => void respond("denied")}>
+        <Button variant="outline" disabled={isSubmitting} onClick={() => void respond("denied")}>
           Decline
         </Button>
-        <Button size="sm" disabled={isSubmitting} onClick={() => void respond("granted")}>
+        <Button disabled={isSubmitting} onClick={() => void respond("granted")}>
           Allow
         </Button>
       </div>

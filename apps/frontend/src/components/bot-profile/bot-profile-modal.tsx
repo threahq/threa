@@ -211,7 +211,7 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
           <Link
             to={{ pathname: location.pathname, search: `?${manageParams.toString()}` }}
             onClick={onClose}
-            className={buttonVariants({ variant: "outline", className: "w-full" })}
+            className={buttonVariants({ variant: "outline", size: "lg", className: "w-full" })}
           >
             <SettingsIcon className="h-4 w-4 mr-2" />
             Manage

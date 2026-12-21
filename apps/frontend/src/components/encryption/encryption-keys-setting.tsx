@@ -199,7 +199,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
     actions = (
       <Button
         variant="outline"
-        size="sm"
         className={SETTING_CONTROL_HEIGHT}
         onClick={() => openSetup({ defaultTrustDevice: false })}
       >
@@ -211,7 +210,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
       <SettingActions>
         <Button
           variant="outline"
-          size="sm"
           className={SETTING_CONTROL_HEIGHT}
           onClick={() => openUnlock({ defaultTrustDevice: false })}
           disabled={status === "unlocking"}
@@ -227,7 +225,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
       <SettingActions>
         <Button
           variant="outline"
-          size="sm"
           className={SETTING_CONTROL_HEIGHT}
           disabled={creating}
           // eslint-disable-next-line threa/no-button-navigation -- creates the scratchpad first; the navigation is the action's result and has no URL until it lands
@@ -236,12 +233,7 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
           <Plus aria-hidden />
           New encrypted scratchpad
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className={SETTING_CONTROL_HEIGHT}
-          onClick={() => void lock(workspaceId, userId)}
-        >
+        <Button variant="outline" className={SETTING_CONTROL_HEIGHT} onClick={() => void lock(workspaceId, userId)}>
           <Lock aria-hidden />
           Lock now
         </Button>
@@ -291,7 +283,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
               <SettingActions>
                 <Button
                   variant="outline"
-                  size="sm"
                   className={SETTING_CONTROL_HEIGHT}
                   disabled={methodPending || !!methodReason}
                   aria-describedby={methodReason ? methodIds.reason : undefined}
@@ -304,7 +295,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
                 {!methodReason && biometricAvailable && unlockMethod !== "biometric" && (
                   <Button
                     variant="outline"
-                    size="sm"
                     className={SETTING_CONTROL_HEIGHT}
                     disabled={methodPending}
                     onClick={() => void handleUseBiometric()}
@@ -316,7 +306,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
                 {!methodReason && unlockMethod !== "remembered" && (
                   <Button
                     variant="outline"
-                    size="sm"
                     className={SETTING_CONTROL_HEIGHT}
                     disabled={methodPending}
                     onClick={() => void handleUseAutomatic()}
@@ -334,7 +323,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Button
                   variant="ghost"
-                  size="sm"
                   className={SETTING_CONTROL_HEIGHT}
                   disabled={methodPending}
                   onClick={() => {
@@ -345,7 +333,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
                   Cancel
                 </Button>
                 <Button
-                  size="sm"
                   className={SETTING_CONTROL_HEIGHT}
                   disabled={methodPending || !isValidPin(pin)}
                   onClick={() => void handleSetPin()}
@@ -387,7 +374,6 @@ function RevokeButton({ onClick }: { onClick: () => void }) {
   return (
     <Button
       variant="outline"
-      size="sm"
       className={cn("text-destructive hover:text-destructive", SETTING_CONTROL_HEIGHT)}
       onClick={onClick}
     >

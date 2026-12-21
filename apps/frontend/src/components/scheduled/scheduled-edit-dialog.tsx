@@ -610,7 +610,7 @@ export function ScheduledEditActions({
         type="button"
         variant="ghost"
         size="icon"
-        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+        className="shrink-0 text-muted-foreground hover:text-destructive"
         onPointerDown={(e) => e.preventDefault()}
         onClick={onDelete}
         disabled={busy}
@@ -625,7 +625,7 @@ export function ScheduledEditActions({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0"
+            className="shrink-0"
             onPointerDown={(e) => e.preventDefault()}
             onClick={onSendNow}
             disabled={busy || !canSubmit}
@@ -638,8 +638,7 @@ export function ScheduledEditActions({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="h-8 px-2.5 text-xs shrink-0"
+            className="px-2.5 text-xs shrink-0"
             onPointerDown={(e) => e.preventDefault()}
             onClick={onSendNow}
             disabled={busy || !canSubmit}
@@ -651,8 +650,7 @@ export function ScheduledEditActions({
       {isPending && (
         <Button
           type="button"
-          size="sm"
-          className="relative h-8 px-3 text-xs shrink-0"
+          className="relative px-3 text-xs shrink-0"
           aria-label={saveWarning ? `${primaryLabel} — ${saveWarning.short}` : undefined}
           onPointerDown={(e) => e.preventDefault()}
           onClick={onSave}

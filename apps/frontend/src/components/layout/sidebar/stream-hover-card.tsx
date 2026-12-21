@@ -380,8 +380,8 @@ function CardAction({ label, onClick, children }: { label: string; onClick: () =
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
-          className="h-7 w-7 [&_svg]:h-3.5 [&_svg]:w-3.5"
+          size="icon-sm"
+          className="[&_svg]:h-3.5 [&_svg]:w-3.5"
           aria-label={label}
           onClick={onClick}
         >
@@ -407,7 +407,7 @@ function CardLink({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button asChild variant="ghost" size="icon" className="h-7 w-7 [&_svg]:h-3.5 [&_svg]:w-3.5">
+        <Button asChild variant="ghost" size="icon-sm" className="[&_svg]:h-3.5 [&_svg]:w-3.5">
           <Link to={to} onClick={onNavigate} aria-label={label}>
             {children}
           </Link>
@@ -600,9 +600,9 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
           trigger={
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-xs"
               aria-label="Add reaction"
-              className="h-6 w-6 text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground"
             >
               <SmilePlus className="h-3.5 w-3.5" />
             </Button>

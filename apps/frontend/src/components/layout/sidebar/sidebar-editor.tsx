@@ -223,7 +223,6 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
               <EditorGroupHeading>Preset</EditorGroupHeading>
               <Button
                 variant="ghost"
-                size="sm"
                 disabled={!isCustomized}
                 onClick={() => setBasePreset(config.basePreset)}
                 className="h-auto gap-1 px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
@@ -287,7 +286,7 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
         </ResponsiveDialogBody>
 
         <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Done
           </Button>
         </ResponsiveDialogFooter>
@@ -689,7 +688,7 @@ function CustomSectionCreator({ onCreate }: { onCreate: (name: string) => void }
           aria-label="New custom section name"
           className="min-w-0 flex-1 rounded-control border bg-card px-2.5 py-1.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
         />
-        <Button type="button" size="sm" variant="outline" onClick={submit} disabled={!name.trim()} className="shrink-0">
+        <Button type="button" variant="outline" onClick={submit} disabled={!name.trim()} className="shrink-0">
           <Plus className="mr-1 h-3.5 w-3.5" />
           Add section
         </Button>

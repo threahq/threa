@@ -291,7 +291,6 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                     <Button
                       key={option.id}
                       type="button"
-                      size="sm"
                       variant={open ? buttonVariantFor(toneFor(option)) : "ghost"}
                       aria-busy={pendingOptionId === option.id}
                       aria-disabled={!open}
@@ -300,7 +299,7 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                       className={cn(
                         "text-[13px]",
                         open
-                          ? cn("h-9 flex-1 px-3.5 sm:h-8 sm:flex-none", OPEN_BUTTON_CLASS[toneFor(option)], tapTarget)
+                          ? cn("flex-1 px-3.5 sm:flex-none", OPEN_BUTTON_CLASS[toneFor(option)])
                           : "h-auto cursor-default gap-1.5 px-1 py-0.5 text-foreground hover:bg-transparent hover:text-foreground [&_svg]:size-3.5"
                       )}
                     >

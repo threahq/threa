@@ -144,8 +144,8 @@ export function DocBlockGutter({ editor, container, docId, threads, canComment }
               key={index}
               asChild
               variant="ghost"
-              size="sm"
-              className="pointer-events-auto absolute right-0 h-6 min-w-7 gap-0.5 px-1 text-xs text-muted-foreground"
+              size="xs"
+              className="pointer-events-auto absolute right-0 min-w-7 gap-0.5 px-1 text-xs text-muted-foreground"
               style={{ top }}
             >
               <Link to={getPanelUrl(thread.threadId)} aria-label={commentsLabel(thread.replyCount)}>
@@ -163,8 +163,8 @@ export function DocBlockGutter({ editor, container, docId, threads, canComment }
             key={index}
             asChild
             variant="ghost"
-            size="icon"
-            className="pointer-events-auto absolute right-0.5 h-6 w-6 text-muted-foreground"
+            size="icon-xs"
+            className="pointer-events-auto absolute right-0.5 text-muted-foreground"
             style={{ top }}
           >
             <Link

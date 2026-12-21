@@ -170,10 +170,10 @@ function ImportLinkForm({
         {error && <SettingFieldError id={errorId}>{error}</SettingFieldError>}
       </ResponsiveDialogBody>
       <ResponsiveDialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+        <Button size="lg" type="button" variant="outline" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
-        <Button type="submit" className="min-w-24" disabled={!url.trim() || busy}>
+        <Button size="lg" type="submit" className="min-w-24" disabled={!url.trim() || busy}>
           {busy ? "Importing…" : "Import"}
         </Button>
       </ResponsiveDialogFooter>
@@ -469,11 +469,12 @@ function ImportReview({
         {confirmError && <SettingFieldError>{confirmError}</SettingFieldError>}
       </ResponsiveDialogBody>
       <ResponsiveDialogFooter>
-        <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+        <Button size="lg" type="button" variant="outline" onClick={onClose} disabled={busy}>
           {upToDate ? "Close" : "Cancel"}
         </Button>
         {!upToDate && (
           <Button
+            size="lg"
             type="submit"
             className="min-w-24"
             disabled={blocked || busy}
@@ -554,14 +555,7 @@ function SectionAction({
   children: ReactNode
 }) {
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      className={cn("-mr-3", SECTION_ACTION_HEIGHT)}
-      disabled={disabled}
-      onClick={onClick}
-    >
+    <Button type="button" variant="ghost" className="-mr-3" disabled={disabled} onClick={onClick}>
       {children}
     </Button>
   )
@@ -594,7 +588,7 @@ const SkippedEmojiItem = memo(function SkippedEmojiItem({
       <Button
         type="button"
         variant="ghost"
-        size="icon"
+        size="icon-lg"
         className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
         aria-label={`Add ${source}`}
         disabled={disabled}
@@ -698,10 +692,10 @@ function ImportUnavailable({ reason, onClose }: { reason: string; onClose: () =>
         <SettingFieldError>{reason}</SettingFieldError>
       </ResponsiveDialogBody>
       <ResponsiveDialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
+        <Button size="lg" type="button" variant="outline" onClick={onClose}>
           Close
         </Button>
-        <Button asChild className="min-w-24">
+        <Button size="lg" asChild className="min-w-24">
           <Link to={emojiImportSearch(searchParams, NEW_EMOJI_IMPORT)} replace state={location.state}>
             Try another link
           </Link>

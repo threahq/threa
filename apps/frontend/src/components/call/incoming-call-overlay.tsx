@@ -212,13 +212,13 @@ export function IncomingCallOverlay({ workspaceId }: { workspaceId: string }) {
             <p className="text-xs text-muted-foreground">{call.mode === "video" ? "Video call" : "Voice call"}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1" inert={yieldStacking}>
-            <Button size="icon" variant="ghost" aria-label="Silence ring" onClick={() => muteRing(call.attemptId)}>
+            <Button size="icon-lg" variant="ghost" aria-label="Silence ring" onClick={() => muteRing(call.attemptId)}>
               <BellOff className="size-4" />
             </Button>
-            <Button size="icon" variant="destructive" aria-label="Decline call" onClick={() => decline(call)}>
+            <Button size="icon-lg" variant="destructive" aria-label="Decline call" onClick={() => decline(call)}>
               <PhoneOff className="size-4" />
             </Button>
-            <Button size="icon" aria-label="Accept call" onClick={() => accept(call)}>
+            <Button size="icon-lg" aria-label="Accept call" onClick={() => accept(call)}>
               <Phone className="size-4" />
             </Button>
           </div>

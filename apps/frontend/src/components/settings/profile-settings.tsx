@@ -139,6 +139,7 @@ function StatusSetting({
       control={
         <>
           <Button
+            size="lg"
             id={ids.control}
             type="button"
             variant="outline"

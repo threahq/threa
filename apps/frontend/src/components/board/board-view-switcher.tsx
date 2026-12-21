@@ -54,9 +54,8 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
   const trigger = (
     <Button
       variant="ghost"
-      size="sm"
       aria-label={`Board view: ${currentLabel}`}
-      className="h-8 min-w-0 max-w-[12rem] shrink gap-1 bg-muted/60 px-2.5 font-normal [@media(pointer:coarse)]:h-10"
+      className="min-w-0 max-w-[12rem] shrink gap-1 bg-muted/60 px-2.5 font-normal"
     >
       <span className="truncate">{currentLabel}</span>
       <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />

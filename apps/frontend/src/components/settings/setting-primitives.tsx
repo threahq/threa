@@ -53,7 +53,12 @@ import {
 } from "./settings-registry"
 import { useCommittedInteger, type CommittedInteger, type SaveState } from "./committed-field"
 import { SettingChangedMark, SettingTwinLink } from "./setting-relations"
-import { SETTING_MUTED_NOTE_TEXT, SETTING_NOTE_TEXT, SETTING_SECTION_HEADING_TEXT } from "./setting-text"
+import {
+  SETTING_ICON_BUTTON,
+  SETTING_MUTED_NOTE_TEXT,
+  SETTING_NOTE_TEXT,
+  SETTING_SECTION_HEADING_TEXT,
+} from "./setting-text"
 import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function settingIds(anchor: string) {
@@ -195,14 +200,7 @@ export function SettingControlSkeleton({ className }: { className?: string }) {
 export const SettingAddButton = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<typeof Button>>(
   function SettingAddButton({ children, className, ...props }, ref) {
     return (
-      <Button
-        ref={ref}
-        type="button"
-        variant="outline"
-        size="sm"
-        className={cn(SETTING_CONTROL_HEIGHT, className)}
-        {...props}
-      >
+      <Button ref={ref} type="button" variant="outline" className={cn(SETTING_CONTROL_HEIGHT, className)} {...props}>
         <Plus className="mr-1 h-3.5 w-3.5" aria-hidden />
         {children}
       </Button>
@@ -294,10 +292,7 @@ export const SettingRemoveButton = forwardRef<
       variant="ghost"
       size="icon"
       aria-label={label}
-      className={cn(
-        "size-11 shrink-0 text-muted-foreground hover:text-foreground sm:size-9 [@media(pointer:coarse)]:size-11",
-        className
-      )}
+      className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground", className)}
       {...props}
     >
       <X aria-hidden />
@@ -335,7 +330,7 @@ export function SettingStateAction({
   let control: ReactNode
   if ("href" in action) {
     control = (
-      <Button variant="outline" size="sm" className={actionClass} asChild>
+      <Button variant="outline" className={actionClass} asChild>
         <Link to={action.href} reloadDocument={action.reloadDocument} aria-describedby={describedBy}>
           {action.children}
         </Link>
@@ -344,14 +339,7 @@ export function SettingStateAction({
   } else {
     const { className: _className, "aria-describedby": _describedBy, ...button } = action
     control = (
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-describedby={describedBy}
-        className={actionClass}
-        {...button}
-      />
+      <Button type="button" variant="outline" aria-describedby={describedBy} className={actionClass} {...button} />
     )
   }
   return (

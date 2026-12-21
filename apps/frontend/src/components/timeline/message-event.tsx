@@ -696,8 +696,8 @@ const QuoteReplyButton = memo(function QuoteReplyButton({ onQuoteReply }: { onQu
       trigger={
         <Button
           variant="ghost"
-          size="icon"
-          className="h-6 w-6 text-muted-foreground shrink-0 hover:text-foreground"
+          size="icon-xs"
+          className="text-muted-foreground shrink-0 hover:text-foreground"
           aria-label="Quote reply"
           onClick={onQuoteReply}
         >
@@ -731,8 +731,8 @@ const ReplyInThreadButton = memo(function ReplyInThreadButton({
         disabled ? (
           <Button
             variant="ghost"
-            size="icon"
-            className="h-6 w-6 text-muted-foreground shrink-0"
+            size="icon-xs"
+            className="text-muted-foreground shrink-0"
             aria-label="Reply in thread"
             disabled
           >
@@ -742,8 +742,8 @@ const ReplyInThreadButton = memo(function ReplyInThreadButton({
           <Button
             asChild
             variant="ghost"
-            size="icon"
-            className="h-6 w-6 text-muted-foreground shrink-0 hover:text-foreground"
+            size="icon-xs"
+            className="text-muted-foreground shrink-0 hover:text-foreground"
           >
             <ReplyInThreadLink panelId={panelId} aria-label="Reply in thread">
               <ReplyIcon className="h-3.5 w-3.5" />
@@ -1558,13 +1558,13 @@ function PendingMessageEvent({
         }
         hoverActions={
           <>
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void markEditing(event.id)}>
+            <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={() => void markEditing(event.id)}>
               Edit
             </Button>
             <Button
               variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs text-muted-foreground"
+              size="xs"
+              className="px-2 text-xs text-muted-foreground"
               onClick={() => void deleteMessage(workspaceId, event.id)}
             >
               Delete
@@ -1626,16 +1626,16 @@ function FailedMessageEvent({
         }
         actions={
           <div className="flex gap-1 mt-1 hidden sm:flex">
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void retryMessage(event.id)}>
+            <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={() => void retryMessage(event.id)}>
               Retry
             </Button>
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void markEditing(event.id)}>
+            <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={() => void markEditing(event.id)}>
               Edit
             </Button>
             <Button
               variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs text-muted-foreground"
+              size="xs"
+              className="px-2 text-xs text-muted-foreground"
               onClick={() => void deleteMessage(workspaceId, event.id)}
             >
               Delete

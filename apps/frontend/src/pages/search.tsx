@@ -179,7 +179,7 @@ export function SearchPage() {
           {hasQuery && !displayError && (
             <div className="ml-auto flex items-center gap-1">
               {searchText.trim().length > 0 && (
-                <Button variant="ghost" size="sm" className="h-9" asChild>
+                <Button variant="ghost" asChild>
                   <Link to={exploreHref}>
                     <MemoryIcon className="h-3.5 w-3.5" />
                     Search memory

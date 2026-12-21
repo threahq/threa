@@ -222,7 +222,7 @@ export function StashedDraftsPicker({
                 ref={setTriggerRef}
                 type="button"
                 variant={size === "fab" ? "outline" : "ghost"}
-                size="icon"
+                size="icon-lg"
                 aria-label={count > 0 ? `Drafts (${count} saved)` : "Drafts"}
                 className={cn("relative shrink-0 p-0", triggerSizeClass)}
                 disabled={controlsDisabled}
@@ -279,7 +279,7 @@ export function StashedDraftsPicker({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 px-2 gap-1 text-xs"
+              className="px-2 gap-1 text-xs"
               onClick={handleStashCurrent}
               disabled={!canStashCurrent}
             >
@@ -375,9 +375,9 @@ export function StashedDraftsPicker({
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon"
+                          size="icon-sm"
                           aria-label="Delete saved draft"
-                          className="h-7 w-7 shrink-0 reveal-actions"
+                          className="shrink-0 reveal-actions"
                           onClick={(e) => {
                             e.stopPropagation()
                             requestDelete(draft.id, false)

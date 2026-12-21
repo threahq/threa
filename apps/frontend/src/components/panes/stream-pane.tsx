@@ -754,7 +754,6 @@ export function StreamPane({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8"
                     aria-label="Stream actions"
                     onClick={() => setIsMenuDrawerOpen(true)}
                   >
@@ -790,7 +789,7 @@ export function StreamPane({
                 ariaLabel="Stream actions"
                 contentClassName="w-auto min-w-40 max-w-64"
                 trigger={
-                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Stream actions">
+                  <Button variant="ghost" size="icon" aria-label="Stream actions">
                     <OverflowIcon className="h-4 w-4" />
                   </Button>
                 }
@@ -816,7 +815,6 @@ export function StreamPane({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
               title="Search in conversation"
               aria-label="Search in conversation"
               onClick={openSearch}
@@ -828,7 +826,7 @@ export function StreamPane({
             <Button
               variant="ghost"
               size="icon"
-              className={cn("h-8 w-8", isContextOpen && "bg-accent text-accent-foreground")}
+              className={cn(isContextOpen && "bg-accent text-accent-foreground")}
               title="In this stream — links, files & memories"
               aria-label="In this stream"
               aria-pressed={isContextOpen}
@@ -841,7 +839,7 @@ export function StreamPane({
             <Button
               variant="ghost"
               size="icon"
-              className={cn("h-8 w-8", isConversationOverlayOn && "bg-accent text-accent-foreground")}
+              className={cn(isConversationOverlayOn && "bg-accent text-accent-foreground")}
               title="Conversations"
               aria-label="Conversations"
               aria-pressed={isConversationOverlayOn}
@@ -854,7 +852,6 @@ export function StreamPane({
             <Button
               variant="ghost"
               size="icon"
-              className="relative h-8 w-8 [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-1.5 [@media(pointer:coarse)]:after:content-['']"
               title="Stream settings"
               aria-label="Stream settings"
               onClick={() => openStreamSettings(streamId, "general")}

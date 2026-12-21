@@ -73,8 +73,8 @@ export function CodeViewer({ item, onClose }: CodeViewerProps) {
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className={cn("h-10 w-10", wrap === "wrap" && "bg-accent text-accent-foreground")}
+            size="icon-lg"
+            className={cn(wrap === "wrap" && "bg-accent text-accent-foreground")}
             aria-pressed={wrap === "wrap"}
             onClick={() => setWrap((mode) => (mode === "wrap" ? "scroll" : "wrap"))}
           >
@@ -84,8 +84,8 @@ export function CodeViewer({ item, onClose }: CodeViewerProps) {
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className={cn("h-10 w-10", copied && "text-green-600 dark:text-green-400")}
+            size="icon-lg"
+            className={cn(copied && "text-green-600 dark:text-green-400")}
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(code)
@@ -96,7 +96,7 @@ export function CodeViewer({ item, onClose }: CodeViewerProps) {
             {copied ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
             <span className="sr-only">{copied ? "Copied" : "Copy code"}</span>
           </Button>
-          <Button type="button" variant="ghost" size="icon" className="h-10 w-10" onClick={onClose}>
+          <Button type="button" variant="ghost" size="icon-lg" onClick={onClose}>
             <X className="h-5 w-5" />
             <span className="sr-only">Close</span>
           </Button>

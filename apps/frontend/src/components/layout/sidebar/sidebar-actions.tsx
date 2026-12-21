@@ -271,8 +271,8 @@ export function SidebarActionMenu({
   const defaultTrigger = (
     <Button
       variant="ghost"
-      size="icon"
-      className="reveal-actions-hover-only absolute right-1 top-1 flex h-6 w-6"
+      size="icon-xs"
+      className="reveal-actions-hover-only absolute right-1 top-1 flex"
       aria-label={ariaLabel}
       onClick={(e: MouseEvent<HTMLButtonElement>) => {
         e.preventDefault()

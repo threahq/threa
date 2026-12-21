@@ -105,6 +105,7 @@ export function SearchableSelect<T>({
 
   const triggerButton = trigger ?? (
     <Button
+      size="lg"
       id={id}
       type="button"
       variant="outline"

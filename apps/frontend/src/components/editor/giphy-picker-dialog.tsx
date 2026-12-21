@@ -184,7 +184,7 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
         </div>
         {nextOffset !== null && (
           <div className="mt-3 flex justify-center">
-            <Button type="button" variant="outline" size="sm" onClick={handleLoadMore} disabled={loadingMore}>
+            <Button type="button" variant="outline" onClick={handleLoadMore} disabled={loadingMore}>
               {loadingMore ? (
                 <>
                   <LoaderCircle className="mr-1.5 h-3.5 w-3.5 animate-spin" />

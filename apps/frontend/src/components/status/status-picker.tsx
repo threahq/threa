@@ -273,7 +273,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-lg"
                 aria-label="Remove emoji"
                 onClick={() => setEmoji(null)}
               >
@@ -385,21 +385,15 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
           <div className="flex items-center justify-between gap-2">
             <div className="flex gap-2">
               {(currentUser?.statusEmoji || currentUser?.statusText) && (
-                <Button type="button" variant="ghost" size="sm" onClick={handleClear} disabled={busy}>
+                <Button type="button" variant="ghost" onClick={handleClear} disabled={busy}>
                   Clear status
                 </Button>
               )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleSavePreset}
-                disabled={!contentful || busy || !prefs}
-              >
+              <Button type="button" variant="ghost" onClick={handleSavePreset} disabled={!contentful || busy || !prefs}>
                 Save as preset
               </Button>
             </div>
-            <Button type="button" size="sm" onClick={handleSet} disabled={!contentful || busy}>
+            <Button type="button" onClick={handleSet} disabled={!contentful || busy}>
               Set status
             </Button>
           </div>

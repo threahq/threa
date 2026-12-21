@@ -202,7 +202,7 @@ export function ComposerPillActions({ editor }: { editor: Editor | null }) {
       <Button
         type="button"
         variant="outline"
-        size="icon"
+        size="icon-lg"
         className={buttonClass}
         onPointerDown={keepSelection}
         onClick={() => void copyPill()}
@@ -214,7 +214,7 @@ export function ComposerPillActions({ editor }: { editor: Editor | null }) {
         <Button
           type="button"
           variant="outline"
-          size="icon"
+          size="icon-lg"
           className={buttonClass}
           onPointerDown={keepSelection}
           onClick={openAttachment}
@@ -227,7 +227,7 @@ export function ComposerPillActions({ editor }: { editor: Editor | null }) {
         <Button
           type="button"
           variant="outline"
-          size="icon"
+          size="icon-lg"
           className={buttonClass}
           onPointerDown={keepSelection}
           onClick={toggleDisplay}

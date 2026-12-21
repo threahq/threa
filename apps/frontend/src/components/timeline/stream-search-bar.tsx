@@ -114,8 +114,7 @@ export function StreamSearchBar({ search, isNavigating, onClose, onNavigate }: S
       <div className="flex items-center gap-0.5 shrink-0">
         <Button
           variant="ghost"
-          size="icon"
-          className="h-7 w-7"
+          size="icon-sm"
           onClick={search.prevResult}
           disabled={search.matchCount === 0}
           aria-label="Previous result (older)"
@@ -124,8 +123,7 @@ export function StreamSearchBar({ search, isNavigating, onClose, onNavigate }: S
         </Button>
         <Button
           variant="ghost"
-          size="icon"
-          className="h-7 w-7"
+          size="icon-sm"
           onClick={search.nextResult}
           disabled={search.matchCount === 0}
           aria-label="Next result (newer)"
@@ -134,7 +132,7 @@ export function StreamSearchBar({ search, isNavigating, onClose, onNavigate }: S
         </Button>
       </div>
 
-      <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={onClose} aria-label="Close search">
+      <Button variant="ghost" size="icon-sm" className="shrink-0" onClick={onClose} aria-label="Close search">
         <X className="h-3.5 w-3.5" />
       </Button>
     </div>

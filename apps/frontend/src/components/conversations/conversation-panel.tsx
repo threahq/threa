@@ -210,7 +210,7 @@ function ConversationPanelHeader({
             onOpenChange={setMenuOpen}
             leadingActions={splitActions}
             trigger={
-              <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Conversation actions">
+              <Button variant="ghost" size="icon" className="shrink-0" aria-label="Conversation actions">
                 <OverflowIcon className="h-4 w-4" />
               </Button>
             }
@@ -342,7 +342,7 @@ export function ConversationPanel({ workspaceId, className }: ConversationPanelP
             It may have moved or been merged, you may have lost access, or there was a problem loading it.
           </EmptyDescription>
         </EmptyHeader>
-        <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-2">
+        <Button variant="outline" onClick={() => refetch()} className="mt-2">
           Try again
         </Button>
       </Empty>

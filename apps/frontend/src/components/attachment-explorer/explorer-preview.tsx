@@ -287,9 +287,9 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
                 <div className="flex items-center gap-1">
                   {isTruncated || expanded ? (
                     <Button
-                      size="sm"
+                      size="xs"
                       variant="ghost"
-                      className="h-6 px-2 text-xs"
+                      className="px-2 text-xs"
                       onClick={() => setExpanded((v) => !v)}
                       aria-expanded={expanded}
                     >
@@ -307,9 +307,9 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
                     </Button>
                   ) : null}
                   <Button
-                    size="sm"
+                    size="xs"
                     variant="ghost"
-                    className="h-6 px-2 text-xs"
+                    className="px-2 text-xs"
                     onClick={handleCopy}
                     aria-label="Copy full extraction"
                   >
@@ -339,7 +339,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
 
           <div className="flex flex-wrap gap-2 pt-1">
             {source ? (
-              <Button size="sm" asChild>
+              <Button asChild>
                 <Link to={source.to} onClick={source.onFollow} className="gap-1">
                   <OpenInAppIcon className="h-3.5 w-3.5" />
                   {source.kind === "doc" ? "Show in doc" : "Show message"}
@@ -348,7 +348,6 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
             ) : null}
             {canToggleRaw ? (
               <Button
-                size="sm"
                 variant="outline"
                 onClick={() => setRawMode((v) => !v)}
                 aria-pressed={rawMode}
@@ -361,7 +360,6 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
             ) : null}
             {rawUrl ? (
               <Button
-                size="sm"
                 variant="outline"
                 className="gap-1"
                 onClick={() => downloadAttachment(workspaceId, item.id, item.filename)}
@@ -372,7 +370,6 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
             ) : null}
             {processedUrl ? (
               <Button
-                size="sm"
                 variant="ghost"
                 className="gap-1"
                 onClick={() =>

@@ -143,10 +143,10 @@ export function SnippetEditorDialog({
             parts={[`${charCount.toLocaleString()} chars`, `${lineCount.toLocaleString()} lines`]}
           />
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button size="sm" onClick={handleSave} disabled={!canSave} className="min-w-20">
+            <Button onClick={handleSave} disabled={!canSave} className="min-w-20">
               Attach snippet
             </Button>
           </div>

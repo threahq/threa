@@ -3,10 +3,36 @@ import { Linter } from "eslint"
 import tsParser from "@typescript-eslint/parser"
 import {
   aiProviderImportRestriction,
+  buttonSizeRestrictedSyntax,
   decorativeStyleRestrictedSyntax,
   lucideRestrictedImportPattern,
   radiusRestrictedSyntax,
 } from "./patterns.js"
+
+type Case = { code: string; flagged: boolean; why: string }
+
+function expectFlags(cases: Case[], ruleId: string, ruleEntry: Linter.RuleEntry) {
+  const linter = new Linter()
+  const actual = cases.map(({ code, why }) => {
+    const messages = linter.verify(
+      code,
+      [
+        {
+          files: ["**/*.tsx"],
+          languageOptions: {
+            parser: tsParser as Linter.Parser,
+            parserOptions: { ecmaVersion: "latest", sourceType: "module", ecmaFeatures: { jsx: true } },
+          },
+          rules: { [ruleId]: ruleEntry },
+        },
+      ],
+      { filename: "case.tsx" }
+    )
+    return { why, flagged: messages.some((message) => message.ruleId === ruleId) }
+  })
+
+  expect(actual).toEqual(cases.map(({ why, flagged }) => ({ why, flagged })))
+}
 
 const CASES = [
   { code: "import { generateText } from 'ai'", flagged: true, why: "a model call from ai" },
@@ -22,26 +48,7 @@ const CASES = [
 ]
 
 test("aiProviderImportRestriction flags provider SDKs and ai's model calls under ESLint", () => {
-  const linter = new Linter()
-  const actual = CASES.map(({ code, why }) => {
-    const messages = linter.verify(
-      code,
-      [
-        {
-          files: ["**/*.ts"],
-          languageOptions: {
-            parser: tsParser as Linter.Parser,
-            parserOptions: { ecmaVersion: "latest", sourceType: "module" },
-          },
-          rules: { "no-restricted-imports": ["error", aiProviderImportRestriction] },
-        },
-      ],
-      { filename: "case.ts" }
-    )
-    return { why, flagged: messages.some((message) => message.ruleId === "no-restricted-imports") }
-  })
-
-  expect(actual).toEqual(CASES.map(({ why, flagged }) => ({ why, flagged })))
+  expectFlags(CASES, "no-restricted-imports", ["error", aiProviderImportRestriction])
 })
 
 const DECORATION_CASES = [
@@ -59,26 +66,7 @@ const DECORATION_CASES = [
 ]
 
 test("decorativeStyleRestrictedSyntax flags decoration and leaves masks and functional text alone", () => {
-  const linter = new Linter()
-  const actual = DECORATION_CASES.map(({ code, why }) => {
-    const messages = linter.verify(
-      code,
-      [
-        {
-          files: ["**/*.tsx"],
-          languageOptions: {
-            parser: tsParser as Linter.Parser,
-            parserOptions: { ecmaVersion: "latest", sourceType: "module", ecmaFeatures: { jsx: true } },
-          },
-          rules: { "no-restricted-syntax": ["error", ...decorativeStyleRestrictedSyntax] },
-        },
-      ],
-      { filename: "case.tsx" }
-    )
-    return { why, flagged: messages.some((message) => message.ruleId === "no-restricted-syntax") }
-  })
-
-  expect(actual).toEqual(DECORATION_CASES.map(({ why, flagged }) => ({ why, flagged })))
+  expectFlags(DECORATION_CASES, "no-restricted-syntax", ["error", ...decorativeStyleRestrictedSyntax])
 })
 
 const ICON_CASES = [
@@ -94,26 +82,7 @@ const ICON_CASES = [
 ]
 
 test("lucideRestrictedImportPattern sends icon imports through the dictionary", () => {
-  const linter = new Linter()
-  const actual = ICON_CASES.map(({ code, why }) => {
-    const messages = linter.verify(
-      code,
-      [
-        {
-          files: ["**/*.ts"],
-          languageOptions: {
-            parser: tsParser as Linter.Parser,
-            parserOptions: { ecmaVersion: "latest", sourceType: "module" },
-          },
-          rules: { "no-restricted-imports": ["error", { patterns: [lucideRestrictedImportPattern] }] },
-        },
-      ],
-      { filename: "case.ts" }
-    )
-    return { why, flagged: messages.some((message) => message.ruleId === "no-restricted-imports") }
-  })
-
-  expect(actual).toEqual(ICON_CASES.map(({ why, flagged }) => ({ why, flagged })))
+  expectFlags(ICON_CASES, "no-restricted-imports", ["error", { patterns: [lucideRestrictedImportPattern] }])
 })
 
 const RADIUS_CASES = [
@@ -136,24 +105,36 @@ const RADIUS_CASES = [
 ]
 
 test("radiusRestrictedSyntax keeps radii on the named scale", () => {
-  const linter = new Linter()
-  const actual = RADIUS_CASES.map(({ code, why }) => {
-    const messages = linter.verify(
-      code,
-      [
-        {
-          files: ["**/*.ts"],
-          languageOptions: {
-            parser: tsParser as Linter.Parser,
-            parserOptions: { ecmaVersion: "latest", sourceType: "module" },
-          },
-          rules: { "no-restricted-syntax": ["error", ...radiusRestrictedSyntax] },
-        },
-      ],
-      { filename: "case.ts" }
-    )
-    return { why, flagged: messages.some((message) => message.ruleId === "no-restricted-syntax") }
-  })
+  expectFlags(RADIUS_CASES, "no-restricted-syntax", ["error", ...radiusRestrictedSyntax])
+})
 
-  expect(actual).toEqual(RADIUS_CASES.map(({ why, flagged }) => ({ why, flagged })))
+const BUTTON_SIZE_CASES = [
+  { code: '<Button className="h-7 px-2" />', flagged: true, why: "a height" },
+  { code: '<Button size="icon" className="h-6 w-6" />', flagged: true, why: "an icon square" },
+  { code: '<Button className="size-11 shrink-0" />', flagged: true, why: "a size utility" },
+  { code: '<Button className="h-[30px]" />', flagged: true, why: "an arbitrary height" },
+  { code: '<Button className="[@media(pointer:coarse)]:h-10" />', flagged: true, why: "a coarse-pointer fix" },
+  { code: '<Button className="h-11 w-full sm:h-9" />', flagged: true, why: "a phone height behind a breakpoint" },
+  { code: '<Button className={cn("gap-1", open && "w-9")} />', flagged: true, why: "a width inside cn" },
+  { code: "<Button className={`min-h-${n}`} />", flagged: true, why: "a min height in a template" },
+  { code: '<Button className="data-[state=open]:h-9" />', flagged: true, why: "a height behind a data variant" },
+  { code: '<Button className="group-hover/row:w-9" />', flagged: true, why: "a width behind a named group" },
+  { code: '<Button className="w-full sm:w-auto" />', flagged: false, why: "stretching to the row" },
+  {
+    code: '<Button className="h-auto py-1.5 min-w-24 max-w-full" />',
+    flagged: false,
+    why: "content height and min widths",
+  },
+  { code: '<Button className="[&_svg]:size-3.5 gap-1" />', flagged: false, why: "sizing the icon inside" },
+  { code: '<button className="h-7 w-7" />', flagged: false, why: "a raw button" },
+  { code: "<Button className={SETTING_ICON_BUTTON} />", flagged: false, why: "a named constant" },
+  { code: '<Button title="h-7" />', flagged: false, why: "another attribute" },
+]
+
+test("buttonSizeRestrictedSyntax keeps Button sizes on its size prop", () => {
+  expectFlags(
+    BUTTON_SIZE_CASES.map((c) => ({ ...c, code: `const el = ${c.code}` })),
+    "no-restricted-syntax",
+    ["error", ...buttonSizeRestrictedSyntax]
+  )
 })

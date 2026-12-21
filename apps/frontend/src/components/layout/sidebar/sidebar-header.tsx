@@ -129,20 +129,14 @@ export const SidebarHeader = memo(function SidebarHeader({ workspaceName, worksp
             </div>
           }
           trigger={
-            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="History">
+            <Button variant="ghost" size="icon" aria-label="History">
               <History className="h-4 w-4" />
             </Button>
           }
         />
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8"
-              aria-label={searchLabel}
-              onClick={() => openSearch()}
-            >
+            <Button variant="ghost" size="icon" aria-label={searchLabel} onClick={() => openSearch()}>
               <SearchIcon className="h-4 w-4" />
             </Button>
           </TooltipTrigger>
@@ -158,7 +152,7 @@ export const SidebarHeader = memo(function SidebarHeader({ workspaceName, worksp
           align="end"
           contentClassName="w-56"
           trigger={
-            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Jump to stream or command">
+            <Button variant="ghost" size="icon" aria-label="Jump to stream or command">
               <Command className="h-4 w-4" />
             </Button>
           }
@@ -217,12 +211,7 @@ const SettingsLink = memo(function SettingsLink({ onClick }: { onClick: () => vo
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          asChild
-        >
+        <Button variant="ghost" size="icon" asChild>
           <SettingsAnchor onClick={onClick} />
         </Button>
       </TooltipTrigger>

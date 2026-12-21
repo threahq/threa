@@ -41,6 +41,7 @@ function ProfileCallButton({
 
   const button = (
     <Button
+      size="lg"
       variant="outline"
       disabled={disabledReason !== null}
       onClick={() => {
@@ -193,7 +194,7 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
                 <Link
                   to={messageHref}
                   onClick={() => onOpenChange(false)}
-                  className={buttonVariants({ className: "flex-1" })}
+                  className={buttonVariants({ size: "lg", className: "flex-1" })}
                 >
                   <MessageSquare className="h-4 w-4 mr-2" />
                   Message

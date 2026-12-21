@@ -44,7 +44,7 @@ export function DevicePickerMenu({ devices }: { devices: CallDeviceState }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-9 w-9" aria-label="Devices">
+        <Button variant="ghost" size="icon" aria-label="Devices">
           <SettingsIcon className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
@@ -179,8 +179,7 @@ function LifecycleLogSection() {
         <p className="font-medium">Lifecycle</p>
         <Button
           variant="ghost"
-          size="icon"
-          className="h-7 w-7"
+          size="icon-sm"
           aria-label={copied ? "Copied" : "Copy lifecycle log"}
           disabled={newestFirst.length === 0}
           onClick={() => void copy()}
@@ -248,7 +247,7 @@ export function ConnectionDiagnostics({ diagnostics }: { diagnostics: CallDiagno
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-9 w-9" aria-label="Connection diagnostics">
+        <Button variant="ghost" size="icon" aria-label="Connection diagnostics">
           <Signal className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
@@ -319,13 +318,7 @@ export function ConnectionDiagnostics({ diagnostics }: { diagnostics: CallDiagno
                 Peer to peer sends one video copy to each participant.
               </p>
             ) : null}
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-full"
-              disabled={requesting}
-              onClick={() => void requestTransfer()}
-            >
+            <Button variant="outline" className="w-full" disabled={requesting} onClick={() => void requestTransfer()}>
               {requesting ? "Starting transfer..." : `Switch to ${formatMediaTransport(target)}`}
             </Button>
           </div>

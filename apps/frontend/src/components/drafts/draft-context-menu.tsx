@@ -18,8 +18,8 @@ export function DraftContextMenu({ context, label }: { context: DraftActionConte
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
-          className="reveal-actions-hover-only hidden h-7 w-7 shrink-0 text-muted-foreground sm:block"
+          size="icon-sm"
+          className="reveal-actions-hover-only hidden shrink-0 text-muted-foreground sm:block"
           aria-label={`Draft actions: ${label}`}
         >
           <OverflowIcon className="h-4 w-4" />

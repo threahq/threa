@@ -64,7 +64,7 @@ export function PauseNotificationsDialog({ workspaceId, open, onOpenChange }: Pa
                 </div>
               </div>
               {!statusOnly && (
-                <Button variant="outline" size="sm" onClick={resume} disabled={busy}>
+                <Button variant="outline" onClick={resume} disabled={busy}>
                   Resume
                 </Button>
               )}
@@ -82,10 +82,10 @@ export function PauseNotificationsDialog({ workspaceId, open, onOpenChange }: Pa
                 density="compact"
               />
               <div className="flex justify-end gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setCustomOpen(false)} disabled={busy}>
+                <Button variant="ghost" onClick={() => setCustomOpen(false)} disabled={busy}>
                   Cancel
                 </Button>
-                <Button size="sm" onClick={() => pauseUntilLocal(customDate, customTime)} disabled={busy}>
+                <Button onClick={() => pauseUntilLocal(customDate, customTime)} disabled={busy}>
                   Pause
                 </Button>
               </div>

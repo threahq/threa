@@ -48,7 +48,7 @@ export function NewApiKeyNotice({ name, value, onDismiss }: { name: string; valu
           <TooltipTrigger asChild>
             <Button
               variant="outline"
-              size="icon"
+              size="icon-lg"
               className={SETTING_ICON_BUTTON}
               aria-label={showLabel}
               onClick={() => setShown(!shown)}
@@ -62,7 +62,7 @@ export function NewApiKeyNotice({ name, value, onDismiss }: { name: string; valu
           <TooltipTrigger asChild>
             <Button
               variant="outline"
-              size="icon"
+              size="icon-lg"
               className={SETTING_ICON_BUTTON}
               aria-label={copyLabel}
               onClick={() => void copy()}
@@ -79,7 +79,7 @@ export function NewApiKeyNotice({ name, value, onDismiss }: { name: string; valu
       </div>
 
       <div className="flex justify-end">
-        <Button variant="ghost" size="sm" className={SETTING_CONTROL_HEIGHT} onClick={onDismiss}>
+        <Button variant="ghost" className={SETTING_CONTROL_HEIGHT} onClick={onDismiss}>
           Dismiss
         </Button>
       </div>

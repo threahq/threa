@@ -309,7 +309,7 @@ function VerifyStep({
 
 function ProviderButton({ icon, children, onClick }: { icon: ReactNode; children: ReactNode; onClick: () => void }) {
   return (
-    <Button onClick={onClick} variant="outline" className="h-11 w-full justify-start gap-3 text-sm font-medium">
+    <Button size="lg" onClick={onClick} variant="outline" className="w-full justify-start gap-3 text-sm font-medium">
       {icon}
       <span>{children}</span>
     </Button>

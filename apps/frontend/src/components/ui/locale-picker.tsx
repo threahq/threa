@@ -88,7 +88,7 @@ export function LocalePicker({ value, onChange }: LocalePickerProps) {
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
       <PopoverTrigger asChild>
-        <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between">
+        <Button size="lg" variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between">
           <span className="truncate">{selectedLabel}</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>

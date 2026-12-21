@@ -18,7 +18,7 @@ import { EmojiText } from "@/components/workspace-emoji"
 import { keepEditorFocusProps } from "@/lib/keep-editor-focus"
 import { cn } from "@/lib/utils"
 import type { ComposerActionSide } from "@threahq/types"
-import { ComposerSettingsMenuRow } from "@/components/composer/composer-settings-link"
+import { ComposerSettingsMenuRow, FOOT_MENU_ROW } from "@/components/composer/composer-settings-link"
 import { EditorToolbar } from "./editor-toolbar"
 import type { RichEditorHandle } from "./rich-editor"
 
@@ -160,10 +160,10 @@ export function EditorActionBar({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label={mobileExpanded ? "Minimize editor" : "Expand editor"}
               aria-pressed={mobileExpanded}
-              className="h-7 w-7 shrink-0"
+              className="shrink-0"
               onPointerDown={handlePointerAction(() => onMobileExpandedChange(!mobileExpanded))}
               onClick={handleKeyboardClick(() => onMobileExpandedChange(!mobileExpanded))}
               disabled={disabled}
@@ -183,9 +183,9 @@ export function EditorActionBar({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label="Expand to fullscreen editor"
-              className="h-7 w-7 shrink-0"
+              className="shrink-0"
               onPointerDown={handlePointerAction(onDesktopExpandClick)}
               onClick={handleKeyboardClick(onDesktopExpandClick)}
               disabled={disabled}
@@ -207,9 +207,9 @@ export function EditorActionBar({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label="Insert emoji"
-              className="h-7 w-7 shrink-0"
+              className="shrink-0"
               onPointerDown={handlePointerAction(() => editorHandle?.insertEmoji())}
               onClick={handleKeyboardClick(() => editorHandle?.insertEmoji())}
               disabled={disabled}
@@ -231,9 +231,9 @@ export function EditorActionBar({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label="Insert mention"
-              className="h-7 w-7 shrink-0"
+              className="shrink-0"
               onPointerDown={handlePointerAction(() => editorHandle?.insertMention())}
               onClick={handleKeyboardClick(() => editorHandle?.insertMention())}
               disabled={disabled}
@@ -253,9 +253,9 @@ export function EditorActionBar({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label="Insert command"
-              className="h-7 w-7 shrink-0"
+              className="shrink-0"
               onPointerDown={handlePointerAction(() => editorHandle?.insertSlash())}
               onClick={handleKeyboardClick(() => editorHandle?.insertSlash())}
               disabled={disabled}
@@ -275,9 +275,9 @@ export function EditorActionBar({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label="Attach files"
-              className="h-7 w-7 shrink-0"
+              className="shrink-0"
               onClick={onAttachClick}
               disabled={disabled}
             >
@@ -312,10 +312,10 @@ function FormatToggle({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size={large ? "icon" : "icon-sm"}
           aria-label="Formatting"
           aria-pressed={open}
-          className={cn("shrink-0", large ? "h-[30px] w-9" : "h-7 w-7", open && "bg-accent text-accent-foreground")}
+          className={cn("shrink-0", open && "bg-accent text-accent-foreground")}
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => onOpenChange(!open)}
           disabled={disabled}
@@ -354,10 +354,9 @@ function FootMenu({
     <Button
       type="button"
       variant="ghost"
-      size="sm"
       disabled={disabled}
       aria-label={badge ? `${label} (${badge.count} ${badge.noun})` : undefined}
-      className="h-11 w-full justify-start gap-2 px-2 text-sm sm:h-9"
+      className={FOOT_MENU_ROW}
       onPointerDown={(e) => e.preventDefault()}
       onClick={() => {
         setOpen(false)
@@ -378,9 +377,9 @@ function FootMenu({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           aria-label={waiting.length > 0 ? `More (${waiting.join(", ")})` : "More"}
-          className={cn("relative h-7 w-7 shrink-0", open && "bg-accent text-accent-foreground")}
+          className={cn("relative shrink-0", open && "bg-accent text-accent-foreground")}
           onPointerDown={(e) => e.preventDefault()}
           disabled={disabled}
         >

@@ -373,10 +373,10 @@ export function DocumentEditorModal({
             <kbd className="kbd-hint">{navigator.platform?.includes("Mac") ? "⌘" : "Ctrl+"}↵</kbd> to send
           </span>
           <div className="flex gap-2 sm:ml-auto w-full sm:w-auto justify-end">
-            <Button variant="ghost" onClick={handleDismiss}>
+            <Button size="lg" variant="ghost" onClick={handleDismiss}>
               Cancel
             </Button>
-            <Button onClick={handleSubmit} disabled={isEmpty} className="flex-1 sm:flex-initial">
+            <Button size="lg" onClick={handleSubmit} disabled={isEmpty} className="flex-1 sm:flex-initial">
               Send
             </Button>
           </div>
@@ -405,9 +405,9 @@ function ToolbarButton({ onAction, icon: Icon, label, shortcut, isActive }: Tool
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
+          size="icon"
           onMouseDown={handleMouseDown}
-          className={cn("h-8 w-8 p-0 hover:bg-muted", isActive && "bg-muted-foreground/20 text-foreground")}
+          className={cn("p-0 hover:bg-muted", isActive && "bg-muted-foreground/20 text-foreground")}
           tabIndex={-1}
           aria-label={label}
           aria-pressed={isActive}

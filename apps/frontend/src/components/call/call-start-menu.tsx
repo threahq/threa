@@ -43,8 +43,7 @@ export function CallStartMenu({
     return (
       <Button
         variant="ghost"
-        size="sm"
-        className={cn("h-8 gap-1 px-2", className)}
+        className={cn("gap-1 px-2", className)}
         disabled={callActive}
         title={callActive ? "You're already in a call" : "Move this call to this device"}
         aria-label="Take over call on this device"
@@ -61,8 +60,7 @@ export function CallStartMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
-          className={cn("h-8 gap-1 px-2", className)}
+          className={cn("gap-1 px-2", className)}
           disabled={callActive}
           title={callActive ? "You're already in a call" : startLabel}
           aria-label={callActive ? "You're already in a call" : startLabel}

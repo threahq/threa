@@ -214,11 +214,11 @@ export const SidebarStreamList = memo(function SidebarStreamList({
         {quickLinksSlot}
         <div className="px-4 py-8 text-center">
           <p className="text-sm text-muted-foreground mb-4">No streams yet</p>
-          <Button variant="outline" size="sm" onClick={() => void onCreateScratchpad()} className="mr-2">
+          <Button variant="outline" onClick={() => void onCreateScratchpad()} className="mr-2">
             + New Scratchpad
           </Button>
           {onCreateChannel && (
-            <Button variant="outline" size="sm" onClick={() => void onCreateChannel()}>
+            <Button variant="outline" onClick={() => void onCreateChannel()}>
               + New Channel
             </Button>
           )}

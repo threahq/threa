@@ -42,7 +42,7 @@ export function FieldRow({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 shrink-0 px-2 text-xs text-muted-foreground"
+            className="shrink-0 px-2 text-xs text-muted-foreground"
             onClick={onReset}
             disabled={disabled || !overridden}
             aria-label={`Reset ${label}`}

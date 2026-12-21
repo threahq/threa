@@ -34,7 +34,7 @@ export function PaneFocusToggle() {
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8 shrink-0"
+        className="shrink-0"
         aria-label="Focus pane"
         title={binding ? `Focus pane (${formatKeyBinding(binding)})` : "Focus pane"}
         onClick={() => focusTab(panelId)}
@@ -47,7 +47,7 @@ export function PaneFocusToggle() {
   return (
     <Button
       variant="ghost"
-      className="h-8 shrink-0 gap-1.5 px-2 text-muted-foreground"
+      className="shrink-0 gap-1.5 px-2 text-muted-foreground"
       aria-label="Restore to layout"
       title={binding ? `Restore to layout (Esc, ${formatKeyBinding(binding)})` : "Restore to layout (Esc)"}
       onClick={() => focusTab(null)}

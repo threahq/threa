@@ -62,6 +62,8 @@ import { formatMonthYear } from "@/lib/dates"
 import { foldForSearch } from "@/lib/fuzzy"
 import type { JumpResult, JumpState } from "./jump"
 
+const PANEL_HEADER_BUTTON = "shrink-0 rounded-full [@media(pointer:coarse)]:size-10"
+
 export type ConversationReveal =
   | {
       kind: "timeline"
@@ -448,8 +450,8 @@ export function ConversationOverlayPanel({
             </h2>
             <Button
               variant="ghost"
-              size="icon"
-              className="h-6 w-6 shrink-0 rounded-full [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+              size="icon-xs"
+              className={PANEL_HEADER_BUTTON}
               onClick={() => setUserCollapsed(true)}
               aria-label="Collapse conversations panel"
             >
@@ -457,8 +459,8 @@ export function ConversationOverlayPanel({
             </Button>
             <Button
               variant="ghost"
-              size="icon"
-              className="h-6 w-6 shrink-0 rounded-full [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+              size="icon-xs"
+              className={PANEL_HEADER_BUTTON}
               onClick={onClose}
               aria-label="Hide conversations panel"
             >
@@ -554,12 +556,7 @@ function InViewList({
       ) : (
         <div role="alert" className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
           <span className="flex-1">Couldn't load all conversations</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs [@media(pointer:coarse)]:h-10"
-            onClick={onRetry}
-          >
+          <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={onRetry}>
             Retry
           </Button>
         </div>

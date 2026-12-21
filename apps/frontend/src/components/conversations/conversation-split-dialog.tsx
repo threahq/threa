@@ -80,7 +80,7 @@ export function ConversationSplitDialog({
     body = (
       <div className="flex flex-col items-start gap-3 py-2 text-sm">
         <p className="text-muted-foreground">Couldn&apos;t analyze this conversation.</p>
-        <Button variant="outline" size="sm" onClick={() => conversationId && mutatePropose(conversationId)}>
+        <Button variant="outline" onClick={() => conversationId && mutatePropose(conversationId)}>
           Try again
         </Button>
       </div>
@@ -131,11 +131,11 @@ export function ConversationSplitDialog({
         <ResponsiveDialogBody>{body}</ResponsiveDialogBody>
 
         <ResponsiveDialogFooter>
-          <Button variant="ghost" onClick={() => handleOpenChange(false)} disabled={apply.isPending}>
+          <Button size="lg" variant="ghost" onClick={() => handleOpenChange(false)} disabled={apply.isPending}>
             {canSplit ? "Cancel" : "Close"}
           </Button>
           {canSplit ? (
-            <Button onClick={onConfirm} disabled={apply.isPending}>
+            <Button size="lg" onClick={onConfirm} disabled={apply.isPending}>
               {apply.isPending ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin" aria-hidden /> : null}
               Split into {proposal!.groups.length} conversations
             </Button>

@@ -123,6 +123,7 @@ const ResponsiveAlertDialogAction = React.forwardRef<
     return (
       <DrawerClose asChild>
         <Button
+          size="lg"
           ref={ref}
           className={cn("w-full", className)}
           {...props}
@@ -151,7 +152,7 @@ const ResponsiveAlertDialogCancel = React.forwardRef<
   if (isMobile) {
     return (
       <DrawerClose asChild>
-        <Button ref={ref} variant="outline" className={cn("w-full", className)} {...props} />
+        <Button size="lg" ref={ref} variant="outline" className={cn("w-full", className)} {...props} />
       </DrawerClose>
     )
   }

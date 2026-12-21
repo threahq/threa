@@ -107,10 +107,10 @@ function DialogActions({
 }) {
   return (
     <div className="border-t border-border px-4 sm:px-6 py-4 flex items-center justify-end gap-2 bg-muted/30">
-      <Button variant="outline" size="sm" onClick={onCancel}>
+      <Button variant="outline" onClick={onCancel}>
         Cancel
       </Button>
-      <Button size="sm" onClick={onSubmit} disabled={!canSubmit} className="min-w-[120px]">
+      <Button onClick={onSubmit} disabled={!canSubmit} className="min-w-[120px]">
         {isPending ? (
           <>
             <LoaderCircle className="h-3.5 w-3.5 animate-spin" />

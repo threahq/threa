@@ -217,7 +217,6 @@ function InviteLinkRow({ invitation, actions }: { invitation: WorkspaceInvitatio
       <div className="flex shrink-0 items-center gap-1">
         {!state && (
           <Button
-            size="sm"
             variant="outline"
             className={SETTING_CONTROL_HEIGHT}
             onClick={() => actions.onCopy(invitation.id)}
@@ -228,7 +227,7 @@ function InviteLinkRow({ invitation, actions }: { invitation: WorkspaceInvitatio
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="icon" variant="ghost" className={SETTING_ICON_BUTTON} aria-label={`More for ${linkName}`}>
+            <Button size="icon-lg" variant="ghost" className={SETTING_ICON_BUTTON} aria-label={`More for ${linkName}`}>
               <OverflowIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
@@ -282,7 +281,6 @@ function EmailInvitationRow({
       {invitation.status === "pending" && (
         <div className="flex shrink-0 items-center gap-1">
           <Button
-            size="sm"
             variant="outline"
             className={SETTING_CONTROL_HEIGHT}
             onClick={() => actions.onResend(invitation.id)}
@@ -293,7 +291,7 @@ function EmailInvitationRow({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                size="icon"
+                size="icon-lg"
                 variant="ghost"
                 className={SETTING_ICON_BUTTON}
                 aria-label={`More for the invitation to ${invitation.email}`}
@@ -510,7 +508,7 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
-                              size="icon"
+                              size="icon-lg"
                               variant="ghost"
                               className={SETTING_ICON_BUTTON}
                               aria-label={`Manage ${name}`}
@@ -553,7 +551,6 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
               ) : (
                 <>
                   <Button
-                    size="sm"
                     variant="outline"
                     className={SETTING_CONTROL_HEIGHT}
                     disabled={!canManageMembers}
@@ -564,7 +561,6 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
                     Invite by email
                   </Button>
                   <Button
-                    size="sm"
                     variant="outline"
                     className={SETTING_CONTROL_HEIGHT}
                     disabled={!canManageMembers}

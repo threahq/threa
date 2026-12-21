@@ -364,7 +364,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
+            <Button variant="ghost" size="sm" className="gap-1 text-xs">
               <Plus className="h-3 w-3" />
               Add filter
             </Button>

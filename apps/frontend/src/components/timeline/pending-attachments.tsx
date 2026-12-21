@@ -393,7 +393,6 @@ function AttachmentListDrawer({
           <div className="flex gap-2 px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
             <Button
               variant="outline"
-              size="sm"
               className="flex-1"
               onClick={() => {
                 for (const a of failed) onRemove(a.id)
@@ -403,7 +402,6 @@ function AttachmentListDrawer({
             </Button>
             {retryable.length > 0 && (
               <Button
-                size="sm"
                 className="flex-1"
                 onClick={() => {
                   for (const a of retryable) void retryUpload(a.id)

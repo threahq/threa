@@ -450,12 +450,11 @@ function StylePicker({
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
-            size="sm"
             className={cn(
               "gap-1 font-medium shrink-0",
               roomy
-                ? "h-9 px-3 text-sm active:bg-muted hover:bg-transparent hover:text-current"
-                : "h-8 px-2 text-xs hover:bg-muted"
+                ? "px-3 text-sm active:bg-muted hover:bg-transparent hover:text-current"
+                : "px-2 text-xs hover:bg-muted"
             )}
             tabIndex={keyboardAccessible ? undefined : -1}
             onPointerDown={(e) => e.preventDefault()}
@@ -474,8 +473,7 @@ function StylePicker({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className={cn("h-8 w-full justify-start px-2 text-sm", !editor.isActive("heading") && "font-medium")}
+            className={cn("w-full justify-start px-2 text-sm", !editor.isActive("heading") && "font-medium")}
             tabIndex={keyboardAccessible ? undefined : -1}
             onPointerDown={handleOptionPointerDown(selectParagraph)}
             onClick={handleOptionClick(selectParagraph)}
@@ -485,9 +483,8 @@ function StylePicker({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
             className={cn(
-              "h-8 w-full justify-start px-2 text-sm",
+              "w-full justify-start px-2 text-sm",
               editor.isActive("heading", { level: 1 }) && "font-medium"
             )}
             tabIndex={keyboardAccessible ? undefined : -1}
@@ -499,9 +496,8 @@ function StylePicker({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
             className={cn(
-              "h-8 w-full justify-start px-2 text-sm",
+              "w-full justify-start px-2 text-sm",
               editor.isActive("heading", { level: 2 }) && "font-medium"
             )}
             tabIndex={keyboardAccessible ? undefined : -1}
@@ -513,9 +509,8 @@ function StylePicker({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
             className={cn(
-              "h-8 w-full justify-start px-2 text-sm",
+              "w-full justify-start px-2 text-sm",
               editor.isActive("heading", { level: 3 }) && "font-medium"
             )}
             tabIndex={keyboardAccessible ? undefined : -1}
@@ -534,8 +529,7 @@ function StylePicker({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-8 gap-1 px-2 text-xs font-medium hover:bg-muted shrink-0"
+          className="gap-1 px-2 text-xs font-medium hover:bg-muted shrink-0"
           tabIndex={keyboardAccessible ? undefined : -1}
         >
           {activeLabel}
@@ -612,7 +606,6 @@ function TableControls({
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
           aria-label="Edit table"
           onPointerDown={(e) => {
             if (!roomy) e.preventDefault()
@@ -622,9 +615,7 @@ function TableControls({
           }}
           className={cn(
             "px-1.5 shrink-0 gap-0.5 bg-muted-foreground/20 text-foreground",
-            roomy
-              ? "h-9 active:bg-muted hover:bg-muted-foreground/20 hover:text-current"
-              : "h-8 hover:bg-muted-foreground/20"
+            roomy ? "active:bg-muted hover:bg-muted-foreground/20 hover:text-current" : "hover:bg-muted-foreground/20"
           )}
           tabIndex={keyboardAccessible ? undefined : -1}
         >
@@ -708,7 +699,6 @@ function TableMenuItem({
     <Button
       type="button"
       variant="ghost"
-      size="sm"
       onPointerDown={
         roomy
           ? undefined
@@ -721,7 +711,7 @@ function TableMenuItem({
         if (roomy || e.detail === 0) onAction()
       }}
       className={cn(
-        "h-8 w-full justify-start gap-2 px-2 text-sm font-normal",
+        "w-full justify-start gap-2 px-2 text-sm font-normal",
         danger && "text-destructive hover:text-destructive"
       )}
       tabIndex={keyboardAccessible ? undefined : -1}
@@ -776,13 +766,13 @@ function ToolbarButton({
   const button = (
     <Button
       variant="ghost"
-      size="sm"
+      size="icon"
       onPointerDown={handlePointerDown}
       onMouseDown={handleMouseDown}
       onClick={handleClick}
       className={cn(
         "p-0 shrink-0",
-        roomy ? "h-9 w-9 min-w-9 active:bg-muted hover:bg-transparent hover:text-current" : "h-8 w-8 hover:bg-muted",
+        roomy ? "active:bg-muted hover:bg-transparent hover:text-current" : "hover:bg-muted",
         isActive && "bg-muted-foreground/20 text-foreground",
         isActive && roomy && "hover:bg-muted-foreground/20"
       )}

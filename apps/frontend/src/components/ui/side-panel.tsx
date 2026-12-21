@@ -21,14 +21,7 @@ interface SidePanelCloseProps extends React.ComponentPropsWithoutRef<typeof Butt
 
 const SidePanelClose = React.forwardRef<HTMLButtonElement, SidePanelCloseProps>(
   ({ className, onClose, ...props }, ref) => (
-    <Button
-      ref={ref}
-      variant="ghost"
-      size="icon"
-      className={cn("h-8 w-8 shrink-0", className)}
-      onClick={onClose}
-      {...props}
-    >
+    <Button ref={ref} variant="ghost" size="icon" className={cn("shrink-0", className)} onClick={onClose} {...props}>
       <X className="h-4 w-4" />
       <span className="sr-only">Close</span>
     </Button>

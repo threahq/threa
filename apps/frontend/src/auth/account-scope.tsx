@@ -136,7 +136,9 @@ function LandingFailed({ onRetry }: { onRetry: () => void }) {
         title="Couldn't open this account"
         description="You're signed in to the right account, but we couldn't reach its home page."
       >
-        <Button onClick={onRetry}>Try again</Button>
+        <Button size="lg" onClick={onRetry}>
+          Try again
+        </Button>
       </ErrorView>
     </div>
   )

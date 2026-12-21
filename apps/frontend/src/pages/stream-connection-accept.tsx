@@ -200,7 +200,7 @@ function SignedInAccept({ token }: { token: string }) {
     return (
       <StatusScreen title="Couldn't load this invite">
         {isHostUnavailable(lookup.error) && <p className="text-sm text-muted-foreground">{HOST_UNAVAILABLE_BODY}</p>}
-        <Button variant="outline" className="h-11 w-full" onClick={() => void lookup.refetch()}>
+        <Button size="lg" variant="outline" className="w-full" onClick={() => void lookup.refetch()}>
           Try again
         </Button>
       </StatusScreen>
@@ -220,7 +220,7 @@ function SignedInAccept({ token }: { token: string }) {
   if (workspaces === undefined) {
     return (
       <StatusScreen title="Couldn't load your workspaces">
-        <Button variant="outline" className="h-11 w-full" onClick={() => void refetchWorkspaces()}>
+        <Button size="lg" variant="outline" className="w-full" onClick={() => void refetchWorkspaces()}>
           Try again
         </Button>
       </StatusScreen>

@@ -123,10 +123,10 @@ export function EditInviteLinkDialog({
             </p>
           )}
           <ResponsiveDialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button size="lg" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button onClick={submit} disabled={mutation.isPending}>
+            <Button size="lg" onClick={submit} disabled={mutation.isPending}>
               {mutation.isPending ? "Saving..." : "Save changes"}
             </Button>
           </ResponsiveDialogFooter>

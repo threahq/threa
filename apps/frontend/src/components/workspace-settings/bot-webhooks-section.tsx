@@ -81,7 +81,7 @@ function WebhookUrlRow({ name, label, value }: WebhookUrlRowProps) {
       <code className={cn("min-w-0 flex-1 truncate font-mono text-xs select-all", SECRET_FRAME)}>{value}</code>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button variant="outline" size="icon" className={SETTING_ICON_BUTTON} aria-label={label} onClick={copy}>
+          <Button variant="outline" size="icon-lg" className={SETTING_ICON_BUTTON} aria-label={label} onClick={copy}>
             {copied ? (
               <Check className="h-3.5 w-3.5 text-primary" aria-hidden />
             ) : (
@@ -158,11 +158,10 @@ function WebhookForm({
         />
       </div>
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" className={SETTING_CONTROL_HEIGHT} onClick={onCancel} disabled={isPending}>
+        <Button variant="ghost" className={SETTING_CONTROL_HEIGHT} onClick={onCancel} disabled={isPending}>
           Cancel
         </Button>
         <Button
-          size="sm"
           className={SETTING_CONTROL_HEIGHT}
           onClick={() => streamId && onSubmit({ name: name.trim(), streamId })}
           disabled={!name.trim() || !streamId || isPending}
@@ -287,7 +286,7 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
             <WebhookUrlRow name="Native" label="Copy webhook URL" value={createdUrls.url} />
             <WebhookUrlRow name="Slack" label="Copy Slack webhook URL" value={createdUrls.slackUrl} />
             <div className="flex justify-end">
-              <Button variant="ghost" size="sm" className={SETTING_CONTROL_HEIGHT} onClick={dismissCreated}>
+              <Button variant="ghost" className={SETTING_CONTROL_HEIGHT} onClick={dismissCreated}>
                 Dismiss
               </Button>
             </div>
@@ -360,7 +359,6 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
                     <div className="flex shrink-0 items-center gap-1">
                       <Button
                         variant="outline"
-                        size="sm"
                         className={SETTING_CONTROL_HEIGHT}
                         aria-label={`Edit ${hook.name}`}
                         onClick={() => setEditingHookId(hook.id)}

@@ -62,11 +62,11 @@ export function ComposePanel({ workspaceId, draftKey, className }: ComposePanelP
             </EmptyHeader>
             <EmptyContent>
               {homeOpen ? (
-                <Button variant="outline" size="sm" onClick={() => closeTab(createComposePanelId(draftKey))}>
+                <Button variant="outline" onClick={() => closeTab(createComposePanelId(draftKey))}>
                   Write on its card
                 </Button>
               ) : (
-                <Button variant="outline" size="sm" asChild>
+                <Button variant="outline" asChild>
                   <Link to={getPanelUrl(home.panelId)}>{home.label}</Link>
                 </Button>
               )}

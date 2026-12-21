@@ -156,7 +156,7 @@ export function LinkPreviewList({
               <Button
                 variant="ghost"
                 size="sm"
-                className="justify-start h-7 text-xs text-muted-foreground"
+                className="justify-start text-xs text-muted-foreground"
                 onClick={() => setIsExpanded(true)}
               >
                 <ChevronDown className="h-3 w-3 mr-1" />

@@ -228,7 +228,7 @@ function StreamsPageInner({
               replace
               aria-label={`Remove filter: ${rootName ?? "Unknown stream"}`}
               className={cn(
-                buttonVariants({ variant: "secondary", size: "sm" }),
+                buttonVariants({ variant: "secondary", size: "md" }),
                 "h-9 min-w-0 max-w-[40%] shrink gap-1 px-2.5 text-xs"
               )}
             >
@@ -244,7 +244,7 @@ function StreamsPageInner({
                 replace
                 aria-pressed={membership === value}
                 className={cn(
-                  buttonVariants({ variant: membership === value ? "secondary" : "ghost", size: "sm" }),
+                  buttonVariants({ variant: membership === value ? "secondary" : "ghost", size: "md" }),
                   "h-9 shrink-0 px-2.5 text-xs"
                 )}
               >
@@ -253,7 +253,7 @@ function StreamsPageInner({
             ))}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-9 shrink-0 gap-1.5 px-2.5 text-xs" aria-label="Sort">
+                <Button variant="ghost" className="shrink-0 gap-1.5 px-2.5 text-xs" aria-label="Sort">
                   <ArrowDownUp className="h-3.5 w-3.5" />
                   <span className="hidden [@container(min-width:30rem)]:inline">{SORT_LABELS[sort]}</span>
                 </Button>
@@ -481,7 +481,7 @@ function DirectoryItem({
         <Button
           size="sm"
           variant="outline"
-          className="h-7 shrink-0 text-xs"
+          className="shrink-0 text-xs"
           disabled={joinStream.isPending}
           onClick={() => joinStream.mutate(stream.id, { onError: () => toast.error(`Could not join ${name}`) })}
         >

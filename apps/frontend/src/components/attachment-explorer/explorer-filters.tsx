@@ -194,7 +194,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
 
       <Popover>
         <PopoverTrigger asChild>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
+          <Button size="sm" variant="outline" className="gap-1 text-xs">
             <ChannelIcon className="h-3 w-3" />
             Stream
           </Button>
@@ -234,7 +234,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
           </div>
           {filters.streamIds.length > 0 ? (
             <div className="flex justify-end border-t p-2">
-              <Button size="sm" variant="ghost" onClick={() => onUpdate({ streamIds: [] })}>
+              <Button variant="ghost" onClick={() => onUpdate({ streamIds: [] })}>
                 Clear streams
               </Button>
             </div>
@@ -244,7 +244,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
+          <Button size="sm" variant="outline" className="gap-1 text-xs">
             <FilterIcon className="h-3 w-3" />
             Add filter
           </Button>
@@ -276,7 +276,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
 
       <Popover>
         <PopoverTrigger asChild>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
+          <Button size="sm" variant="outline" className="gap-1 text-xs">
             <FileText className="h-3 w-3" />
             Filename
           </Button>
@@ -294,19 +294,17 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
             }}
           />
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setNameDraft("")}>
+            <Button variant="ghost" onClick={() => setNameDraft("")}>
               Clear
             </Button>
-            <Button size="sm" onClick={() => onUpdate({ nameSubstring: nameDraft.trim() || null })}>
-              Apply
-            </Button>
+            <Button onClick={() => onUpdate({ nameSubstring: nameDraft.trim() || null })}>Apply</Button>
           </div>
         </PopoverContent>
       </Popover>
 
       <Popover>
         <PopoverTrigger asChild>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
+          <Button size="sm" variant="outline" className="gap-1 text-xs">
             <Calendar className="h-3 w-3" />
             Date
           </Button>
@@ -341,7 +339,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 text-xs"
+          className="text-xs"
           onClick={includeParent}
           title={`Include the parent channel ${labelForStream(parentStream)}`}
         >

@@ -108,8 +108,8 @@ export function TimelineCardActionMenu({ actions }: { actions: TimelineCardActio
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          size="icon"
-          className="h-6 w-6 shrink-0 text-muted-foreground shadow-sm hover:border-primary/30"
+          size="icon-xs"
+          className="shrink-0 text-muted-foreground shadow-sm hover:border-primary/30"
           aria-label="Card actions"
         >
           <OverflowIcon className="h-3.5 w-3.5" />
@@ -252,12 +252,7 @@ export function TimelineCardActionDrawer({
 function QuickAction({ action }: { action: TimelineCardAction }) {
   const Icon = action.icon
   const control = action.href ? (
-    <Button
-      asChild
-      variant="ghost"
-      size="icon"
-      className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
-    >
+    <Button asChild variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground hover:text-foreground">
       <Link to={action.href} aria-label={action.label}>
         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
@@ -266,9 +261,9 @@ function QuickAction({ action }: { action: TimelineCardAction }) {
     <Button
       type="button"
       variant="ghost"
-      size="icon"
+      size="icon-xs"
       disabled={action.disabled}
-      className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+      className="shrink-0 text-muted-foreground hover:text-foreground"
       aria-label={action.label}
       onClick={() => void runTimelineCardAction(action)}
     >

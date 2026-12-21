@@ -98,7 +98,7 @@ export function SectionPicker({ workspaceId, streamId, open, onOpenChange }: Sec
               aria-label="New section name"
               className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
             />
-            <Button type="button" size="sm" variant="outline" onClick={createAndFile} disabled={!newName.trim()}>
+            <Button type="button" variant="outline" onClick={createAndFile} disabled={!newName.trim()}>
               <Plus className="mr-1 h-3.5 w-3.5" />
               Add
             </Button>

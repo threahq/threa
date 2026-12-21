@@ -121,7 +121,7 @@ function E2eFileAttachment({ workspaceId, attachmentRef }: { workspaceId: string
           parts={[formatSize(attachmentRef.sizeBytes), "encrypted"]}
         />
       </div>
-      <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2" disabled={busy} onClick={handleDownload}>
+      <Button variant="outline" size="sm" className="shrink-0 gap-1 px-2" disabled={busy} onClick={handleDownload}>
         {busy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
         {busy ? "Decrypting…" : "Download"}
       </Button>

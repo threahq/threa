@@ -121,6 +121,7 @@ export function BriefSection({
           </span>
           <div className="flex items-center gap-2">
             <Button
+              size="lg"
               type="button"
               variant="ghost"
               className={SETTING_CONTROL_HEIGHT}
@@ -130,6 +131,7 @@ export function BriefSection({
               Cancel
             </Button>
             <Button
+              size="lg"
               type="button"
               className={SETTING_CONTROL_HEIGHT}
               onClick={handleSave}
@@ -144,6 +146,7 @@ export function BriefSection({
   } else if (brief && savedContent.trim()) {
     control = (
       <Button
+        size="lg"
         type="button"
         variant="outline"
         className={SETTING_CONTROL_HEIGHT}

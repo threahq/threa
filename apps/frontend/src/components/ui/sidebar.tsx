@@ -207,8 +207,8 @@ const SidebarTrigger = React.forwardRef<React.ElementRef<typeof Button>, React.C
         ref={ref}
         data-sidebar="trigger"
         variant="ghost"
-        size="icon"
-        className={cn("h-7 w-7", className)}
+        size="icon-sm"
+        className={className}
         onClick={(event) => {
           onClick?.(event)
           toggleSidebar()

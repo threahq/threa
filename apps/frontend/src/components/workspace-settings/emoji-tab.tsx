@@ -239,12 +239,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
                   >
                     New emoji
                   </SettingAddButton>
-                  <Button
-                    asChild
-                    variant="outline"
-                    size="sm"
-                    className={cn(SETTING_CONTROL_HEIGHT, INACTIVE_CONTROL_CLASS)}
-                  >
+                  <Button asChild variant="outline" className={cn(SETTING_CONTROL_HEIGHT, INACTIVE_CONTROL_CLASS)}>
                     <Link
                       to={emojiImportSearch(searchParams, NEW_EMOJI_IMPORT)}
                       state={linkHistory.state}
@@ -440,7 +435,7 @@ function EmojiGroup({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-lg"
             className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
             aria-label={`Check ${name} for updates`}
             disabled={checkingUrl !== null}
@@ -459,7 +454,7 @@ function EmojiGroup({
                 ref={actions}
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-lg"
                 className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
                 aria-label={`Actions for ${name}`}
               >
@@ -676,10 +671,11 @@ function AddEmojiForm({
         )}
       </ResponsiveDialogBody>
       <ResponsiveDialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={submitting}>
+        <Button size="lg" type="button" variant="outline" onClick={onDone} disabled={submitting}>
           Cancel
         </Button>
         <Button
+          size="lg"
           type="submit"
           className="min-w-24"
           disabled={blocked || submitting}

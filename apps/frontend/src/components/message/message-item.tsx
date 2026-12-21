@@ -339,8 +339,8 @@ export function MessageItem({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
                 aria-label="Keep here"
                 onClick={onKeepInConversation}
               >
@@ -355,8 +355,8 @@ export function MessageItem({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
                 aria-label="Not this topic…"
                 onClick={onNotThisTopic}
               >
@@ -378,8 +378,8 @@ export function MessageItem({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
                 aria-label="Quote reply"
                 onClick={triggerQuote}
               >

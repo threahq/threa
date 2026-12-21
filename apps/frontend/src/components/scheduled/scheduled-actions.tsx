@@ -3,6 +3,8 @@ import type { ScheduledMessageView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+const DRAWER_ACTION_ROW = "h-12 justify-start gap-3 text-base"
+
 export type ScheduledActionsVariant = "hover-cluster" | "drawer-list"
 
 interface ScheduledActionsProps {
@@ -79,10 +81,7 @@ export function ScheduledActions({
           <Button
             key={action.key}
             variant="ghost"
-            className={cn(
-              "h-12 justify-start gap-3 text-base",
-              action.destructive && "text-destructive hover:text-destructive"
-            )}
+            className={cn(DRAWER_ACTION_ROW, action.destructive && "text-destructive hover:text-destructive")}
             onClick={action.onClick}
           >
             <action.icon className="h-5 w-5" />
@@ -98,9 +97,9 @@ export function ScheduledActions({
       {actions.map((action) => (
         <Button
           key={action.key}
-          size="icon"
+          size="icon-sm"
           variant="ghost"
-          className={cn("h-7 w-7", action.destructive && "text-muted-foreground hover:text-destructive")}
+          className={cn(action.destructive && "text-muted-foreground hover:text-destructive")}
           onClick={action.onClick}
           title={action.hoverLabel ?? action.label}
         >

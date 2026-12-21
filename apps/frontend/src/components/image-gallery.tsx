@@ -911,7 +911,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
       )}
       {hasProcessedVariant && canDownload ? (
         <DownloadVariantsMenu onProcessed={handleDownloadProcessed} onOriginal={handleDownloadRaw}>
-          <Button variant="ghost" size="icon" className="h-10 w-10 text-white hover:bg-white/20 rounded-full">
+          <Button variant="ghost" size="icon-lg" className="text-white hover:bg-white/20 rounded-full">
             <Download className="h-5 w-5" />
             <span className="sr-only">Download {current?.type}</span>
           </Button>
@@ -921,8 +921,8 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
           {canToggleRaw && (
             <Button
               variant="ghost"
-              size="icon"
-              className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
+              size="icon-lg"
+              className="text-white hover:bg-white/20 rounded-full"
               onClick={() => setRawMode((v) => !v)}
               aria-pressed={rawMode}
             >
@@ -933,8 +933,8 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
           {canDownload && (
             <Button
               variant="ghost"
-              size="icon"
-              className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
+              size="icon-lg"
+              className="text-white hover:bg-white/20 rounded-full"
               onClick={handleDownload}
             >
               {downloadDone ? <Check className="h-5 w-5" /> : <Download className="h-5 w-5" />}
@@ -944,8 +944,8 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
           {canCopy && (
             <Button
               variant="ghost"
-              size="icon"
-              className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
+              size="icon-lg"
+              className="text-white hover:bg-white/20 rounded-full"
               onClick={handleCopy}
             >
               {copyDone ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
@@ -957,20 +957,15 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
       {!isMobile && isMultiple && (
         <Button
           variant="ghost"
-          size="icon"
-          className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
+          size="icon-lg"
+          className="text-white hover:bg-white/20 rounded-full"
           onClick={() => setPanelOpen((v) => !v)}
         >
           {panelOpen ? <PanelRightClose className="h-5 w-5" /> : <PanelRightOpen className="h-5 w-5" />}
           <span className="sr-only">{panelOpen ? "Hide" : "Show"} preview panel</span>
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
-        onClick={onClose}
-      >
+      <Button variant="ghost" size="icon-lg" className="text-white hover:bg-white/20 rounded-full" onClick={onClose}>
         <X className="h-5 w-5" />
         <span className="sr-only">Close</span>
       </Button>

@@ -63,7 +63,7 @@ function volumeIcon(level: number) {
   return level < 0.5 ? Volume1 : Volume2
 }
 
-const chromeButtonClass = "h-10 w-10 shrink-0 rounded-full text-white hover:bg-white/20 hover:text-white"
+const chromeButtonClass = "shrink-0 rounded-full text-white hover:bg-white/20 hover:text-white"
 
 function ChromeButton({
   label,
@@ -72,7 +72,7 @@ function ChromeButton({
   ...props
 }: React.ComponentProps<typeof Button> & { label: string }) {
   return (
-    <Button variant="ghost" size="icon" className={cn(chromeButtonClass, className)} {...props}>
+    <Button variant="ghost" size="icon-lg" className={cn(chromeButtonClass, className)} {...props}>
       {children}
       <span className="sr-only">{label}</span>
     </Button>
@@ -143,8 +143,9 @@ function SpeedMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          size="lg"
           variant="ghost"
-          className="h-10 w-14 shrink-0 rounded-control px-0 text-xs font-medium tabular-nums text-white hover:bg-white/20 hover:text-white"
+          className="min-w-14 shrink-0 rounded-control px-0 text-xs font-medium tabular-nums text-white hover:bg-white/20 hover:text-white"
           aria-label={`Playback speed ${label}`}
         >
           {label}

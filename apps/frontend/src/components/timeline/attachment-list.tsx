@@ -285,8 +285,7 @@ function OpenableFileChip({
   return (
     <Button
       variant="outline"
-      size="sm"
-      className={cn("h-8 gap-2 text-xs", isHighlighted && "ring-2 ring-primary border-primary shadow-sm")}
+      className={cn("gap-2 text-xs", isHighlighted && "ring-2 ring-primary border-primary shadow-sm")}
       onClick={() => onOpen(attachment.id)}
     >
       <Icon className="h-3.5 w-3.5" />
@@ -322,8 +321,7 @@ export function PendingAttachmentChip({ attachment, state, progress, canRetry }:
     return (
       <Button
         variant="outline"
-        size="sm"
-        className="h-8 max-w-full gap-2 text-xs"
+        className="max-w-full gap-2 text-xs"
         onClick={() => retryUpload(attachment.id)}
         aria-label={`Upload failed — retry ${attachment.filename}`}
       >
@@ -340,8 +338,7 @@ export function PendingAttachmentChip({ attachment, state, progress, canRetry }:
           <TooltipTrigger asChild>
             <Button
               variant="outline"
-              size="sm"
-              className="h-8 max-w-full gap-2 text-xs"
+              className="max-w-full gap-2 text-xs"
               onClick={() => pickFileToResume(attachment.id, attachment.filename)}
               aria-label={`Resume upload of ${attachment.filename}`}
             >
@@ -360,7 +357,7 @@ export function PendingAttachmentChip({ attachment, state, progress, canRetry }:
   const Icon = ICONS[state]
   const showProgress = state === "uploading" && typeof progress === "number" && progress < 1
   return (
-    <Button variant="outline" size="sm" className="relative h-8 max-w-full gap-2 overflow-hidden text-xs" disabled>
+    <Button variant="outline" className="relative max-w-full gap-2 overflow-hidden text-xs" disabled>
       <Icon className={cn("h-3.5 w-3.5 shrink-0", (state === "uploading" || state === "scanning") && "animate-spin")} />
       <span className="min-w-0 flex-1 truncate">{attachment.filename}</span>
       <span
@@ -409,8 +406,7 @@ function FileAttachment({ attachment, workspaceId, isHighlighted }: AttachmentIt
   return (
     <Button
       variant="outline"
-      size="sm"
-      className={cn("h-8 gap-2 text-xs", isHighlighted && "ring-2 ring-primary border-primary shadow-sm")}
+      className={cn("gap-2 text-xs", isHighlighted && "ring-2 ring-primary border-primary shadow-sm")}
       onClick={handleDownload}
       disabled={isDownloading}
     >

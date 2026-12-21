@@ -602,10 +602,11 @@ export function BoardFeed({
             <div key={row.key} className="mt-1 flex flex-col items-center gap-1 pb-3">
               {isFetchNextPageError && <p className="text-xs text-destructive">Couldn't load more.</p>}
               <Button
+                size="lg"
                 variant="ghost"
                 onClick={() => fetchNextPage()}
                 disabled={isFetchingNextPage}
-                className="min-h-11 px-6"
+                className="px-6"
               >
                 {loadMoreLabel}
               </Button>
@@ -682,7 +683,7 @@ export function BoardFeed({
             {surface === "stream" ? "Couldn't load conversations" : "Couldn't load the board"}
           </p>
           <p className="max-w-sm text-sm text-muted-foreground">Something went wrong fetching your conversations.</p>
-          <Button variant="outline" onClick={() => refetch()} className="min-h-11">
+          <Button size="lg" variant="outline" onClick={() => refetch()}>
             Try again
           </Button>
         </div>
@@ -707,7 +708,7 @@ export function BoardFeed({
           <p className="text-sm font-medium">{copy.title}</p>
           <p className="max-w-sm text-sm text-muted-foreground">{copy.body}</p>
           {isFiltered && clearFiltersTo && (
-            <Link to={clearFiltersTo} className={cn(buttonVariants({ variant: "outline" }), "mt-1 min-h-11")}>
+            <Link to={clearFiltersTo} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "mt-1")}>
               Show everything
             </Link>
           )}

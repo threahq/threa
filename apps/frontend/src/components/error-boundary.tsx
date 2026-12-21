@@ -114,11 +114,13 @@ export function ErrorBoundary() {
         </EmptyHeader>
         <EmptyContent>
           <div className="flex flex-wrap justify-center gap-2">
-            <Button onClick={handleReload}>Try Again</Button>
-            <Button variant="outline" asChild>
+            <Button size="lg" onClick={handleReload}>
+              Try Again
+            </Button>
+            <Button size="lg" variant="outline" asChild>
               <Link to="/workspaces">Back to Workspaces</Link>
             </Button>
-            <Button variant="ghost" onClick={handleHardReload}>
+            <Button size="lg" variant="ghost" onClick={handleHardReload}>
               Clear cache &amp; reload
             </Button>
           </div>

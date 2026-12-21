@@ -139,12 +139,19 @@ test.describe("Board Filter menu on a phone", () => {
 
     const small = await menu.locator("button, input").evaluateAll((buttons) =>
       buttons
-        .map((button) => ({
-          name: button.getAttribute("aria-label") ?? button.textContent ?? "",
-          box: button.getBoundingClientRect(),
-        }))
-        .filter(({ box }) => box.width > 0 && (box.height < 40 || box.width < 40))
-        .map(({ name, box }) => `${name.trim()} ${Math.round(box.width)}x${Math.round(box.height)}`)
+        .map((button) => {
+          const box = button.getBoundingClientRect()
+          const touch = getComputedStyle(button, "::before")
+          const touchHeight = touch.content === "none" ? 0 : parseFloat(touch.height) || 0
+          const touchWidth = touch.content === "none" ? 0 : parseFloat(touch.width) || 0
+          return {
+            name: button.getAttribute("aria-label") ?? button.textContent ?? "",
+            width: Math.max(box.width, touchWidth),
+            height: Math.max(box.height, touchHeight),
+          }
+        })
+        .filter(({ width, height }) => width > 0 && (height < 40 || width < 40))
+        .map(({ name, width, height }) => `${name.trim()} ${Math.round(width)}x${Math.round(height)}`)
     )
     expect(small).toEqual([])
   })

@@ -57,6 +57,7 @@ import noDeprecatedTag from "./rules/no-deprecated-tag.js"
 
 export {
   aiProviderImportRestriction,
+  buttonSizeRestrictedSyntax,
   decorativeStyleRestrictedSyntax,
   dotenvRestrictedImportPattern,
   floatingUiRestrictedImportPattern,

@@ -1055,8 +1055,9 @@ export function MessageComposer({
       <TooltipTrigger asChild>
         <span>
           <Button
+            size="icon-sm"
             disabled
-            className="h-[30px] w-[30px] shrink-0 p-0 pointer-events-none rounded-control"
+            className="shrink-0 p-0 pointer-events-none rounded-control"
             aria-label={submitLabel}
           >
             <ArrowUp className="h-4 w-4" />
@@ -1069,11 +1070,12 @@ export function MessageComposer({
     </Tooltip>
   ) : (
     <Button
+      size="icon-sm"
       type="button"
       onClick={handleSubmit}
       disabled={!canSubmit}
       aria-label={sendAriaLabel}
-      className="relative h-[30px] w-[30px] shrink-0 p-0 rounded-control"
+      className="relative shrink-0 p-0 rounded-control"
     >
       <ArrowUp className="h-4 w-4" />
       {sendBadge}
@@ -1291,9 +1293,9 @@ export function MessageComposer({
                       <Button
                         type="button"
                         variant="outline"
-                        size="icon"
+                        size="icon-sm"
                         aria-label="Insert emoji"
-                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-control bg-background shadow-md"
+                        className="shrink-0 p-0 rounded-control bg-background shadow-md"
                         onPointerDown={(e) => {
                           e.preventDefault()
                           richEditorRef.current?.insertEmoji()
@@ -1314,9 +1316,9 @@ export function MessageComposer({
                       <Button
                         type="button"
                         variant="outline"
-                        size="icon"
+                        size="icon-sm"
                         aria-label="Insert mention"
-                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-control bg-background shadow-md"
+                        className="shrink-0 p-0 rounded-control bg-background shadow-md"
                         onPointerDown={(e) => {
                           e.preventDefault()
                           richEditorRef.current?.insertMention()
@@ -1335,9 +1337,9 @@ export function MessageComposer({
                       <Button
                         type="button"
                         variant="outline"
-                        size="icon"
+                        size="icon-sm"
                         aria-label="Insert command"
-                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-control bg-background shadow-md"
+                        className="shrink-0 p-0 rounded-control bg-background shadow-md"
                         onPointerDown={(e) => {
                           e.preventDefault()
                           richEditorRef.current?.insertSlash()
@@ -1356,9 +1358,9 @@ export function MessageComposer({
                       <Button
                         type="button"
                         variant="outline"
-                        size="icon"
+                        size="icon-sm"
                         aria-label="Attach files"
-                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-control bg-background shadow-md"
+                        className="shrink-0 p-0 rounded-control bg-background shadow-md"
                         onClick={handleAttachClick}
                         disabled={controlsDisabled}
                       >
@@ -1376,8 +1378,9 @@ export function MessageComposer({
                     <TooltipTrigger asChild>
                       <span>
                         <Button
+                          size="icon-sm"
                           disabled
-                          className="h-[30px] w-[30px] shrink-0 p-0 pointer-events-none rounded-control shadow-md"
+                          className="shrink-0 p-0 pointer-events-none rounded-control shadow-md"
                           aria-label={submitLabel}
                         >
                           <ArrowUp className="h-4 w-4" />
@@ -1392,12 +1395,13 @@ export function MessageComposer({
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
+                        size="icon-sm"
                         type="button"
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={handleSubmit}
                         disabled={!canSubmit}
                         aria-label={sendAriaLabel}
-                        className="relative h-[30px] w-[30px] shrink-0 p-0 rounded-control shadow-md"
+                        className="relative shrink-0 p-0 rounded-control shadow-md"
                       >
                         <ArrowUp className="h-4 w-4" />
                         {sendBadge}

@@ -65,9 +65,9 @@ export const SaveMessageButton = memo(function SaveMessageButton({
       trigger={
         <Button
           variant="outline"
-          size="icon"
+          size="icon-xs"
           className={cn(
-            "h-6 w-6 shadow-sm shrink-0",
+            "shadow-sm shrink-0",
             isSaved && "border-primary/30 bg-primary/5 text-primary",
             !isSaved && "hover:border-primary/30 text-muted-foreground"
           )}

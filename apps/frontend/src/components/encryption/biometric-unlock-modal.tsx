@@ -62,7 +62,7 @@ export function BiometricUnlockModal({
           {session.error && <p className="text-center text-xs text-destructive">{session.error}</p>}
         </ResponsiveDialogBody>
         <ResponsiveDialogFooter className="px-6 pb-6">
-          <Button type="button" variant="ghost" onClick={onUsePassphrase} disabled={submitting}>
+          <Button size="lg" type="button" variant="ghost" onClick={onUsePassphrase} disabled={submitting}>
             Use passphrase
           </Button>
         </ResponsiveDialogFooter>

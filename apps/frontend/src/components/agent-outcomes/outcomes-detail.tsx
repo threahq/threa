@@ -108,24 +108,24 @@ export function OutcomesDetail({ workspaceId, item }: OutcomesDetailProps) {
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         {item.anchorPath ? (
-          <Button asChild size="sm" variant="outline">
+          <Button asChild variant="outline">
             <Link to={item.anchorPath}>Open in stream</Link>
           </Button>
         ) : (
           <span className="text-xs text-muted-foreground">No card to open — its source event is gone.</span>
         )}
         {item.canRequeue ? (
-          <Button size="sm" variant="outline" onClick={requeue.run} disabled={requeue.pending}>
+          <Button variant="outline" onClick={requeue.run} disabled={requeue.pending}>
             Requeue
           </Button>
         ) : null}
         {item.canMarkDone ? (
-          <Button size="sm" variant="outline" onClick={markDone.run} disabled={markDone.pending}>
+          <Button variant="outline" onClick={markDone.run} disabled={markDone.pending}>
             Mark done
           </Button>
         ) : null}
         {item.canCancel ? (
-          <Button size="sm" variant="ghost" onClick={cancel.run} disabled={cancel.pending}>
+          <Button variant="ghost" onClick={cancel.run} disabled={cancel.pending}>
             Cancel
           </Button>
         ) : null}

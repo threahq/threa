@@ -117,7 +117,7 @@ export function LogoutScopeDialog() {
                 </div>
               </button>
 
-              <Button variant="ghost" className="mt-1 w-full" onClick={close}>
+              <Button size="lg" variant="ghost" className="mt-1 w-full" onClick={close}>
                 Cancel
               </Button>
             </>

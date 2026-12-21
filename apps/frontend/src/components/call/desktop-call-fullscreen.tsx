@@ -30,8 +30,8 @@ function FilmstripPositionPicker() {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
-          className="h-7 w-7 shrink-0"
+          size="icon-sm"
+          className="shrink-0"
           aria-label={`Change thumbnail placement. Current: ${filmstripSide === "bottom" ? "Below video" : "Beside video"}`}
           title="Change thumbnail placement"
           data-testid="call-filmstrip-position-picker"

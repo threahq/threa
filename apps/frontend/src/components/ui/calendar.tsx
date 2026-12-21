@@ -161,7 +161,7 @@ function CalendarDayButton({ className, day, modifiers, ...props }: React.Compon
     <Button
       ref={ref}
       variant="ghost"
-      size="icon"
+      size="icon-lg"
       // eslint-disable-next-line threa/dates-via-lib-dates -- vendored shadcn calendar keeps react-day-picker's data-day attribute
       data-day={day.date.toLocaleDateString()}
       data-selected-single={

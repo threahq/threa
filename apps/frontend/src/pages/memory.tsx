@@ -373,7 +373,7 @@ export function MemoryPage() {
             onClick={refresh}
             disabled={isRefreshing}
             className={cn(
-              "h-8 w-8 shrink-0 transition-colors",
+              "shrink-0 transition-colors",
               refreshConfirmed ? "text-emerald-500" : "text-muted-foreground"
             )}
           >
@@ -481,7 +481,7 @@ export function MemoryPage() {
               variant="ghost"
               size="sm"
               onClick={clearFilters}
-              className="h-7 shrink-0 px-2 text-[11px] text-muted-foreground"
+              className="shrink-0 px-2 text-[11px] text-muted-foreground"
             >
               Clear filters
             </Button>

@@ -224,10 +224,7 @@ function MinimizedBar({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onKeyDown={onMoveKeyDown}
-        className={cn(
-          "h-9 w-9 shrink-0 touch-none text-muted-foreground",
-          dragging ? "cursor-grabbing" : "cursor-grab"
-        )}
+        className={cn("shrink-0 touch-none text-muted-foreground", dragging ? "cursor-grabbing" : "cursor-grab")}
       >
         <GripHorizontal className="h-3.5 w-3.5 rotate-90" aria-hidden />
       </Button>
@@ -248,7 +245,7 @@ function MinimizedBar({
         size="icon"
         aria-label="Restore call"
         onClick={onRestore}
-        className="h-9 w-9 shrink-0"
+        className="shrink-0"
       >
         <Maximize2 className="h-4 w-4" aria-hidden />
       </Button>

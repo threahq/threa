@@ -78,7 +78,7 @@ export function SavedSuggestionItem({
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 gap-1.5 px-2 text-xs"
+          className="gap-1.5 px-2 text-xs"
           onClick={onAccept}
           disabled={pending}
           title="Add to Saved"
@@ -87,9 +87,9 @@ export function SavedSuggestionItem({
           Add
         </Button>
         <Button
-          size="icon"
+          size="icon-sm"
           variant="ghost"
-          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+          className="text-muted-foreground hover:text-destructive"
           onClick={onDismiss}
           disabled={pending}
           title="Dismiss"

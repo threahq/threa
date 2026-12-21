@@ -126,11 +126,10 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
       <div className="flex items-center gap-2 border-b px-3 py-2">
         {showDetailOnly ? (
           <Button
-            size="icon"
+            size="icon-sm"
             variant="ghost"
             onClick={() => update({ selectedOutcomeId: null })}
             aria-label="Back to the agenda list"
-            className="h-7 w-7"
           >
             <BackIcon className="h-4 w-4" />
           </Button>
@@ -146,7 +145,7 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
           aria-label="Search the agenda"
         />
         {mode === "modal" ? (
-          <Button size="icon" variant="ghost" onClick={close} aria-label="Close" className="h-7 w-7">
+          <Button size="icon-sm" variant="ghost" onClick={close} aria-label="Close">
             <X className="h-4 w-4" />
           </Button>
         ) : null}

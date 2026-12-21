@@ -729,8 +729,8 @@ function DismissButton({ onDismiss }: { onDismiss?: () => void }) {
   return (
     <Button
       variant="ghost"
-      size="icon"
-      className="reveal-actions ml-auto h-5 w-5"
+      size="icon-xs"
+      className="reveal-actions ml-auto"
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()

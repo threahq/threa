@@ -48,15 +48,11 @@ export function ExplorerEmpty({ kind, onClearFilters, onWidenScope }: ExplorerEm
       {kind === "filtered-empty" ? (
         <div className="flex gap-2">
           {onClearFilters ? (
-            <Button size="sm" variant="outline" onClick={onClearFilters}>
+            <Button variant="outline" onClick={onClearFilters}>
               Clear filters
             </Button>
           ) : null}
-          {onWidenScope ? (
-            <Button size="sm" onClick={onWidenScope}>
-              Search all files
-            </Button>
-          ) : null}
+          {onWidenScope ? <Button onClick={onWidenScope}>Search all files</Button> : null}
         </div>
       ) : null}
     </div>

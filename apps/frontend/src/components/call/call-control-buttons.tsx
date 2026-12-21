@@ -26,7 +26,7 @@ export function MuteButton({ className }: { className?: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className={cn("h-9 w-9", muted && "text-destructive", className)}
+      className={cn(muted && "text-destructive", className)}
       aria-label={muted ? "Unmute" : "Mute"}
       aria-pressed={muted}
       onClick={() => manager.setMuted(!muted)}
@@ -57,7 +57,7 @@ export function CameraButton({ className }: { className?: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className={cn("h-9 w-9", className)}
+      className={className}
       aria-label={label}
       aria-pressed={cameraOn}
       aria-busy={pending}
@@ -80,7 +80,7 @@ export function FlipButton({ className }: { className?: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className={cn("h-9 w-9", className)}
+      className={className}
       aria-label={pending ? "Flipping camera…" : "Flip camera"}
       aria-busy={pending}
       disabled={pending}
@@ -101,7 +101,7 @@ export function ChatButton({ className }: { className?: string }) {
   const panel = threadId ?? createDraftPanelId(streamId, chatAnchorId)
   const search = readablePanelParam(new URLSearchParams({ panel }).toString())
   return (
-    <Button asChild variant="ghost" size="icon" className={cn("h-9 w-9", className)}>
+    <Button asChild variant="ghost" size="icon" className={className}>
       <Link
         to={{ pathname: `/w/${workspaceId}/s/${streamId}`, search }}
         aria-label="Open call chat"
@@ -123,7 +123,7 @@ export function LeaveButton({ className }: { className?: string }) {
     <Button
       variant="destructive"
       size="icon"
-      className={cn("h-9 w-9", className)}
+      className={className}
       aria-label="Leave call"
       aria-busy={pending}
       disabled={pending}

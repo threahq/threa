@@ -197,7 +197,6 @@ export function TopSpendersCard({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8"
                         aria-label={`Edit AI limits for ${item.name}`}
                         onClick={() => setEditingUserId(item.userId)}
                       >

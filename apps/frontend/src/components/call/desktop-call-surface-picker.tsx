@@ -33,8 +33,8 @@ export function DesktopCallSurfacePicker({
         <Button
           ref={triggerRef}
           variant="ghost"
-          size="icon"
-          className="h-7 w-7 shrink-0"
+          size="icon-sm"
+          className="shrink-0"
           aria-label={`Change call view. Current: ${selected.label}`}
           title="Change call view"
         >

@@ -184,7 +184,7 @@ export function MyPersonasSection({ workspaceId }: { workspaceId: string }) {
                 <Link
                   to={`/w/${workspaceId}/settings/personas/${persona.id}`}
                   aria-label={`Edit ${persona.name}`}
-                  className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0", SETTING_CONTROL_HEIGHT)}
+                  className={cn(buttonVariants({ variant: "outline", size: "md" }), "shrink-0", SETTING_CONTROL_HEIGHT)}
                 >
                   <EditIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
                   Edit
@@ -206,7 +206,6 @@ export function MyPersonasSection({ workspaceId }: { workspaceId: string }) {
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   className={cn("shrink-0", SETTING_CONTROL_HEIGHT)}
                   aria-label={`Unarchive ${persona.name}`}
                   disabled={unarchive.isPending}

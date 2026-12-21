@@ -365,13 +365,7 @@ function PreviewCardHeader({
         </div>
       )}
       {onDismiss && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-6 shrink-0"
-          onClick={onDismiss}
-          aria-label="Dismiss preview"
-        >
+        <Button variant="ghost" size="icon-xs" className="shrink-0" onClick={onDismiss} aria-label="Dismiss preview">
           <X className="h-3 w-3" />
         </Button>
       )}

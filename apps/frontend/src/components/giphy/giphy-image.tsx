@@ -84,7 +84,6 @@ export function GiphyImage({ url, title, className, width, height }: GiphyImageP
       <Button
         type="button"
         variant="outline"
-        size="sm"
         onClick={handleRetryClick}
         className={cn("h-auto gap-2 px-3 py-2 text-xs font-normal text-muted-foreground", className)}
         data-type="giphy-embed"

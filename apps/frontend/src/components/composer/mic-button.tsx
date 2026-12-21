@@ -265,11 +265,11 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             aria-label={actionLabel}
             aria-pressed={state === "recording"}
             className={cn(
-              "h-7 w-7 shrink-0 transition-shadow duration-100",
+              "shrink-0 transition-shadow duration-100",
               recording && "bg-destructive/15 text-destructive",
               className
             )}

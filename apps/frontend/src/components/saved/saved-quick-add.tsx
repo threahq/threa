@@ -45,7 +45,7 @@ export function SavedQuickAdd({ workspaceId }: SavedQuickAddProps) {
         type="submit"
         size="icon"
         variant="ghost"
-        className="h-8 w-8 shrink-0"
+        className="shrink-0"
         disabled={!title.trim() || saveMutation.isPending}
         title="Add to-do"
       >
