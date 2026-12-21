@@ -675,7 +675,7 @@ describe("ConversationPanel", () => {
     }
   })
 
-  it("shows the N-new banner while the divider sits above the viewport, and dismissing it tails the bottom", async () => {
+  it("shows the N-unread banner while the divider sits above the viewport, and dismissing it tails the bottom", async () => {
     installReadState({ lastReadAt: "2026-06-22T11:30:00.000Z" })
     const restore = installRowLayout()
     try {
@@ -690,7 +690,7 @@ describe("ConversationPanel", () => {
       el.scrollTop = 600
       act(() => fireEvent.scroll(el))
 
-      const banner = await screen.findByRole("button", { name: "1 new message" })
+      const banner = await screen.findByRole("button", { name: "1 unread" })
       await user.click(banner)
       await waitFor(() => expect(el.scrollTop).toBe(rowStartScrollTop(1)))
 

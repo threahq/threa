@@ -1,4 +1,3 @@
-import { RollingNumber } from "@/components/rolling-number"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ActiveAgentSession } from "@threahq/types"
 import { useSearchParams } from "react-router-dom"
@@ -9,14 +8,12 @@ import {
   User,
   MessageSquareText,
   CircleCheck,
-  ArrowDown,
-  ArrowUp,
   MoreHorizontal,
-  X,
   type LucideIcon,
 } from "lucide-react"
 import { SidePanel, SidePanelTitle, SidePanelContent } from "@/components/ui/side-panel"
 import { Button } from "@/components/ui/button"
+import { JumpToLatestControl, UnreadJumpControl } from "@/components/timeline/jump-controls"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/empty"
 import { MessageItem, type RenderableMessage } from "@/components/message/message-item"
@@ -952,51 +949,22 @@ function ConversationPanelBody({
             />
           </div>
           {markerMessageId != null && markerAboveViewport && unreadCount > 0 && (
-            <div
-              className="pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5"
-              style={{ top: "3.5rem" }}
-            >
-              <Button
-                variant="secondary"
-                size="sm"
-                className="pointer-events-auto gap-1.5 shadow-lg"
-                onClick={() => scrollToMarker()}
-              >
-                <ArrowUp className="h-3.5 w-3.5" />
-                <span>
-                  <RollingNumber value={unreadCount} /> new message{unreadCount === 1 ? "" : "s"}
-                </span>
-              </Button>
-              <Button
-                variant="secondary"
-                size="icon"
-                className="pointer-events-auto h-9 w-9 shadow-lg"
-                onClick={() => {
-                  scrollAbortRef.current?.()
-                  dismiss()
-                  scrollToBottom({ force: true })
-                }}
-                aria-label="Dismiss unread marker"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
+            <UnreadJumpControl
+              unreadCount={unreadCount}
+              onJump={() => scrollToMarker()}
+              onDismiss={() => {
+                scrollAbortRef.current?.()
+                dismiss()
+                scrollToBottom({ force: true })
+              }}
+              dismissLabel="Dismiss unread marker"
+            />
           )}
           {isScrolledFarFromBottom && (
-            <div
-              className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2"
-              style={{ bottom: `calc(var(${FLOATING_COMPOSER_HEIGHT_VAR}, 0px) + 0.5rem)` }}
-            >
-              <Button
-                variant="secondary"
-                size="sm"
-                className="pointer-events-auto gap-1.5 shadow-lg"
-                onClick={() => scrollToBottom({ force: true })}
-              >
-                <ArrowDown className="h-3.5 w-3.5" />
-                Jump to latest
-              </Button>
-            </div>
+            <JumpToLatestControl
+              onJump={() => scrollToBottom({ force: true })}
+              composerHeightVar={FLOATING_COMPOSER_HEIGHT_VAR}
+            />
           )}
           <FloatingComposerShell ref={shellRef} hidden={floatingComposerOpen}>
             <BoardReplyComposer
