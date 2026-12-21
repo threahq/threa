@@ -4,7 +4,7 @@ import { memo, useMemo, useEffect, useLayoutEffect, useCallback, useRef, useStat
 import { createPortal } from "react-dom"
 import { useLocation, useNavigationType, useParams, useSearchParams } from "react-router-dom"
 import { type VirtualizerHandle } from "virtua"
-import { ArrowDown, X, Move, Loader2, Check, Plus } from "lucide-react"
+import { X, Move, Loader2, Check, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { isServerStreamId } from "@/lib/stream-ids"
 import { resolveSubagentThreadRun, type SubagentThreadRun } from "@/lib/subagent-display"
@@ -66,6 +66,7 @@ import { effectiveConversationTitle } from "@/lib/conversations/title"
 import { useUser } from "@/auth"
 import { StreamLoadingIndicator } from "@/components/loading/stream-loading-indicator"
 import { Button } from "@/components/ui/button"
+import { JumpToLatestControl } from "./jump-controls"
 import { toast } from "sonner"
 import {
   AlertDialog,
@@ -2392,20 +2393,7 @@ export function StreamContent({
                     )}
                   </div>
                   {(isJumpMode || isScrolledFarFromBottom) && !typingChromeHidden && (
-                    <div
-                      className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-10"
-                      style={{ bottom: "calc(var(--composer-height, 0px) + 0.5rem)" }}
-                    >
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="pointer-events-auto shadow-lg gap-1.5 [@media(pointer:coarse)]:h-10"
-                        onClick={handleJumpToLatest}
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                        Jump to latest
-                      </Button>
-                    </div>
+                    <JumpToLatestControl onJump={handleJumpToLatest} composerHeightVar="--composer-height" />
                   )}
                   <StreamReadTracker
                     key={streamId}
