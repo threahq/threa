@@ -301,7 +301,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
                 "relative flex h-full flex-col bg-background overflow-hidden z-40",
                 !isCollapsed && "border-r",
                 (isPreview || isMobile) && "absolute left-0 top-0",
-                (isPreview || (isMobile && isOpen)) && "shadow-[4px_0_24px_hsl(var(--foreground)/0.08)]",
+                (isPreview || (isMobile && (isOpen || isSwiping))) && "shadow-[4px_0_24px_hsl(var(--foreground)/0.08)]",
                 isMobile && sidebarTransform,
                 isMobile
                   ? !isSwiping && "transition-transform duration-200 ease-out"
