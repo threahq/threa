@@ -340,6 +340,7 @@ export {
   monthRangeInTimezone,
   formatCurrentTime,
   buildTemporalPromptSection,
+  buildTimeGuidanceSection,
   formatRelativeDate,
 } from "./temporal"
 export type { TemporalContext, ParticipantTemporal } from "./temporal"

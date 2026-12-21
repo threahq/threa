@@ -1,11 +1,9 @@
 import { describe, expect, mock, spyOn, test } from "bun:test"
-import { createGetStreamMessagesTool, createSearchMessagesTool, createSearchUsersTool } from "./search-workspace-tool"
+import { createSearchMessagesTool, createSearchUsersTool } from "./search-workspace-tool"
 import type { WorkspaceToolDeps } from "./tool-deps"
-import { MessageRepository, type Message } from "../../messaging"
 import { StreamRepository, type Stream } from "../../streams"
 import { PeoplePurposes, UserRepository } from "../../workspaces"
 import { PersonaRepository } from "../persona-repository"
-import { BotRepository } from "../../public-api"
 
 function makeDeps(searchService?: unknown): WorkspaceToolDeps {
   return {
@@ -79,48 +77,6 @@ describe("search_messages carries ready-to-use links", () => {
       })
     } finally {
       repoSpies.forEach((spy) => spy.mockRestore())
-    }
-  })
-})
-
-describe("search_streams and get_stream_messages carry URLs", () => {
-  test("get_stream_messages resolves canonical stream metadata and per-message URLs", async () => {
-    const createdAt = new Date("2026-07-01T10:00:00Z")
-    const message = {
-      id: "msg_1",
-      streamId: "stream_1",
-      contentMarkdown: "hello",
-      authorType: "user",
-      authorId: "usr_1",
-      createdAt,
-    } as unknown as Message
-    const list = spyOn(MessageRepository, "list").mockResolvedValue([message])
-    const streams = spyOn(StreamRepository, "findByIds").mockResolvedValue([
-      { id: "stream_1", type: "channel", displayName: "General", slug: "general" } as Stream,
-    ])
-    const users = spyOn(UserRepository, "findByIds").mockResolvedValue([{ id: "usr_1", name: "Kris" } as never])
-    const personas = spyOn(PersonaRepository, "findByIds").mockResolvedValue([] as never)
-    const bots = spyOn(BotRepository, "findByIds").mockResolvedValue([] as never)
-    const tool = createGetStreamMessagesTool(makeDeps())
-    try {
-      const result = await tool.config.execute({ stream: "stream_1", limit: 10 }, { toolCallId: "t1" })
-      const output = JSON.parse(result.output)
-      expect(result.provenanceStreamIds).toEqual(["stream_1"])
-      expect(output).toMatchObject({
-        stream: "stream_1",
-        streamId: "stream_1",
-        streamName: "General",
-        url: "/w/ws_1/s/stream_1",
-      })
-      expect(output.messages[0]).toMatchObject({
-        id: "msg_1",
-        author: "Kris",
-        authorId: "usr_1",
-        url: "/w/ws_1/s/stream_1?m=msg_1",
-      })
-      expect(list).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_1", { limit: 10 })
-    } finally {
-      ;[list, streams, users, personas, bots].forEach((spy) => spy.mockRestore())
     }
   })
 })

@@ -6,7 +6,7 @@ import {
   type DeviceContext,
   type UserPreferences,
 } from "@threahq/types"
-import { buildTemporalPromptSection } from "@threahq/backend-common"
+import { buildTemporalPromptSection, buildTimeGuidanceSection } from "@threahq/backend-common"
 import { buildDeviceContextSection } from "./device-context"
 import { buildHostDocsSection } from "./host-docs"
 import type { Persona } from "../../persona-repository"
@@ -139,7 +139,9 @@ ${streamBrief.trim()}`
     prompt += buildPersonaKnowledgeSection(personaKnowledge)
   }
 
-  prompt += buildPromptSectionForStreamType(context, workspaceResearchEnabled)
+  if (context.temporal) {
+    prompt += buildTimeGuidanceSection(context.temporal.timeFormat)
+  }
 
   if (selfKnowledge) {
     prompt += buildHowIWorkSection(
@@ -238,6 +240,7 @@ Safety rules:
     buildLatePurposeSection(purpose),
   ])
   const volatile = sections([
+    buildPromptSectionForStreamType(context, workspaceResearchEnabled),
     conversationTopic?.trim()
       ? `## Current Topic
 

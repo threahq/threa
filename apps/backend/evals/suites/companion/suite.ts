@@ -46,6 +46,7 @@ import { AttachmentService, createMalwareScanner } from "../../../src/features/a
 import { UserPreferencesService } from "../../../src/features/user-preferences"
 import { createThreaMemoryHost, threaStreamGate } from "../../../src/features/memos"
 import {
+  ConversationRepository,
   EmbeddingService,
   DecisionsRelevanceScorer,
   MemoExplorerService,
@@ -72,6 +73,7 @@ import { AuthorTypes, type AuthorType, ContextIntents, ContextRefKinds, MemoType
 import { ulid } from "ulid"
 import {
   botId as generateBotId,
+  conversationId as generateConversationId,
   memoId as generateMemoId,
   streamId as generateStreamId,
   userId as generateUserId,
@@ -234,11 +236,12 @@ async function setupTestData(
     targetStreamId: string,
     history: CompanionHistoryMessage[],
     pinTimeIso?: string
-  ): Promise<void> => {
+  ): Promise<string[]> => {
     const pinMs = pinTimeIso ? new Date(pinTimeIso).getTime() : undefined
     if (pinTimeIso && pinMs !== undefined && Number.isNaN(pinMs)) {
       throw new Error(`Invalid eval pin time for seeded history: ${pinTimeIso}`)
     }
+    const ids: string[] = []
     for (let i = 0; i < history.length; i++) {
       const msg = history[i]
       const author = await resolveAuthor(msg)
@@ -255,7 +258,9 @@ async function setupTestData(
       if (syntheticCreatedAt) {
         await setMessageCreatedAt(pool, message.id, syntheticCreatedAt)
       }
+      ids.push(message.id)
     }
+    return ids
   }
 
   if (input.conversationHistory && input.conversationHistory.length > 0) {
@@ -278,7 +283,28 @@ async function setupTestData(
       })
 
       await StreamMemberRepository.insert(pool, ctx.workspaceId, contextStreamId, ctx.userId)
-      await seedConversationHistory(contextStreamId, contextStream.conversationHistory, input.currentTime)
+      const seededIds = await seedConversationHistory(
+        contextStreamId,
+        contextStream.conversationHistory,
+        input.currentTime
+      )
+      for (const conversation of contextStream.conversations ?? []) {
+        const id = generateConversationId()
+        await ConversationRepository.insert(pool, {
+          id,
+          streamId: contextStreamId,
+          workspaceId: ctx.workspaceId,
+          topicSummary: conversation.topic,
+          summary: conversation.summary,
+        })
+        await ConversationRepository.addPrimaryMessages(
+          pool,
+          ctx.workspaceId,
+          id,
+          seededIds.slice(conversation.from, conversation.to + 1),
+          [ctx.userId]
+        )
+      }
       if (contextStream.archived) {
         await StreamRepository.update(pool, ctx.workspaceId, contextStreamId, { archivedAt: new Date() })
       }

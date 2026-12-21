@@ -116,11 +116,11 @@ describe("system prompt cache stability", () => {
   test("temporal grounding inside `context` never reaches the cached half", () => {
     const built = buildSystemPrompt(BASE)
 
-    expect(built.stable).not.toContain("## Current Time")
-    expect(volatileText(built)).toContain("## Current Time")
+    expect(built.stable).not.toContain("Current time:")
+    expect(volatileText(built)).toContain("## Current Time\n\nCurrent time:")
   })
 
-  test("the cached half is byte-identical across two fully-different turns", () => {
+  test("should keep the cached half byte-identical across two fully-different turns, even after the stream is renamed", () => {
     const turnOne = buildSystemPrompt({
       ...BASE,
       purpose: { kind: "mention" },
@@ -132,6 +132,11 @@ describe("system prompt cache stability", () => {
     })
     const turnTwo = buildSystemPrompt({
       ...BASE,
+      context: {
+        ...context,
+        streamInfo: { ...context.streamInfo, name: "Renamed by auto-naming", description: "Now described" },
+        temporal: { ...context.temporal!, currentTime: "2026-07-03T10:30:00.000Z" },
+      },
       purpose: { kind: "catch_up" },
       mentionerName: "Sam",
       conversationTopic: "topic two",
