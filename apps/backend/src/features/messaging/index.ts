@@ -18,6 +18,8 @@ export { deriveContentMarkdown } from "./content"
 export { contentJsonSchema } from "./content-json-schema"
 
 export { MessageRepository } from "./repository"
+export { MessageWindows, findAnchorOpening, findThreadOpening } from "./thread-opening"
+export type { MessageWindow } from "./thread-opening"
 export type { Message, InsertMessageParams, InvocationSourceState } from "./repository"
 
 export { MessageVersionRepository, messageVersionKey } from "./version-repository"

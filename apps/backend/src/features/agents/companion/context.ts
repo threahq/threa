@@ -15,7 +15,13 @@ import type { DeviceContext, UserPreferences } from "@threahq/types"
 import { AgentToolNames, AuthorTypes, ConversationStatuses, StreamTypes } from "@threahq/types"
 import type { UserPreferencesService } from "../../user-preferences"
 import { UserDeviceContextRepository } from "../../device-context"
-import { MessageRepository, SharedMessageRepository, collectSharedMessageIds, type Message } from "../../messaging"
+import {
+  MessageRepository,
+  MessageWindows,
+  SharedMessageRepository,
+  collectSharedMessageIds,
+  type Message,
+} from "../../messaging"
 import { UserRepository, type PeopleViewer, type User } from "../../workspaces"
 import type { Persona } from "../persona-repository"
 import { PersonaAttachmentRepository, type PersonaAttachmentContentItem } from "../persona-attachment-repository"
@@ -126,28 +132,33 @@ async function resolveScratchpadCustomPrompt(
 
 async function loadRecallConversation(
   db: Pool,
-  workspaceId: string,
+  stream: Stream,
   trigger: Message
 ): Promise<RecallConversation | undefined> {
-  const recent = await MessageRepository.list(db, workspaceId, trigger.streamId, {
-    beforeSequence: trigger.sequence,
-    limit: PREPARED_RECALL_CONVERSATION_MESSAGES,
-  })
+  const triggerStream =
+    trigger.streamId === stream.id ? stream : await StreamRepository.findById(db, stream.workspaceId, trigger.streamId)
+  if (!triggerStream) return undefined
+  const { opening, messages: recent } = await MessageWindows.before(
+    db,
+    triggerStream,
+    trigger.sequence,
+    PREPARED_RECALL_CONVERSATION_MESSAGES
+  )
   const conversation = await resolveEligibleConversation(db, {
-    workspaceId,
+    workspaceId: stream.workspaceId,
     preferMessageId: trigger.id,
     windowMessageIds: recent.map((m) => m.id),
     isEligible: (c) => c.status !== ConversationStatuses.RESOLVED,
   })
-  const earlier = recent.filter((m) => conversation?.messageIds.includes(m.id))
-  if (!conversation || earlier.length === 0) return undefined
+  const earlier = [...(opening ? [opening] : []), ...recent.filter((m) => conversation?.messageIds.includes(m.id))]
+  if (earlier.length === 0) return undefined
   const names = await resolveActorNames(
     db,
-    workspaceId,
+    stream.workspaceId,
     earlier.map((m) => m.authorId)
   )
   return {
-    topic: conversation.topicSummary,
+    topic: conversation?.topicSummary ?? null,
     messages: earlier.map((m) => ({ author: names.get(m.authorId) ?? "Unknown", content: m.contentMarkdown })),
   }
 }
@@ -256,7 +267,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
       openDocIds: deviceContext?.openDocIds,
     }),
     invokingUserId && accessibleStreamIds && memoAudience && triggerMessage
-      ? loadRecallConversation(db, workspaceId, triggerMessage)
+      ? loadRecallConversation(db, stream, triggerMessage)
           .catch((error: unknown) => {
             logger.warn({ err: error, workspaceId }, "Prepared recall went without conversation context")
             return undefined

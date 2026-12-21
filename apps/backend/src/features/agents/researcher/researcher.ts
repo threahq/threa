@@ -19,6 +19,7 @@ import {
 import type { ResearcherConfig } from "../../../lib/ai/config-resolver"
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import { StreamTypes, type AuthoredByKind, type TraceSource } from "@threahq/types"
+import { threadOpeningId } from "@threahq/record"
 import type { EmbeddingServiceLike } from "@threahq/memory"
 import { MessageRepository, type Message } from "../../messaging"
 import { SearchRepository } from "../../search"
@@ -880,9 +881,7 @@ Respond with:
           const hitStreams = await StreamRepository.findByIds(client, workspaceId, [
             ...new Set(filteredSearchResults.map((result) => result.streamId)),
           ])
-          const rootMessageIds = hitStreams.flatMap((stream) =>
-            stream.type === StreamTypes.THREAD && stream.parentAnchorId ? [stream.parentAnchorId] : []
-          )
+          const rootMessageIds = hitStreams.flatMap((stream) => threadOpeningId(stream) ?? [])
           if (rootMessageIds.length > 0) {
             const roots = await MessageRepository.findByIdsInStreams(
               client,

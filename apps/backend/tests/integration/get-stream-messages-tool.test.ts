@@ -8,6 +8,7 @@ import { EventService } from "../../src/features/messaging"
 import { createGetStreamMessagesTool } from "../../src/features/agents/tools/search-workspace-tool"
 import type { WorkspaceToolDeps } from "../../src/features/agents/tools/tool-deps"
 import { conversationId, userId, workspaceId } from "../../src/lib/id"
+import { ContextIntents } from "@threahq/types"
 
 interface ToolOutput {
   streamId: string
@@ -16,6 +17,7 @@ interface ToolOutput {
   note?: string
   conversations: Array<{ id: string; topic: string | null; summary: string | null; messageCount: number }>
   messages: Array<{ id: string; content: string; author: string; conversationId: string | null; url: string }>
+  threadOpening?: { id: string; content: string; author: string; url: string }
 }
 
 describe("get_stream_messages conversation context", () => {
@@ -68,26 +70,88 @@ describe("get_stream_messages conversation context", () => {
       await ConversationRepository.addPrimaryMessages(pool, wsId, id, messageIds, [author])
       return id
     }
-    const tool = createGetStreamMessagesTool({
-      db: pool,
-      workspaceId: wsId,
-      accessibleStreamIds: [channel.id],
-      invokingUserId: author,
-      memoViewerUserId: undefined,
-      memoAudience: { kind: "users", userIds: [author] },
-      peopleViewer: { kind: "user", userId: author },
-      searchService: {} as WorkspaceToolDeps["searchService"],
-      storage: {} as WorkspaceToolDeps["storage"],
-      attachmentService: {} as WorkspaceToolDeps["attachmentService"],
-      memoExplorer: {} as WorkspaceToolDeps["memoExplorer"],
-    })
+    const toolFor = (accessibleStreamIds: string[]) =>
+      createGetStreamMessagesTool({
+        db: pool,
+        workspaceId: wsId,
+        accessibleStreamIds,
+        invokingUserId: author,
+        memoViewerUserId: undefined,
+        memoAudience: { kind: "users", userIds: [author] },
+        peopleViewer: { kind: "user", userId: author },
+        searchService: {} as WorkspaceToolDeps["searchService"],
+        storage: {} as WorkspaceToolDeps["storage"],
+        attachmentService: {} as WorkspaceToolDeps["attachmentService"],
+        memoExplorer: {} as WorkspaceToolDeps["memoExplorer"],
+      })
+    const readStream = async (streamId: string, limit: number) => {
+      const result = await toolFor([channel.id, streamId]).config.execute(
+        { stream: streamId, limit },
+        { toolCallId: "t1" }
+      )
+      return JSON.parse(result.output) as ToolOutput
+    }
     const read = async (limit: number) => {
-      const result = await tool.config.execute({ stream: channel.id, limit }, { toolCallId: "t1" })
+      const result = await toolFor([channel.id]).config.execute({ stream: channel.id, limit }, { toolCallId: "t1" })
       expect(result.provenanceStreamIds).toEqual([channel.id])
       return JSON.parse(result.output) as ToolOutput
     }
-    return { wsId, channel, authorName, post, conversation, read }
+    const threadOn = async (anchorId: string) => {
+      const thread = await new StreamService(pool).createThreadInternal({
+        workspaceId: wsId,
+        parentStreamId: channel.id,
+        parentAnchorId: anchorId,
+        createdBy: author,
+      })
+      const reply = async (text: string) =>
+        (
+          await events.createMessage({
+            workspaceId: wsId,
+            streamId: thread.id,
+            authorId: author,
+            authorType: "user",
+            ...testMessageContent(text),
+          })
+        ).id
+      return { thread, reply }
+    }
+    const asideOn = async (anchorId: string) =>
+      new StreamService(pool).createAside({
+        workspaceId: wsId,
+        parentStreamId: channel.id,
+        parentAnchorId: anchorId,
+        createdBy: author,
+        contextBag: { intent: ContextIntents.ASIDE, refs: [] },
+      })
+    const postTo = async (streamId: string, text: string) =>
+      (
+        await events.createMessage({
+          workspaceId: wsId,
+          streamId,
+          authorId: author,
+          authorType: "user",
+          ...testMessageContent(text),
+        })
+      ).id
+    return { wsId, channel, authorName, post, postTo, conversation, read, readStream, threadOn, asideOn }
   }
+
+  test("should hand back the message a thread hangs off when reading the thread's first reply", async () => {
+    const { wsId, channel, authorName, post, readStream, threadOn } = await setup()
+    const opening = await post("Should we move the offsite to March?")
+    const { thread, reply } = await threadOn(opening)
+    const firstReply = await reply("Yes, February is booked")
+
+    const output = await readStream(thread.id, 10)
+
+    expect(output.threadOpening).toMatchObject({
+      id: opening,
+      content: "Should we move the offsite to March?",
+      author: authorName,
+      url: `/w/${wsId}/s/${channel.id}?m=${opening}`,
+    })
+    expect(output.messages.map((m) => m.id)).toEqual([firstReply])
+  })
 
   test("should reach back to the conversation's opening message when the window starts partway through it", async () => {
     const { wsId, channel, authorName, post, conversation, read } = await setup()
@@ -125,6 +189,20 @@ describe("get_stream_messages conversation context", () => {
       },
     ])
     expect(output.note).toBeUndefined()
+  })
+
+  test("should not hand back the host message when reading an aside opened on it", async () => {
+    const { post, postTo, readStream, asideOn } = await setup()
+    const host = await post("Salary bands for next year")
+    const aside = await asideOn(host)
+    const question = await postTo(aside.id, "What should I ask about this?")
+
+    const output = await readStream(aside.id, 10)
+
+    expect({ threadOpening: output.threadOpening, messages: output.messages.map((m) => m.id) }).toEqual({
+      threadOpening: undefined,
+      messages: [question],
+    })
   })
 
   test("should say how many earlier messages it left out when the conversation does not fit under the cap", async () => {

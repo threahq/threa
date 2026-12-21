@@ -1,5 +1,6 @@
 import type { Memo } from "@threahq/memory"
 import { StreamTypes, type AuthorType } from "@threahq/types"
+import { anchorMessageId } from "@threahq/record"
 import type { Querier } from "../../../db"
 import { formatInstant } from "@threahq/backend-common"
 import { formatAttachWithStreamTag, formatMemoTag, formatMsgRefToken, formatRetrievedMessageTag } from "../pointer-tags"
@@ -255,7 +256,7 @@ export async function enrichMessageSearchResults(
             thread: {
               channelName: streamName(channel),
               title: stream.displayName,
-              rootMessageId: stream.parentAnchorId,
+              rootMessageId: anchorMessageId(stream),
             },
           }
         : {}),

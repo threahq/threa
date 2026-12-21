@@ -1,4 +1,5 @@
 import { resolveMemoScopeForStreamId } from "@threahq/memory"
+import { isMessageId } from "@threahq/record"
 import {
   AuthorTypes,
   MemoScopes,
@@ -536,11 +537,7 @@ async function processThreadsChunk(
   if (threads.rows.length === 0) return []
   const anchorIds = threads.rows.map((thread) => thread.parent_anchor_id)
   const [anchors, eventAnchors] = await Promise.all([
-    loadAnchorMessages(
-      ctx,
-      workspaceId,
-      anchorIds.filter((id) => id.startsWith("msg_"))
-    ),
+    loadAnchorMessages(ctx, workspaceId, anchorIds.filter(isMessageId)),
     loadAnchorEvents(
       ctx,
       workspaceId,

@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg"
+import { anchorMessageId } from "@threahq/record"
 import { UnknownNodeTypeError } from "@threahq/prosemirror"
 import {
   AttachmentSafetyStatuses,
@@ -395,7 +396,7 @@ export async function loadSharedTree(
 async function listTree(db: Querier, workspaceId: string, root: Stream): Promise<Stream[]> {
   const threadsByParent = new Map<string, Stream[]>()
   for (const thread of await StreamRepository.listThreadsByRoot(db, workspaceId, root.id)) {
-    if (!thread.parentStreamId || !thread.parentAnchorId?.startsWith("msg_")) continue
+    if (!thread.parentStreamId || !anchorMessageId(thread)) continue
     threadsByParent.set(thread.parentStreamId, [...(threadsByParent.get(thread.parentStreamId) ?? []), thread])
   }
   const tree = [root]

@@ -119,7 +119,6 @@ export {
 } from "./researcher/config"
 export { GENERAL_RESEARCH_TEMPERATURE, GENERAL_RESEARCH_MAX_ITERATIONS } from "./general-researcher"
 
-export { findThreadAnchorContext, serializeThreadAnchorCard } from "./thread-anchor-context"
 export { ToolGuardianService } from "./guardian/service"
 
 export {

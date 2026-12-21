@@ -1,10 +1,14 @@
 import type { Querier } from "../../../../db"
 import { ContextRefKinds, type ViewportContextRef } from "@threahq/types"
 import { HttpError } from "../../../../lib/errors"
-import type { Message } from "../../../messaging"
-import { MessageRepository } from "../../../messaging"
+import {
+  MessageRepository,
+  MessageWindows,
+  findThreadOpening,
+  type Message,
+  type MessageWindow,
+} from "../../../messaging"
 import { StreamRepository, checkStreamAccess, type Stream } from "../../../streams"
-import { findThreadAnchorContext } from "../../thread-anchor-context"
 import { VIEWPORT_WINDOW_PAD, VIEWPORT_WINDOW_TOTAL } from "../config"
 import { hydrateRenderableItems } from "../renderable-items"
 import type { Resolver } from "../types"
@@ -27,15 +31,16 @@ export async function resolveViewportWindow(
   const inHost = [...byId.values()]
     .filter((m) => m.streamId === ref.streamId && m.deletedAt === null)
     .sort((a, b) => Number(a.sequence - b.sequence))
-  const anchor = await findThreadAnchorContext(db, stream)
-  const anchorVisible = anchor !== null && ref.visibleMessageIds.includes(anchor.id)
-  if (inHost.length === 0 && !anchorVisible) return null
+  const padded =
+    inHost.length > 0
+      ? await fetchPaddedWindow(db, stream, inHost, ref.capturedAt)
+      : { opening: await findThreadOpening(db, stream), messages: [] }
+  const root = padded.opening
+  const rootVisible = root !== null && ref.visibleMessageIds.includes(root.id)
+  if (inHost.length === 0 && !rootVisible) return null
 
-  const window =
-    inHost.length > 0 ? await fetchPaddedWindow(db, stream.workspaceId, ref.streamId, inHost, ref.capturedAt) : []
-  const root = anchor && !window.some((m) => m.id === anchor.id) ? anchor : null
-  const visible = anchorVisible && root ? [root, ...inHost] : inHost
-  return { stream, visible, window, root }
+  const visible = rootVisible ? [root, ...inHost] : inHost
+  return { stream, visible, window: padded.messages, root }
 }
 
 export const ViewportResolver: Resolver<ViewportContextRef> = {
@@ -89,18 +94,16 @@ export const ViewportResolver: Resolver<ViewportContextRef> = {
 
 async function fetchPaddedWindow(
   db: Querier,
-  workspaceId: string,
-  streamId: string,
+  stream: Stream,
   visible: Message[],
   capturedAt: string
-): Promise<Message[]> {
+): Promise<MessageWindow> {
   const first = visible[0]
   const last = visible[visible.length - 1]
-  const surrounding = await MessageRepository.findSurrounding(
+  const { opening, messages: surrounding } = await MessageWindows.around(
     db,
-    workspaceId,
+    stream,
     first.id,
-    streamId,
     VIEWPORT_WINDOW_PAD,
     VIEWPORT_WINDOW_TOTAL - 1
   )
@@ -114,5 +117,5 @@ async function fetchPaddedWindow(
           .filter((m) => m.createdAt.getTime() <= capturedAtMs)
           .slice(0, VIEWPORT_WINDOW_PAD)
       : []
-  return [...before, ...after].slice(0, VIEWPORT_WINDOW_TOTAL)
+  return { opening, messages: [...before, ...after].slice(0, VIEWPORT_WINDOW_TOTAL) }
 }

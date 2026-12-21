@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg"
+import { isMessageId, threadOpeningId } from "@threahq/record"
 import type { Querier } from "../../db"
 import {
   AuthorTypes,
@@ -1637,8 +1638,8 @@ export class BotRuntimeService {
     link: BotRuntimeSessionLink
   ): Promise<BriefTarget> {
     const thread = await StreamRepository.findById(db, workspaceId, link.activeStreamId)
-    const anchorId = thread?.type === StreamTypes.THREAD ? thread.parentAnchorId : null
-    const anchor = anchorId?.startsWith("msg_")
+    const anchorId = thread ? threadOpeningId(thread) : null
+    const anchor = anchorId
       ? await MessageRepository.findInvocationSourceStateForShare(db, { workspaceId, messageId: anchorId })
       : null
     if (!anchorId || !anchor || anchor.deleted) {
@@ -1669,7 +1670,7 @@ export class BotRuntimeService {
     const { anchorId, displayName } = params.thread
     await this.assertOwnedLiveScratchpad(db, { ...params, rootStreamId: link.rootStreamId })
     await BotInvocationRepository.lockSource(db, { workspaceId: params.workspaceId, sourceMessageId: anchorId })
-    const anchor = anchorId.startsWith("msg_")
+    const anchor = isMessageId(anchorId)
       ? await MessageRepository.findByIdForUpdate(db, params.workspaceId, anchorId)
       : null
     if (!anchor || anchor.deletedAt || anchor.streamId !== link.rootStreamId) {

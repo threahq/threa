@@ -1,4 +1,5 @@
 import { HttpError } from "@threahq/backend-common"
+import { isMessageId } from "@threahq/record"
 import { KnowledgeTypes, Visibilities } from "@threahq/types"
 import type { OperationId } from "../routes"
 import { API_VERSIONS, CURRENT_API_VERSION, type ApiVersion, type OpenApiSpec, type VersionChange } from "./types"
@@ -9,7 +10,7 @@ const STREAM_OBJECT_OPERATIONS = new Set<OperationId>([...STREAM_ANCHOR_OPERATIO
 
 function downgradeStreamAnchor(stream: Record<string, unknown>): Record<string, unknown> {
   const { anchorId, ...rest } = stream
-  if (typeof anchorId === "string" && anchorId.startsWith("msg_")) {
+  if (typeof anchorId === "string" && isMessageId(anchorId)) {
     return { ...rest, parentMessageId: anchorId }
   }
   return rest

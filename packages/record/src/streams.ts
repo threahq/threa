@@ -1,6 +1,6 @@
 import type { Querier } from "@threahq/backend-common"
 import { sql } from "@threahq/backend-common"
-import { MemoryModes, type MemoryMode, type StreamType, type Visibility } from "@threahq/types"
+import { MemoryModes, StreamTypes, type MemoryMode, type StreamType, type Visibility } from "@threahq/types"
 
 interface RecordStreamRow {
   id: string
@@ -58,6 +58,19 @@ function mapRowToRecordStream(row: RecordStreamRow): RecordStream {
     replyCount: row.reply_count,
     createdAt: row.created_at,
   }
+}
+
+export function isMessageId(id: string): boolean {
+  return id.startsWith("msg_")
+}
+
+export function anchorMessageId(stream: { parentAnchorId?: string | null }): string | null {
+  const anchorId = stream.parentAnchorId
+  return anchorId && isMessageId(anchorId) ? anchorId : null
+}
+
+export function threadOpeningId(stream: { type: StreamType; parentAnchorId?: string | null }): string | null {
+  return stream.type === StreamTypes.THREAD ? anchorMessageId(stream) : null
 }
 
 export const RecordStreamRepository = {

@@ -8,11 +8,11 @@ import {
   type StreamType,
 } from "@threahq/types"
 import { logger } from "../../../lib/logger"
-import type { ArchiveStatus } from "@threahq/record"
+import { isMessageId, type ArchiveStatus } from "@threahq/record"
 import { listDmDisplayNames, searchDmStreamsByParticipant, StreamRepository, type Stream } from "../../streams"
 import { SearchRepository } from "../../search"
 import { PeoplePurposes, UserRepository } from "../../workspaces"
-import { MessageRepository, type Message } from "../../messaging"
+import { MessageRepository, MessageWindows, type Message } from "../../messaging"
 import { ConversationRepository, type Conversation } from "@threahq/memory"
 import { resolveActorNames } from "../actor-names"
 import { enrichMessageSearchResults } from "../researcher"
@@ -582,7 +582,7 @@ export function createGetStreamMessagesTool(deps: WorkspaceToolDeps) {
 - Get context from a related conversation
 - Check recent activity in a channel
 
-When the most recent messages start partway through a conversation, earlier messages of that conversation are included so you see how it began. Each message carries its \`conversationId\`, and \`conversations\` gives each one's topic and summary.
+When the most recent messages start partway through a conversation, earlier messages of that conversation are included so you see how it began. For a thread, \`threadOpening\` is the message the thread hangs off. Each message carries its \`conversationId\`, and \`conversations\` gives each one's topic and summary.
 
 You can reference streams by their ID (stream_xxx), slug (general), or prefixed slug (#general).`,
     inputSchema: GetStreamMessagesSchema,
@@ -602,18 +602,29 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
           }
         }
 
-        const [latest, streams] = await Promise.all([
-          MessageRepository.list(db, workspaceId, resolved.id, { limit }),
-          StreamRepository.findByIds(db, workspaceId, [resolved.id]),
-        ])
-        const stream = streams[0]
-        const streamName = stream?.displayName ?? stream?.slug ?? stream?.type ?? null
-        const { messages, conversationByMessageId, opening } = await extendToConversationStart(db, workspaceId, latest)
+        const [stream] = await StreamRepository.findByIds(db, workspaceId, [resolved.id])
+        if (!stream) {
+          return {
+            output: JSON.stringify({
+              stream: input.stream,
+              messages: [],
+              message: "No messages found in this stream (it may be empty or you may not have access)",
+            }),
+          }
+        }
+        const streamName = stream.displayName ?? stream.slug ?? stream.type
+        const window = await MessageWindows.latest(db, stream, limit)
+        const { messages, conversationByMessageId, opening } = await extendToConversationStart(
+          db,
+          workspaceId,
+          window.messages
+        )
+        const threadOpening = window.opening
 
         const names = await resolveActorNames(
           db,
           workspaceId,
-          messages.map((m) => m.authorId)
+          [...(threadOpening ? [threadOpening] : []), ...messages].map((m) => m.authorId)
         )
 
         const results: StreamMessagesResult[] = messages.map((m) => ({
@@ -625,7 +636,7 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
           createdAt: m.createdAt.toISOString(),
         }))
 
-        if (results.length === 0) {
+        if (results.length === 0 && !threadOpening) {
           return {
             output: JSON.stringify({
               stream: input.stream,
@@ -654,6 +665,17 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
             streamId: resolved.id,
             streamName,
             url: workspaceStreamUrl(workspaceId, resolved.id),
+            ...(threadOpening && {
+              threadOpening: {
+                id: threadOpening.id,
+                content: truncateCodePoints(threadOpening.contentMarkdown, 497, "..."),
+                author: names.get(threadOpening.authorId) ?? "Unknown",
+                date: threadOpening.createdAt.toISOString(),
+                url: isMessageId(threadOpening.id)
+                  ? workspaceMessageUrl(workspaceId, threadOpening.streamId, threadOpening.id)
+                  : workspaceStreamUrl(workspaceId, threadOpening.streamId),
+              },
+            }),
             ...(earlierNotShown > 0 && {
               note: `${earlierNotShown} earlier messages of the conversation the first message belongs to are not shown.${opening?.summary ? " Its summary covers them." : ""}`,
             }),

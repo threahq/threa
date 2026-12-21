@@ -7,9 +7,9 @@ import { logger } from "../../lib/logger"
 import { AttachmentRepository, awaitAttachmentProcessing, type AttachmentWithExtraction } from "../attachments"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { awaitLinkPreviewProcessing, enrichMessagesWithLinkPreviewMap } from "../link-previews"
-import { MessageRepository } from "../messaging"
+import { MessageRepository, MessageWindows, findAnchorOpening } from "../messaging"
 import { findSharedTree, viewAsPartner } from "../stream-connections"
-import { prependThreadNamingAnchor, resolveEffectiveAccessStream, StreamRepository, type Stream } from "../streams"
+import { resolveEffectiveAccessStream, StreamRepository, type Stream } from "../streams"
 import { DYNAMIC_NAMING_MAX_EXISTING_TITLES, DYNAMIC_NAMING_MAX_MESSAGES } from "./config"
 import type {
   DynamicNamingTargetAdapter,
@@ -75,10 +75,9 @@ export class DynamicNamingStreamTarget implements DynamicNamingTargetAdapter {
       const stream = await StreamRepository.findById(client, target.workspaceId, target.targetId)
       if (!stream) return null
       if (await E2eStreamsRepository.isE2eStream(client, target.workspaceId, target.targetId)) return null
-      const replies = await MessageRepository.list(client, target.workspaceId, stream.id, {
-        limit: DYNAMIC_NAMING_MAX_MESSAGES,
-      })
-      const anchored = await prependThreadNamingAnchor(client, stream, replies)
+      const { messages: replies } = await MessageWindows.latest(client, stream, DYNAMIC_NAMING_MAX_MESSAGES)
+      const anchor = await findAnchorOpening(client, stream)
+      const anchored = anchor ? [anchor, ...replies] : replies
       const sharedTree = await findSharedTree(client, target.workspaceId, stream.id)
       const messages = await viewAsPartner(client, target.workspaceId, sharedTree, anchored)
       const sameType = await StreamRepository.list(client, stream.workspaceId, { types: [stream.type] })
