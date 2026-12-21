@@ -19,7 +19,8 @@ import { useWorkspaceStreams, useWorkspaceUnreadState, useWorkspaceUsers } from 
 import { useActivityCounts, useUnreadCounts } from "@/hooks"
 import { calculateUrgency } from "@/components/layout/sidebar/utils"
 import { compareStreamEntries, scoreStreamMatch } from "@/lib/stream-sort"
-import { streamLabel, STREAM_ICONS } from "@/lib/streams"
+import { streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { CATEGORY_OPTIONS } from "./category"
 import type { ExplorerFilters } from "./use-explorer-url-state"
 

@@ -41,7 +41,7 @@ import { getAdminPortalUrl } from "@/lib/admin-url"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { getInitials } from "@/lib/initials"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { buildAIUsagePath } from "@/lib/stream-links"
 import { cn } from "@/lib/utils"
 import {

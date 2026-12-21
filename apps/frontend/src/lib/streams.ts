@@ -1,17 +1,7 @@
 import { SLUG_MAX_LENGTH, StreamTypes, isOpenVisibility, streamCapabilities } from "@threahq/types"
 import type { StreamType, Visibility } from "@threahq/types"
-import { Bell, File, FileText, Hash, MessageSquare, MessageSquareDashed, NotebookPen } from "lucide-react"
 import type { ComponentType } from "react"
-
-export const STREAM_ICONS: Record<StreamType, ComponentType<{ className?: string }>> = {
-  [StreamTypes.SCRATCHPAD]: FileText,
-  [StreamTypes.CHANNEL]: Hash,
-  [StreamTypes.DM]: MessageSquare,
-  [StreamTypes.THREAD]: MessageSquare,
-  [StreamTypes.SYSTEM]: Bell,
-  [StreamTypes.ASIDE]: MessageSquareDashed,
-  [StreamTypes.DOC]: File,
-}
+import { streamTypeIcon } from "./stream-visuals"
 
 type ArchiveOwner = { createdBy: string } | null | undefined
 
@@ -155,8 +145,9 @@ export interface StreamChipParts {
 }
 
 export function streamChipParts(type: StreamType | undefined, name: string): StreamChipParts {
-  if (type === StreamTypes.CHANNEL) return { icon: Hash, label: name.replace(/^#/, ""), prefix: "#" }
-  return { icon: type === StreamTypes.SCRATCHPAD ? NotebookPen : MessageSquare, label: name }
+  const icon = streamTypeIcon(type)
+  if (type === StreamTypes.CHANNEL) return { icon, label: name.replace(/^#/, ""), prefix: "#" }
+  return { icon, label: name }
 }
 
 export function isLinkableStreamType(type: string): boolean {

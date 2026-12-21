@@ -16,7 +16,8 @@ import {
   useWorkspaceDmPeers,
   type CachedStream,
 } from "@/stores/workspace-store"
-import { resolveStreamName, streamLabel, STREAM_ICONS } from "@/lib/streams"
+import { resolveStreamName, streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { isPostableStream, NEW_SCRATCHPAD, NEW_QUICK_NOTE } from "@/lib/board-post-target"
 
 interface NewOption {

@@ -87,13 +87,13 @@ import {
   isTopLevelDoc as isTopLevelDocStream,
 } from "@threahq/types"
 import {
-  STREAM_ICONS,
   findDmPeerUserId,
   getStreamTypeLabel,
   offersArchiveToggle,
   streamFallbackLabel,
   streamLabel,
 } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { StreamSheet } from "@/components/stream-sheet"
 import { PaneHeader } from "./pane-header"
 import { PaneLanded } from "./pane-host"

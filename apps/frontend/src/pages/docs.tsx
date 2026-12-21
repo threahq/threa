@@ -35,7 +35,8 @@ import { useActors, useArchivedStreams, type ActorLookup } from "@/hooks"
 import { useDebouncedUrlText } from "@/hooks/use-debounced-url-text"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
 import { useCreateTopLevelDoc } from "@/hooks/use-create-doc"
-import { STREAM_ICONS, resolveDmDisplayName, streamLabel } from "@/lib/streams"
+import { resolveDmDisplayName, streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 import {
   useWorkspaceDmPeers,

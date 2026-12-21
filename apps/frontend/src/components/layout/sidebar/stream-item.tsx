@@ -7,7 +7,6 @@ import {
   ListChecks,
   Loader2,
   Lock,
-  MessageSquareText,
   Paperclip,
   Settings,
   Tag,
@@ -34,7 +33,7 @@ import { useSidebarRowOpeners } from "./sidebar-row-openers"
 import { cn } from "@/lib/utils"
 import { EmojiText } from "@/components/workspace-emoji"
 import { streamLabel } from "@/lib/streams"
-import { GuestPublicIcon, streamTypeVisual, VISIBILITY_LABELS } from "@/lib/stream-visuals"
+import { GuestPublicIcon, STREAM_ICONS, streamTypeVisual, VISIBILITY_LABELS } from "@/lib/stream-visuals"
 import { copyStreamLink } from "@/lib/stream-links"
 import { BADGE_CONFIG } from "./config"
 import {
@@ -64,6 +63,8 @@ import { ScratchpadItem } from "./scratchpad-item"
 import { useStreamRowPick } from "./stream-pick"
 import { StreamHoverCard, useSidebarHoverIntent } from "./stream-hover-card"
 import type { UnreadReactionSignal } from "@/sync/unread-counters"
+
+const ThreadGlyph = STREAM_ICONS[StreamTypes.THREAD]
 
 export function InboxRowClearButton({ onClear, keyHint }: { onClear: () => void; keyHint?: string }) {
   return (
@@ -205,7 +206,7 @@ export function StreamItemAvatar({
   if (badge && avatarUrl) {
     return (
       <div className={cn(tileSize, "flex items-center justify-center flex-shrink-0 relative bg-muted")}>
-        <MessageSquareText className="h-3.5 w-3.5 text-muted-foreground" />
+        <ThreadGlyph className="h-3.5 w-3.5 text-muted-foreground" />
         <Avatar className="absolute -top-1 -left-1 h-3.5 w-3.5 rounded-full border border-border">
           <AvatarImage src={avatarUrl} alt={avatarAlt ?? "User avatar"} />
           <AvatarFallback className="rounded-full text-[6px]">
@@ -227,7 +228,7 @@ export function StreamItemAvatar({
       </Avatar>
     )
   } else if (badge) {
-    content = <MessageSquareText className="h-3.5 w-3.5 text-muted-foreground" />
+    content = <ThreadGlyph className="h-3.5 w-3.5 text-muted-foreground" />
   }
 
   return (

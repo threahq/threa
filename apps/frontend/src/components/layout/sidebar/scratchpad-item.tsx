@@ -1,18 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react"
-import {
-  Archive,
-  Bot,
-  Check,
-  FileEdit,
-  FolderPlus,
-  Link2,
-  ListChecks,
-  Lock,
-  Paperclip,
-  Settings,
-  Tag,
-  Users,
-} from "lucide-react"
+import { Archive, Bot, Check, FolderPlus, Link2, ListChecks, Lock, Paperclip, Settings, Tag, Users } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { LabelPicker } from "@/components/labels/label-picker"
 import { SectionPicker } from "./section-picker"
@@ -27,7 +14,8 @@ import { EmojiText } from "@/components/workspace-emoji"
 import { cn } from "@/lib/utils"
 import { streamLabel } from "@/lib/streams"
 import { copyStreamLink } from "@/lib/stream-links"
-import { CompanionModes, LabelableResourceTypes } from "@threahq/types"
+import { CompanionModes, LabelableResourceTypes, StreamTypes } from "@threahq/types"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import {
   SidebarActionContextMenu,
   SidebarActionDrawer,
@@ -53,6 +41,8 @@ import { StreamHoverCard, useSidebarHoverIntent } from "./stream-hover-card"
 import { truncateContent } from "./utils"
 import type { StreamItemData } from "./types"
 import { useStreamRowPick } from "./stream-pick"
+
+const ScratchpadGlyph = STREAM_ICONS[StreamTypes.SCRATCHPAD]
 
 interface ScratchpadItemProps {
   workspaceId: string
@@ -303,7 +293,7 @@ export function ScratchpadItem({
               >
                 <StreamItemAvatar
                   dense={dense}
-                  icon={<FileEdit className="h-3.5 w-3.5" />}
+                  icon={<ScratchpadGlyph className="h-3.5 w-3.5" />}
                   className="bg-primary/10 text-primary"
                   decoration={decoration}
                   agentActive={agentActive}

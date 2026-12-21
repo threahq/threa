@@ -1,6 +1,6 @@
 import { type ReactNode } from "react"
 import { StreamTypes } from "@threahq/types"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 
 const DocGlyph = STREAM_ICONS[StreamTypes.DOC]

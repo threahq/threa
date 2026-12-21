@@ -18,7 +18,8 @@ import { MessageItem } from "@/components/message/message-item"
 import { cn } from "@/lib/utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { truncateContent } from "@/components/layout/sidebar/utils"
-import { resolveStreamName, streamFallbackLabel, STREAM_ICONS } from "@/lib/streams"
+import { resolveStreamName, streamFallbackLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { formatRelativeTime } from "@/lib/dates"
 import {
   useActors,

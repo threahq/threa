@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ThreadAnchorFrame } from "@/components/thread/thread-parent-event"
 import { usePanel } from "@/contexts"
 import { useStreamName } from "@/hooks/use-stream-name"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 
 const DocGlyph = STREAM_ICONS[StreamTypes.DOC]
 

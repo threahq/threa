@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button"
 import { streamsApi } from "@/api"
 import { useComposerHeightPublish } from "@/hooks"
 import { StreamTypes, type StreamMember } from "@threahq/types"
-import { getStreamTypeLabel, STREAM_ICONS } from "@/lib/streams"
+import { getStreamTypeLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 
 interface JoinChannelBarProps {
   workspaceId: string

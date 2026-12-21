@@ -35,7 +35,8 @@ import {
   useWorkspaceUnreadState,
   useWorkspaceUsers,
 } from "@/stores/workspace-store"
-import { STREAM_ICONS, getStreamTypeLabel, resolveDmDisplayName, streamLabel } from "@/lib/streams"
+import { getStreamTypeLabel, resolveDmDisplayName, streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 import { EmojiText } from "@/components/workspace-emoji"
 import {

@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from "react"
 import { useParams, useNavigate } from "react-router-dom"
-import { FileText, Hash, MessageSquare, Trash2, FileEdit, Bookmark, StickyNote, ListChecks, X } from "lucide-react"
+import { Trash2, FileEdit, Bookmark, StickyNote, ListChecks, X } from "lucide-react"
 import { toast } from "sonner"
 import { CompanionModes } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -12,14 +12,8 @@ import { ItemList, type QuickSwitcherItem } from "@/components/quick-switcher"
 import { PagePaneHeader } from "@/components/panes"
 import { cn } from "@/lib/utils"
 import { draftEmptyBodyLabel } from "@/lib/drafts/decryption"
-import { useAllDrafts, type UnifiedDraft, type DraftType } from "@/hooks"
-
-const TYPE_ICONS: Record<DraftType, React.ComponentType<{ className?: string }>> = {
-  scratchpad: FileText,
-  channel: Hash,
-  dm: MessageSquare,
-  thread: MessageSquare,
-}
+import { useAllDrafts, type UnifiedDraft } from "@/hooks"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 
 function stashedRowDescription(draft: UnifiedDraft): string | null {
   return draft.putAway && draft.isStashed ? "Stashed" : null
@@ -143,7 +137,7 @@ export function DraftsPage() {
       } else if (draft.type === "scratchpad" && draft.companionMode === CompanionModes.OFF) {
         icon = StickyNote
       } else {
-        icon = TYPE_ICONS[draft.type]
+        icon = STREAM_ICONS[draft.type]
       }
 
       return {

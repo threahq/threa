@@ -1,7 +1,7 @@
 import { StreamTypes, type DocCreatedEventPayload, type StreamEvent } from "@threahq/types"
 import { useActors } from "@/hooks"
 import { useStreamName } from "@/hooks/use-stream-name"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { formatRelativeTime } from "@/lib/dates"
 import { DocEventRow, useDocRowReadable } from "./doc-event-row"
 

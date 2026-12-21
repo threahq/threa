@@ -5,7 +5,8 @@ import { useWorkspaceStreams, useWorkspaceUnreadState, type CachedUnreadState } 
 import { useAgentActivityForStream } from "@/stores/agent-activity-store"
 import { useAsideState } from "@/stores/aside-store"
 import { useResumeAside } from "@/hooks/use-open-aside"
-import { STREAM_ICONS, streamFallbackLabel, streamLabel } from "@/lib/streams"
+import { streamFallbackLabel, streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { formatRelativeTime } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 

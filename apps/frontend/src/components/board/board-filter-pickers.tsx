@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { Ban, Bell, BellOff, Check, Layers } from "lucide-react"
+import { Ban, Bell, BellOff, Check } from "lucide-react"
 import {
   BOARD_SCOPE_STREAM_TYPES,
   MAX_BOARD_SCOPE_STREAMS,
@@ -15,7 +15,7 @@ import { useInputMode } from "@/hooks/use-input-mode"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
 import type { CachedLabel } from "@/hooks/use-labels"
 import { scoreMatch } from "@/lib/match-score"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { toggleExclude, toggleInclude } from "@/components/board/board-filter-params"
 import { BOARD_STREAM_TYPE_LABELS as TYPE_LABELS } from "@/lib/board/stream-type-labels"
 import { cn } from "@/lib/utils"
@@ -290,7 +290,7 @@ export function BoardTypeOptions({ scopeStreamTypes, excludeStreamTypes, onTypeF
       {BOARD_SCOPE_STREAM_TYPES.map((type) => {
         const checked = included.has(type)
         const vetoed = excluded.has(type)
-        const Icon = STREAM_ICONS[type] || Layers
+        const Icon = STREAM_ICONS[type]
         return (
           <div
             key={type}

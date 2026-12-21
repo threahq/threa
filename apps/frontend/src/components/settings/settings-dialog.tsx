@@ -34,7 +34,8 @@ import {
   useWorkspaceStreams,
   useWorkspaceUsers,
 } from "@/stores/workspace-store"
-import { STREAM_ICONS, canReadThroughRoot, isUtilityStream, resolveStreamName, streamLabel } from "@/lib/streams"
+import { canReadThroughRoot, isUtilityStream, resolveStreamName, streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { SETTINGS_TABS, type SettingsTab } from "@threahq/types"
 import {
   SEARCH_SCOPE_LABELS,

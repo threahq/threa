@@ -26,7 +26,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { SETTINGS_TABS, StreamTypes, type SettingsTab, type StreamType } from "@threahq/types"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { SETTINGS_GROUP_LABELS, SETTINGS_PAGE_CONFIG } from "@/components/settings/settings-registry"
 import type { ExplorerFilters } from "@/components/attachment-explorer"
 import type { OutcomesFilters } from "@/components/agent-outcomes"

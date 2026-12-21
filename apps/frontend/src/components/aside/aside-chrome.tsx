@@ -1,6 +1,6 @@
 import { Lock } from "lucide-react"
 import { StreamTypes } from "@threahq/types"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 
 export const AsideGlyph = STREAM_ICONS[StreamTypes.ASIDE]

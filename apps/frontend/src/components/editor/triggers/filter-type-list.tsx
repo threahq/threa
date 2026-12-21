@@ -1,14 +1,7 @@
 import { forwardRef, useCallback } from "react"
-import { FileText, Hash, MessageSquare, GitBranch } from "lucide-react"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { SuggestionList, type SuggestionListRef, type SuggestionListProps } from "./suggestion-list"
 import type { FilterTypeItem } from "./filter-type-extension"
-
-const FILTER_TYPE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  scratchpad: FileText,
-  channel: Hash,
-  dm: MessageSquare,
-  thread: GitBranch,
-}
 
 interface FilterTypeListProps extends Omit<
   SuggestionListProps<FilterTypeItem>,
@@ -37,7 +30,7 @@ export const FilterTypeList = forwardRef<SuggestionListRef, FilterTypeListProps>
 })
 
 function FilterTypeItemContent({ item }: { item: FilterTypeItem }) {
-  const Icon = FILTER_TYPE_ICONS[item.value] ?? Hash
+  const Icon = STREAM_ICONS[item.value]
 
   return (
     <>

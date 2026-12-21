@@ -115,7 +115,7 @@ export { useNewMessageIndicator, useIsNewMessage, type NewMessageFlash } from ".
 
 export { useMentionables, useMentionStreamContext } from "./use-mentionables"
 
-export { useAllDrafts, useDraftSummary, type UnifiedDraft, type DraftType } from "./use-all-drafts"
+export { useAllDrafts, useDraftSummary, type UnifiedDraft } from "./use-all-drafts"
 
 export { useFormattedDate } from "./use-formatted-date"
 

@@ -2,7 +2,7 @@ import { forwardRef } from "react"
 import type { Placement } from "@floating-ui/react"
 import { SuggestionList, type SuggestionListRef } from "./suggestion-list"
 import type { ChannelItem } from "./types"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { MetaLine } from "@/components/ui/meta-line"
 
 export type ChannelListRef = SuggestionListRef

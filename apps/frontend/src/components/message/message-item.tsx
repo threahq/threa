@@ -62,7 +62,8 @@ import { useLongPress } from "@/hooks/use-long-press"
 import { useSwipeAction } from "@/hooks/use-swipe-action"
 import { SwipeReveal } from "./swipe-reveal"
 import { useStreamFromStore } from "@/stores/stream-store"
-import { STREAM_ICONS, streamFallbackLabel } from "@/lib/streams"
+import { streamFallbackLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 
 function viewInStreamLabel(type: StreamType | undefined): string {

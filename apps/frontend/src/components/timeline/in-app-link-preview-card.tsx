@@ -8,12 +8,12 @@ import {
   Brain,
   Lock,
   Globe,
-  NotebookPen,
   ArrowUpRight,
   CheckCircle2,
   TerminalSquare,
   X,
 } from "lucide-react"
+import { streamTypeIcon } from "@/lib/stream-visuals"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ActorAvatar } from "@/components/actor-avatar"
@@ -245,14 +245,8 @@ function streamKindLabel(streamType?: StreamType): string {
 }
 
 function streamKindIcon(streamType?: StreamType): ReactNode {
-  switch (streamType) {
-    case "scratchpad":
-      return <NotebookPen />
-    case "channel":
-      return <Hash />
-    default:
-      return <MessageSquare />
-  }
+  const Icon = streamTypeIcon(streamType)
+  return <Icon />
 }
 
 function StreamLinkCard({

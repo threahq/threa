@@ -1,16 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ActiveAgentSession } from "@threahq/types"
 import { useSearchParams } from "react-router-dom"
-import {
-  ChevronDown,
-  Hash,
-  FileEdit,
-  User,
-  MessageSquareText,
-  CircleCheck,
-  MoreHorizontal,
-  type LucideIcon,
-} from "lucide-react"
+import { ChevronDown, MessageSquareText, CircleCheck, MoreHorizontal } from "lucide-react"
+import { streamTypeIcon } from "@/lib/stream-visuals"
 import { SidePanel, SidePanelTitle, SidePanelContent } from "@/components/ui/side-panel"
 import { Button } from "@/components/ui/button"
 import { JumpToLatestControl, UnreadJumpControl } from "@/components/timeline/jump-controls"
@@ -93,12 +85,6 @@ import { usePanelStreamSubscriptions } from "@/hooks/use-panel-stream-subscripti
 import type { BoardViewPost } from "@/hooks/use-stable-board-view"
 import { PaneHeader, usePaneSplitActions, usePaneCovered } from "@/components/panes"
 
-const TYPE_GLYPH: Record<string, LucideIcon> = {
-  channel: Hash,
-  scratchpad: FileEdit,
-  dm: User,
-}
-
 interface ConversationPanelProps {
   workspaceId: string
   className?: string
@@ -151,7 +137,7 @@ function ConversationPanelHeader({
   isHidden,
   runningChipEntries,
 }: ConversationPanelHeaderProps) {
-  const ContextGlyph = (hostStreamType && TYPE_GLYPH[hostStreamType]) || MessageSquareText
+  const ContextGlyph = streamTypeIcon(hostStreamType)
   const effectiveTitle = useConversationTitle(workspaceId, post?.conversation ?? { streamId: "", topicSummary: null })
   const revealed = phase === "ready" && post !== null
   const [menuOpen, setMenuOpen] = useState(false)
