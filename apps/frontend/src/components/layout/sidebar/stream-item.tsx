@@ -63,6 +63,7 @@ import { ScratchpadItem } from "./scratchpad-item"
 import { useStreamRowPick } from "./stream-pick"
 import { StreamHoverCard, useSidebarHoverIntent } from "./stream-hover-card"
 import type { UnreadReactionSignal } from "@/sync/unread-counters"
+import { Dot } from "@/components/ui/dot"
 
 const ThreadGlyph = STREAM_ICONS[StreamTypes.THREAD]
 
@@ -151,7 +152,7 @@ export function AgentActivityDot() {
       aria-label="Agent working"
       className="absolute -top-1 -right-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background"
     >
-      <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold" />
+      <Dot kind="agent" />
     </span>
   )
 }
@@ -163,7 +164,7 @@ export function CallActivityDot() {
       aria-label="Call in progress"
       className="absolute -top-1 -right-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background"
     >
-      <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
+      <Dot kind="live" />
     </span>
   )
 }
@@ -567,7 +568,7 @@ export function StreamItem({
               style={swipe.isSwiping ? { transform: "translateX(var(--swipe-x))" } : undefined}
               className={cn(
                 "flex items-stretch rounded-control text-sm transition-colors",
-                isActive ? "bg-primary/10" : "hover:bg-muted/50",
+                isActive ? "bg-primary/10" : "hover:bg-row-hover",
                 isTouchInput && canOpenDrawer && "select-none",
                 longPress.isPressed && "opacity-70 transition-opacity duration-100"
               )}

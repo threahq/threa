@@ -3,6 +3,7 @@ import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { ActionDrawerList } from "@/components/actions/action-drawer-list"
 import { groupVisibleActions } from "@/components/actions/action-model"
 import { type DraftAction, type DraftActionContext, getVisibleDraftActions } from "./draft-actions"
+import { Surface } from "@/components/ui/surface"
 
 export function DraftActionDrawer({
   open,
@@ -34,10 +35,10 @@ export function DraftActionDrawer({
         <DrawerTitle className="sr-only">Draft actions</DrawerTitle>
 
         <div className="px-4 pt-1 pb-3">
-          <div className="rounded-surface bg-muted/60 px-3.5 py-2.5">
+          <Surface kind="sunken" className="px-3.5 py-2.5">
             <p className="mb-0.5 truncate text-[13px] font-medium text-muted-foreground">{label}</p>
             {preview && <p className="truncate text-sm leading-snug text-foreground/80">{preview}</p>}
-          </div>
+          </Surface>
         </div>
 
         <div

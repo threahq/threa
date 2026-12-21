@@ -206,7 +206,7 @@ export const SectionHeader = memo(function SectionHeader({
           className={cn(
             "group/section reveal-host w-full flex items-center justify-between rounded-control cursor-pointer select-none [-webkit-touch-callout:none]",
             paddingClass,
-            "hover:bg-muted/50 transition-colors"
+            "hover:bg-row-hover transition-colors"
           )}
         >
           {headingContent}

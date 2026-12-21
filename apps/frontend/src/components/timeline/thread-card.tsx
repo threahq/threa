@@ -12,6 +12,7 @@ import { truncateContent } from "@/components/layout/sidebar/utils"
 import { draftEmptyBodyLabel } from "@/lib/drafts/decryption"
 import { cn } from "@/lib/utils"
 import { EmojiText } from "@/components/workspace-emoji"
+import { Dot } from "@/components/ui/dot"
 
 export interface ThreadCardDraft {
   preview: string
@@ -113,9 +114,7 @@ export function ThreadCard({
             Archived
           </span>
         )}
-        {isActive && (
-          <span className="inline-flex h-1.5 w-1.5 rounded-full bg-gold" role="img" aria-label="Session active" />
-        )}
+        {isActive && <Dot kind="agent" label="Session active" />}
         {summary && <RelativeTime date={summary.lastReplyAt} terse className="ml-1 text-muted-foreground" />}
         {draft && !isDraftOnly && (
           <span className="ml-1 flex items-center gap-1 italic text-muted-foreground" aria-label="Unsent draft">

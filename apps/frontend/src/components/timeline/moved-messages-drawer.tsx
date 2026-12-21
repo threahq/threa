@@ -121,7 +121,7 @@ function MovedMessageRow({ message, workspaceId, destinationStreamId, actors, on
       <Link
         to={`/w/${workspaceId}/s/${destinationStreamId}?m=${message.id}`}
         onClick={onNavigate}
-        className="block px-3 py-2 rounded-control hover:bg-muted/60 transition-colors group"
+        className="block px-3 py-2 rounded-control hover:bg-row-hover transition-colors group"
       >
         <div className="flex items-start gap-3 min-w-0">
           <ActorAvatar

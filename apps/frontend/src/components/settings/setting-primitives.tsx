@@ -819,7 +819,7 @@ function ChoiceOptionRow({
   onPick?: () => void
 }) {
   return (
-    <div className="relative grid min-h-11 content-center gap-0.5 rounded-control border border-transparent px-3 py-2.5 transition-colors hover:bg-muted/60 has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5 has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring has-[[role=radio]:disabled]:opacity-60 motion-reduce:transition-none">
+    <div className="relative grid min-h-11 content-center gap-0.5 rounded-control border border-transparent px-3 py-2.5 transition-colors hover:bg-row-hover has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5 has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring has-[[role=radio]:disabled]:opacity-60 motion-reduce:transition-none">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <label
           htmlFor={id}
@@ -1290,7 +1290,7 @@ export const SettingsDisclosureTrigger = forwardRef<
     <CollapsibleTrigger
       ref={ref}
       aria-disabled={inactive ? true : undefined}
-      className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-control px-2 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent motion-reduce:transition-none"
+      className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-control px-2 py-3 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent motion-reduce:transition-none"
     >
       <SettingValueRowBody
         text={

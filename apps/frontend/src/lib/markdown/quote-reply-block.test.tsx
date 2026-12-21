@@ -167,7 +167,7 @@ describe("QuoteReplyBlock collapse behavior", () => {
 
     expect(document.querySelectorAll(".lucide-quote")).toHaveLength(1)
 
-    expect(document.querySelectorAll(".bg-muted\\/30")).toHaveLength(1)
+    expect(document.querySelectorAll(".bg-muted\\/60")).toHaveLength(1)
   })
 
   it("offers a jump to the source only from the head, when the source stream is one the viewer has", async () => {

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 import { downloadAttachment, copyImage } from "@/lib/image-utils"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { useLongPress } from "@/hooks/use-long-press"
+import { Surface, surfaceVariants } from "@/components/ui/surface"
 
 const THUMBNAIL_HEIGHT = 128
 const THUMBNAIL_MAX_WIDTH = 320
@@ -100,9 +101,9 @@ function ImageActionDrawer({
       <DrawerContent className="max-h-[85dvh]">
         <DrawerTitle className="sr-only">Image actions</DrawerTitle>
         <div className="px-4 pt-1 pb-3">
-          <div className="rounded-surface bg-muted/60 px-3.5 py-2.5">
+          <Surface kind="sunken" className="px-3.5 py-2.5">
             <p className="text-sm text-foreground/80 truncate">{filename}</p>
-          </div>
+          </Surface>
         </div>
         <div className="px-2 pb-[max(12px,env(safe-area-inset-bottom))]">
           <button
@@ -256,7 +257,8 @@ export function InlineAttachmentImage({
   const longPress = useImageLongPressDrawer({ workspaceId, attachmentId, filename, enabled: true })
   const tileStyle = imageTileStyle(width, height, single)
   const boxClass = cn(
-    "relative inline-block align-top overflow-hidden rounded-surface border bg-muted/30 my-1",
+    surfaceVariants({ kind: "raised" }),
+    "relative inline-block align-top overflow-hidden my-1",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
   )
 

@@ -38,7 +38,7 @@ export function MemoResultItem({
       <div
         className={cn(
           "group -mx-2 overflow-hidden rounded-control transition-colors",
-          isActive ? "bg-muted" : "hover:bg-muted/60"
+          isActive ? "bg-muted" : "hover:bg-row-hover"
         )}
       >
         <Link to={href} onClick={() => capture("memo_opened")} className="block min-w-0 px-2 pt-2 pb-1.5">
@@ -170,7 +170,7 @@ function MemoSourceMessages({ workspaceId, memoId }: { workspaceId: string; memo
         <li key={message.id}>
           <Link
             to={`/w/${workspaceId}/s/${message.streamId}?m=${message.id}`}
-            className="block rounded-control py-1 pl-2 pr-1.5 transition-colors hover:bg-muted/60"
+            className="block rounded-control py-1 pl-2 pr-1.5 transition-colors hover:bg-row-hover"
           >
             <p className="text-xs leading-snug text-foreground/90 line-clamp-2">
               <EmojiText>{stripMarkdownToInline(message.content)}</EmojiText>

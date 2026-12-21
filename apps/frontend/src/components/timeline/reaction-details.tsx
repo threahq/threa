@@ -91,7 +91,7 @@ export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = 
           return (
             <div
               key={userId}
-              className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm hover:bg-muted/50 transition-colors"
+              className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm hover:bg-row-hover transition-colors"
             >
               <span className="truncate flex-1 text-foreground/90">
                 {getActorName(userId, actorTypeFromId(userId))}

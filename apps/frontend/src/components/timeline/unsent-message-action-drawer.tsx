@@ -4,6 +4,7 @@ import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { Separator } from "@/components/ui/separator"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { cn } from "@/lib/utils"
+import { Surface } from "@/components/ui/surface"
 
 interface UnsentMessageActionDrawerProps {
   open: boolean
@@ -38,12 +39,12 @@ export function UnsentMessageActionDrawer({
         <DrawerTitle className="sr-only">Message actions</DrawerTitle>
 
         <div className="px-4 pt-1 pb-3">
-          <div className="rounded-surface bg-muted/60 px-3.5 py-2.5">
+          <Surface kind="sunken" className="px-3.5 py-2.5">
             <p className="text-[13px] font-medium text-muted-foreground mb-0.5">{authorName}</p>
             <div className="text-sm text-foreground/80 line-clamp-2 leading-snug">
               <MarkdownContent content={contentMarkdown} />
             </div>
-          </div>
+          </Surface>
         </div>
 
         <div className="px-2 pb-[max(12px,env(safe-area-inset-bottom))]">

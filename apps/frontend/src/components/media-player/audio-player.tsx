@@ -26,6 +26,7 @@ import { PLAYBACK_RATES, formatPlaybackRate } from "@/stores/media-prefs-store"
 import { useMediaPlayback } from "./use-media-playback"
 import { SCRUB_SELECTOR } from "./use-scrub"
 import { WaveformScrub } from "./waveform"
+import { surfaceVariants } from "@/components/ui/surface"
 
 export function playableAudioVariant(status: ProcessingStatus | undefined): "processed" | "raw" {
   return status === "completed" ? "processed" : "raw"
@@ -300,7 +301,8 @@ export function AudioPlayer({
       data-audio-player=""
       data-highlighted={isHighlighted || undefined}
       className={cn(
-        "flex w-full max-w-sm flex-col rounded-surface border bg-muted/30 px-1.5 transition-shadow",
+        surfaceVariants({ kind: "raised" }),
+        "flex w-full max-w-sm flex-col px-1.5 transition-shadow",
         onDownload ? "pb-1.5" : "py-1.5",
         isHighlighted && "ring-2 ring-primary border-primary shadow-sm",
         className

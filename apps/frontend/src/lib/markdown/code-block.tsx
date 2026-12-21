@@ -12,6 +12,7 @@ import { useCodeViewerOptional } from "@/contexts/code-viewer-context"
 import { useBlockCollapse } from "./use-block-collapse"
 import { useMeasuredLineCount } from "./use-measured-line-count"
 import { ensureHighlight, tryHighlightSync } from "./highlighter"
+import { surfaceVariants } from "@/components/ui/surface"
 
 const SCROLL_PRE_CLASSES = "[&>pre]:overflow-x-auto [&>pre]:whitespace-pre"
 const WRAP_PRE_CLASSES = "[&>pre]:whitespace-pre-wrap [&>pre]:[overflow-wrap:anywhere]"
@@ -161,7 +162,10 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
 
   return (
     <div
-      className="my-2 rounded-surface overflow-hidden border border-border bg-muted/50 select-text [-webkit-touch-callout:default]"
+      className={cn(
+        surfaceVariants({ kind: "sunken" }),
+        "my-2 overflow-hidden select-text [-webkit-touch-callout:default]"
+      )}
       data-native-context="true"
       data-wrap={wrapMode}
     >

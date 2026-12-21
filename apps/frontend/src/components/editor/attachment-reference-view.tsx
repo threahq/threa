@@ -22,6 +22,7 @@ import {
   type AttachmentDisplay,
   type AttachmentReferenceAttrs,
 } from "./attachment-reference-extension"
+import { surfaceVariants } from "@/components/ui/surface"
 
 function formatFileSize(bytes: number | null): string {
   if (bytes == null) return "Size unavailable"
@@ -84,7 +85,7 @@ function InlineImage({
   return (
     <span
       style={{ width: box.width, height: box.height }}
-      className="relative inline-block align-top overflow-hidden rounded-surface border bg-muted/30"
+      className={cn(surfaceVariants({ kind: "raised" }), "relative inline-block align-top overflow-hidden")}
     >
       {gaveUp ? (
         <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-muted-foreground">
@@ -120,7 +121,8 @@ function RowMedia({
   return (
     <span
       className={cn(
-        "relative block w-full overflow-hidden rounded-surface border bg-muted/30",
+        surfaceVariants({ kind: "raised" }),
+        "relative block w-full overflow-hidden",
         tile ? "aspect-[4/3]" : !load.decoded && "aspect-video"
       )}
     >

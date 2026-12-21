@@ -85,7 +85,7 @@ function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRow
       <button
         type="button"
         onClick={() => onSwitch(account)}
-        className="flex flex-1 items-center gap-3 rounded-control px-3 py-2.5 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className="flex flex-1 items-center gap-3 rounded-control px-3 py-2.5 text-left ring-offset-background transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         <Avatar kind="person" className="h-9 w-9">
           <AvatarFallback>{initials}</AvatarFallback>

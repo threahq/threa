@@ -1053,7 +1053,7 @@ function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, o
                 <Link
                   to={tab ? getSettingsUrl(tab, id) : getSettingsUrl()}
                   state={linkHistory.state}
-                  className="-ml-2 min-w-0 flex-1 rounded-control px-2 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="-ml-2 min-w-0 flex-1 rounded-control px-2 py-2.5 outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span className="block text-sm font-medium">{SETTINGS[id].label}</span>
                   <MetaLine

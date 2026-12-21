@@ -257,6 +257,7 @@ html[data-input="mouse"] .message-hover-wash:hover {
 
     --destructive: 8 70% 55%;
     --destructive-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
 
     --border: 227 4% 89%;
     --input: 227 4% 89%;
@@ -339,6 +340,7 @@ html[data-input="mouse"] .message-hover-wash:hover {
 
     --destructive: 5 65% 48%;
     --destructive-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
 
     --border: 222 3% 18%;
     --input: 222 3% 18%;

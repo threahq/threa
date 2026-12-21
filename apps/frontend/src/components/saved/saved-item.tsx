@@ -89,7 +89,7 @@ export function SavedItem({ saved, workspaceId, onMarkDone, onArchive, onRestore
   return (
     <div
       className={cn(
-        "group reveal-host flex items-start gap-3 px-4 py-3 hover:bg-muted/40 border-b border-border/50",
+        "group reveal-host flex items-start gap-3 px-4 py-3 hover:bg-row-hover border-b border-border/50",
         isUnavailable && "opacity-75"
       )}
     >

@@ -32,6 +32,7 @@ import { IosLockNotice } from "./ios-lock-notice"
 import { CallJoiningBody } from "./pre-join-gate"
 import { DesktopCallSurfacePicker } from "./desktop-call-surface-picker"
 import { useCallCaptureError, useCallConnectedAt, useCallRoster, useCallSurfaceMode } from "./call-store-hooks"
+import { Dot } from "@/components/ui/dot"
 
 const REDUCED_MOTION =
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -164,7 +165,7 @@ function SideRailView({ roster, users, workspaceId, connectedAt, captureError }:
           <TriangleAlert className="h-4 w-4" aria-hidden />
         </span>
       ) : (
-        <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
+        <Dot kind="live" />
       )}
       <RailAvatars roster={roster} users={users} workspaceId={workspaceId} />
       <div className="mt-auto flex flex-col items-center gap-1">

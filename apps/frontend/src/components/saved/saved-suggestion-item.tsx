@@ -34,7 +34,7 @@ export function SavedSuggestionItem({
       : `/w/${workspaceId}/s/${suggestion.streamId}`
 
   return (
-    <div className="group reveal-host flex items-start gap-3 px-4 py-3 hover:bg-muted/40 border-b border-border/50">
+    <div className="group reveal-host flex items-start gap-3 px-4 py-3 hover:bg-row-hover border-b border-border/50">
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline gap-1.5 text-sm">
           <span className="font-medium truncate">{suggestion.title}</span>

@@ -231,7 +231,7 @@ function ConversationHeader({
         onClick={() => onSelect(conversation.id)}
         data-search-conversation-id={conversation.id}
         aria-label={heading ? undefined : title}
-        className="block min-w-0 rounded-control pb-1.5 pl-3 pr-8 pt-2 transition-colors hover:bg-muted/60"
+        className="block min-w-0 rounded-control pb-1.5 pl-3 pr-8 pt-2 transition-colors hover:bg-row-hover"
       >
         {streamLine}
         {heading && (

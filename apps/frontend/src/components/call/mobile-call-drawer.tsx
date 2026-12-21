@@ -22,6 +22,7 @@ import { IosLockNotice } from "./ios-lock-notice"
 import { LayoutToggle } from "./layout-toggle"
 import { useCallCaptureError, useCallConnectedAt, useCallRoster, useCallSurfaceMode } from "./call-store-hooks"
 import { DRAWER_MIN_HEIGHT, nearestMode } from "./mobile-call-drawer-snap"
+import { Dot } from "@/components/ui/dot"
 
 const REDUCED_MOTION =
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -104,7 +105,7 @@ function TabView({
           aria-label="Microphone or camera problem — expand the call to see details"
         />
       ) : (
-        <span className="h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
+        <Dot kind="live" />
       )}
       <CallTimer connectedAt={connectedAt} />
     </button>
@@ -115,7 +116,7 @@ function BarView({ connectedAt }: ViewProps) {
   const darkBtn = "hover:bg-white/10 hover:text-white"
   return (
     <div className="flex items-center gap-1 px-2">
-      <span className="ml-2 mr-0.5 h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
+      <Dot kind="live" className="ml-2 mr-0.5" />
       <CallTimer connectedAt={connectedAt} className="mr-1 text-white" />
       <MuteButton className={darkBtn} />
       <CameraButton className={darkBtn} />

@@ -4,6 +4,7 @@ import type { MemoEmbedSummary } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { MemoEmbedCardBody, MemoEmbedDate } from "@/components/memo-embed/card-body"
 import { MemoPreviewDialog } from "@/components/memo/memo-preview-dialog"
+import { surfaceVariants } from "@/components/ui/surface"
 
 interface MemoEmbedBlockProps {
   memoId: string
@@ -18,7 +19,8 @@ export function MemoEmbedBlock({ memoId, title, summary }: MemoEmbedBlockProps) 
   const card = (
     <div
       className={cn(
-        "rounded-surface border border-border bg-card px-3 py-2 text-sm",
+        surfaceVariants({ kind: "raised" }),
+        "px-3 py-2 text-sm",
         "transition-colors group-hover:bg-muted/40"
       )}
       data-type="memo-embed"

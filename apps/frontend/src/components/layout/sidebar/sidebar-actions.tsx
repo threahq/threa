@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils"
 import { EmojiText, SlotEmoji } from "@/components/workspace-emoji"
 import { useContextMenuHoldGuard } from "@/hooks/use-context-menu-hold-guard"
 import { streamThreadsHref } from "@/components/stream-directory/directory"
+import { Surface } from "@/components/ui/surface"
 
 export interface SidebarActionItem {
   id: string
@@ -433,7 +434,7 @@ export function SidebarActionDrawer({
     header ??
     (preview ? (
       <div className="px-4 pt-1 pb-3">
-        <div className="rounded-surface bg-muted/60 px-3.5 py-2.5">
+        <Surface kind="sunken" className="px-3.5 py-2.5">
           {(preview.authorName || preview.createdAt) && (
             <div className="mb-1 flex items-center gap-2 text-[13px] text-muted-foreground">
               {preview.authorName && <span className="truncate">{preview.authorName}</span>}
@@ -443,7 +444,7 @@ export function SidebarActionDrawer({
           <p className="line-clamp-3 text-sm leading-snug text-foreground/80">
             <EmojiText>{preview.content}</EmojiText>
           </p>
-        </div>
+        </Surface>
       </div>
     ) : null)
 

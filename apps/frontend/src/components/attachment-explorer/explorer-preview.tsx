@@ -38,6 +38,8 @@ import { formatFileSize } from "@/lib/file-size"
 import { MetaLine } from "@/components/ui/meta-line"
 import { CATEGORY_META } from "./category"
 import { attachmentSource } from "./source-link"
+import { cn } from "@/lib/utils"
+import { surfaceVariants } from "@/components/ui/surface"
 
 interface ExplorerPreviewProps {
   workspaceId: string
@@ -323,7 +325,10 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
               ) : (
                 <pre
                   ref={previewRef}
-                  className="line-clamp-5 whitespace-pre-wrap rounded-surface bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80"
+                  className={cn(
+                    surfaceVariants({ kind: "sunken" }),
+                    "line-clamp-5 whitespace-pre-wrap p-3 text-xs leading-relaxed text-foreground/80"
+                  )}
                 >
                   <EmojiText>{stripMarkdownToInline(item.extraction.summary)}</EmojiText>
                 </pre>
@@ -400,7 +405,12 @@ function ExpandedExtract({ item, query }: ExpandedExtractProps) {
     return <p className="text-xs leading-relaxed text-muted-foreground">Couldn't load the full extract.</p>
   }
   return (
-    <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-surface bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80">
+    <pre
+      className={cn(
+        surfaceVariants({ kind: "sunken" }),
+        "max-h-[50vh] overflow-y-auto whitespace-pre-wrap p-3 text-xs leading-relaxed text-foreground/80"
+      )}
+    >
       <EmojiText>
         {stripMarkdownToInline(query.data?.fullText ?? query.data?.summary ?? item.extraction?.summary ?? "")}
       </EmojiText>

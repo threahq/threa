@@ -27,6 +27,7 @@ import { useLongPress } from "@/hooks/use-long-press"
 import { useSaveMessage, useSavedForMessage } from "@/hooks/use-saved"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { cn } from "@/lib/utils"
+import { surfaceVariants } from "@/components/ui/surface"
 
 const COPIED_FEEDBACK_MS = 1500
 const SYNTHETIC_CLICK_SUPPRESS_MS = 700
@@ -172,7 +173,12 @@ export function SearchRowMenu({
           <DrawerContent className="max-h-[85dvh]">
             <DrawerTitle className="sr-only">Row actions</DrawerTitle>
             <div className="px-4 pb-2 pt-1">
-              <p className="truncate rounded-surface bg-muted/60 px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
+              <p
+                className={cn(
+                  surfaceVariants({ kind: "sunken" }),
+                  "truncate px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground"
+                )}
+              >
                 {target.title}
               </p>
             </div>

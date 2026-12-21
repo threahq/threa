@@ -26,6 +26,7 @@ import {
 import { EmojiQuickBar } from "./emoji-quick-bar"
 import { SelectionPill } from "./selection-pill"
 import { useWithSettingsUrl } from "@/hooks/use-setting-href"
+import { surfaceVariants } from "@/components/ui/surface"
 
 function isSameRange(a: Range | null, b: Range): boolean {
   return (
@@ -255,7 +256,8 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
                 type="button"
                 data-testid="expanded-quote-open"
                 className={cn(
-                  "group/preview relative w-full text-left rounded-surface bg-muted/60 px-3.5 py-2.5 disabled:opacity-100 disabled:cursor-default",
+                  surfaceVariants({ kind: "sunken" }),
+                  "group/preview relative w-full text-left px-3.5 py-2.5 disabled:opacity-100 disabled:cursor-default",
                   context.onQuoteReplyWithSelection && "active:bg-muted/80 transition-colors cursor-pointer"
                 )}
                 onClick={context.onQuoteReplyWithSelection ? () => setExpanded(true) : undefined}

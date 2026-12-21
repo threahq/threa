@@ -65,8 +65,8 @@ export function ActivityItem({
       className={cn(
         "group flex items-stretch rounded-control transition-colors",
         isUnread && "bg-muted/40 hover:bg-muted/70",
-        !isUnread && !isSelf && "hover:bg-muted/50",
-        isSelf && "opacity-75 hover:bg-muted/40 hover:opacity-100"
+        !isUnread && !isSelf && "hover:bg-row-hover",
+        isSelf && "opacity-75 hover:bg-row-hover hover:opacity-100"
       )}
     >
       <span

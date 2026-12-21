@@ -10,6 +10,7 @@ import { LiveSessionEffectGrid } from "./live-session-effect-grid"
 import { useAgentSessionActivity } from "@/stores/agent-activity-store"
 import { deriveSessionStatus, buildSessionStatusConfig, sessionEffectsFor } from "./agent-session-status"
 import { MetaLine } from "@/components/ui/meta-line"
+import { Dot } from "@/components/ui/dot"
 
 const REDIRECT_HINT_MS = 5000
 
@@ -110,7 +111,7 @@ export function AgentSessionEvent({
           )}
           {!showRedirectHint && showLiveSubstep && (
             <div className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[11px]">
-              <span aria-hidden className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-gold" />
+              <Dot kind="agent" />
               <span
                 key={liveSubstep}
                 className="min-w-0 flex-1 truncate italic text-foreground/90 animate-in fade-in-50 duration-200"

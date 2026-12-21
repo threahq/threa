@@ -204,7 +204,7 @@ function BotListItems({
           <Link
             to={{ search: botSearch(bot.id) }}
             state={linkHistory.state}
-            className="group -mx-2 flex min-h-11 items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
+            className="group -mx-2 flex min-h-11 items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-row-hover focus-visible:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
           >
             <BotAvatar bot={bot} workspaceId={workspaceId} size={32} />
             <span className="min-w-0 flex-1">

@@ -561,7 +561,7 @@ function ScheduledRow({ scheduled, now, timezone, onEdit, onSendNow, onCancel, o
     <li>
       <div
         className={cn(
-          "group reveal-host flex items-start gap-2 px-3 py-2 hover:bg-muted/60 focus-within:bg-muted/60",
+          "group reveal-host flex items-start gap-2 px-3 py-2 hover:bg-row-hover focus-within:bg-row-hover",
           longPress.isPressed && "bg-muted/60"
         )}
         onTouchStart={longPress.handlers.onTouchStart}

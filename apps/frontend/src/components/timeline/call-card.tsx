@@ -23,6 +23,7 @@ import {
   useTimelineCardActionSurface,
 } from "./timeline-card-actions"
 import { useThreadAnchor } from "./use-thread-anchor"
+import { Dot } from "@/components/ui/dot"
 
 interface CallCardProps {
   event: StreamEvent
@@ -178,7 +179,7 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
           {isLive ? (
             <>
               <p className="flex items-center gap-2 text-[13px] font-medium text-foreground/90">
-                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
+                <Dot kind="live" />
                 Call in progress
                 <CallDurationTicker startedAt={payload.startedAt} />
               </p>

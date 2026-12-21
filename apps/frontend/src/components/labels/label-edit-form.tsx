@@ -108,7 +108,7 @@ export function EmojiField({
             onClick={() => onChange(selected ? "" : preset)}
             className={cn(
               "h-9 w-9 rounded-control text-lg leading-none transition-colors",
-              selected ? "bg-muted" : "hover:bg-muted/50"
+              selected ? "bg-muted" : "hover:bg-row-hover"
             )}
             aria-label={`Pick emoji ${preset}`}
             aria-pressed={selected}

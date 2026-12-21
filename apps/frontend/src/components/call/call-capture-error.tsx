@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils"
+import { Notice } from "@/components/ui/notice"
 import type { CallCaptureErrorInfo } from "@/stores/call-store"
 
 export function captureErrorText(error: Pick<CallCaptureErrorInfo, "code" | "kind">): string {
@@ -23,12 +23,8 @@ export function captureErrorText(error: Pick<CallCaptureErrorInfo, "code" | "kin
 
 export function CaptureErrorBanner({ error, className }: { error: CallCaptureErrorInfo; className?: string }) {
   return (
-    <p
-      className={cn("rounded-control bg-destructive/10 px-3 py-2 text-xs text-destructive", className)}
-      role="alert"
-      data-testid="call-capture-error"
-    >
+    <Notice tone="danger" className={className} role="alert" data-testid="call-capture-error">
       {captureErrorText(error)}
-    </p>
+    </Notice>
   )
 }

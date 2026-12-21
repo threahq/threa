@@ -103,7 +103,7 @@ export function ScheduledItem({ scheduled, workspaceId, onEdit, onCancel, onSend
     <>
       <div
         className={cn(
-          "group reveal-host flex items-start gap-3 border-b border-border/50 px-4 py-3 hover:bg-muted/40",
+          "group reveal-host flex items-start gap-3 border-b border-border/50 px-4 py-3 hover:bg-row-hover",
           longPress.isPressed && "bg-muted/40"
         )}
         onTouchStart={longPress.handlers.onTouchStart}

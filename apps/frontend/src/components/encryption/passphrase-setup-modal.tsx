@@ -23,7 +23,8 @@ import {
   registerDeviceBiometric,
   type PrfRegistration,
 } from "@/lib/crypto/webauthn-device-key"
-import { FingerprintPattern } from "@/components/icons"
+import { FingerprintPattern, TriangleAlert } from "@/components/icons"
+import { Notice } from "@/components/ui/notice"
 
 interface PassphraseSetupModalProps {
   open: boolean
@@ -176,13 +177,13 @@ export function PassphraseSetupModal({
         </ResponsiveDialogHeader>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <ResponsiveDialogBody className="space-y-4 py-4">
-            <div className="rounded-control bg-destructive/10 p-3 text-xs text-destructive">
+            <Notice tone="danger" icon={TriangleAlert}>
               <p className="font-medium">Save your passphrase now — there is no recovery.</p>
               <p className="mt-1 text-destructive/90">
                 Store it in a password manager, or write it down somewhere safe. No one can reset it for you: if you
                 forget it, everything in your encrypted scratchpads becomes permanently unreadable.
               </p>
-            </div>
+            </Notice>
 
             <div className="space-y-2">
               <Label htmlFor="e2e-passphrase">Passphrase</Label>

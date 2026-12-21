@@ -344,7 +344,7 @@ const DocListRow = memo(function DocListRow({
     <li className="px-2">
       <Link
         to={getPanelUrl(row.doc.id)}
-        className="flex min-w-0 items-center gap-3 rounded-control px-2 py-2.5 hover:bg-muted/60"
+        className="flex min-w-0 items-center gap-3 rounded-control px-2 py-2.5 hover:bg-row-hover"
       >
         <DocGlyph className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1">

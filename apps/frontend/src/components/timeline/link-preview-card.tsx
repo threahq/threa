@@ -68,6 +68,7 @@ import type {
   LinkPreviewSummary,
   VideoPreview,
 } from "@threahq/types"
+import { surfaceVariants } from "@/components/ui/surface"
 
 function isLinearPreview(
   preview: GitHubPreview | LinearPreview | VideoPreview | null | undefined
@@ -289,7 +290,8 @@ function previewPresentation(preview: LinkPreviewSummary): PreviewPresentation {
 
 function previewCardClassName(isHighlighted?: boolean): string {
   return cn(
-    "group/preview reveal-host relative overflow-hidden rounded-surface border bg-card transition-all",
+    surfaceVariants({ kind: "raised" }),
+    "group/preview reveal-host relative overflow-hidden transition-all",
     PREVIEW_CARD_WIDTH,
     "hover:border-primary/50 hover:shadow-sm",
     isHighlighted && "ring-2 ring-primary border-primary shadow-sm"

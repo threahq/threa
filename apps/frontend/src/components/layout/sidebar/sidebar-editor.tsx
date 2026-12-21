@@ -489,7 +489,7 @@ function SortableQuickLinkRow({
     <li
       ref={setNodeRef}
       className={cn(
-        "relative flex items-center gap-2 rounded-control px-2 py-1.5 hover:bg-muted/40",
+        "relative flex items-center gap-2 rounded-control px-2 py-1.5 hover:bg-row-hover",
         isDragging && "opacity-40"
       )}
     >

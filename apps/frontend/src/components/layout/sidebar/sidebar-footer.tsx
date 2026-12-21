@@ -137,7 +137,7 @@ const SidebarFooterTrigger = forwardRef<HTMLButtonElement, SidebarFooterTriggerP
         type={type}
         className={cn(
           "w-full flex items-center gap-2.5 rounded-control px-3 py-2 text-sm font-medium transition-colors",
-          "hover:bg-muted/50",
+          "hover:bg-row-hover",
           className
         )}
         {...buttonProps}
@@ -576,7 +576,7 @@ function SidebarCreateButtonFace() {
 
 const CREATE_BUTTON_CLASS = cn(
   "group/new h-9 w-9 shrink-0",
-  "hover:bg-muted/50 hover:text-foreground",
+  "hover:bg-row-hover hover:text-foreground",
   "data-[state=open]:bg-muted/50 data-[state=open]:text-foreground"
 )
 

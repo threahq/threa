@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import { formatCurrency, type BudgetMetrics } from "./metrics"
 import { UsageSection } from "./primitives"
 import { RULED_ROWS } from "@/components/ui/ruled-rows"
+import { Notice } from "@/components/ui/notice"
 
 export function BudgetControlsPanel({
   workspaceId,
@@ -83,11 +84,7 @@ export function BudgetControlsPanel({
   return (
     <UsageSection title="Budget & guardrails">
       <div className="space-y-6">
-        {budget?.operatorAiDisabled && (
-          <p className="rounded-control bg-destructive/10 p-3 text-xs text-destructive">
-            Threa has turned AI off for this workspace.
-          </p>
-        )}
+        {budget?.operatorAiDisabled && <Notice tone="danger">Threa has turned AI off for this workspace.</Notice>}
         <div className={RULED_ROWS}>
           <div className="space-y-2 py-4">
             <Label htmlFor="monthly-budget" className="text-xs font-medium text-muted-foreground">

@@ -19,6 +19,7 @@ import { SharedWithBadge } from "@/components/shared-with-badge"
 import { RULED_ROWS } from "@/components/ui/ruled-rows"
 import { getStreamTypeLabel } from "@/lib/streams"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
+import { Meta } from "@/components/ui/meta"
 
 export interface StreamSheetQuickAction {
   id: string
@@ -67,12 +68,7 @@ export function StreamSheet({
           {(stream.type === StreamTypes.CHANNEL || stream.type === StreamTypes.THREAD) && (
             <SharedWithBadge workspaceId={workspaceId} stream={stream} wrap />
           )}
-          {isArchived && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-              Archived
-            </span>
-          )}
+          {isArchived && <Meta icon={Archive}>Archived</Meta>}
           <LabelStack workspaceId={workspaceId} resourceType={LabelableResourceTypes.STREAM} resourceId={streamId} />
         </div>
       </div>

@@ -195,6 +195,7 @@ Tailwind utilities read `hsl(var(--token))`. Both light (`:root`) and dark
 | `--accent`                                             | `224 6% 95%`                    | `222 5% 16%`                | Hover highlights                                                                                         |
 | `--accent-foreground`                                  | `219 7% 35%`                    | `227 8% 70%`                | Text on accent                                                                                           |
 | `--destructive`                                        | `8 70% 55%`                     | `5 65% 48%`                 | Errors / dangerous                                                                                       |
+| `--warning`                                            | `38 92% 50%`                    | `38 92% 50%`                | Amber: an interrupted agent session                                                                      |
 | `--border` / `--input`                                 | `227 4% 89%`                    | `222 3% 18%`                | Lines                                                                                                    |
 | `--control` / `--control-foreground`                   | `222 8% 14%` / `232 5% 99%`     | `227 10% 90%` / `222 4% 6%` | Radios, checkboxes, switches. High contrast swaps pure black / white                                     |
 | `--ring`                                               | `var(--control)`                | `var(--control)`            | Focus rings follow the control colour                                                                    |
@@ -206,6 +207,8 @@ Sidebar gets its own slightly darker canvas: `--sidebar-background`,
 `--sidebar-border`, `--sidebar-ring`.
 
 Chart palette: `--chart-1..--chart-5`, an ink-to-light-grey lightness ramp.
+
+`row-hover` (`tailwind.config.js`, `--muted` at 60%) is the one hover fill for list rows, sidebar items, menu-like pickers and table rows: `hover:bg-row-hover`. Buttons keep their own variants. `--secondary`, `--muted` and `--accent` are one grey under three names; collapsing them is a separate change.
 
 The phone's system bar (`theme-color`) is the page colour of the theme in
 use; `applyPreferencesToDOM` keeps it in step when the user's theme differs
@@ -240,6 +243,8 @@ BADGE_CONFIG = {
 }
 ```
 
+**Live call dot** — `Dot kind="live"` (`components/ui/dot.tsx`) is gold everywhere: joining a call is a main action (§0).
+
 **Trace step palette** — `apps/frontend/src/lib/step-config.ts`. 12 step
 types, each with `{hue, saturation, lightness}`. See §6.
 
@@ -273,7 +278,11 @@ yellow, `::highlight(stream-search-active)` orange), wrapped in `@supports`.
 
 - `Button` (`components/ui/button.tsx`) has four sizes: `xs` 24px, `sm` 28px, `md` 32px (the default) and `lg` 40px, and icon-only squares at the same steps: `icon-xs`, `icon-sm`, `icon`, `icon-lg`. On a coarse pointer every size gets an invisible touch area of at least 44px around it, so the visible size stays put and call sites never add a phone height. `buttonSizeRestrictedSyntax` (`eslint/patterns.js`) fails a height, width or size class in a `<Button>` className; stretching (`w-full`, `h-auto`) and minimum widths are layout and stay allowed. A button meant to look bigger on phones, such as a sheet's primary action or the settings controls (§3.1), takes its size from a named constant that says so.
 - Layout uses Tailwind spacing (`gap-2`, `px-3`, `py-2`); no custom scale.
-- No cards for page sections. A section is a heading, an optional one-line muted note, then rows ruled by `divide-y divide-border border-y border-border`, with no horizontal row padding so rows align with the heading. Hover fills bleed out with `-mx-2 rounded-control px-2` on the inner control so the rules stay aligned. Cards stay only for objects you open or move: board cards, link previews, attachments, players, code blocks, quoted messages and embeds, calls, the composer, agent cards, drag ghosts, dialogs and popovers. Warnings are a tint with no border; previews are a `rounded-surface bg-muted/60` area.
+- No cards for page sections. A section is a heading, an optional one-line muted note, then rows ruled by `divide-y divide-border border-y border-border`, with no horizontal row padding so rows align with the heading. Hover fills bleed out with `-mx-2 rounded-control px-2` on the inner control so the rules stay aligned. Cards stay only for objects you open or move: board cards, link previews, attachments, players, code blocks, quoted messages and embeds, calls, the composer, agent cards, drag ghosts, dialogs and popovers.
+- Boxes come in two kinds, owned by `Surface` / `surfaceVariants` (`components/ui/surface.tsx`): `raised` is a border on the card fill, for cards, previews, attachments and embeds; `sunken` is a soft `--muted` fill with no border, for quotes, code blocks, inset previews and drawer headers. Both take `rounded-surface`, or `radius="control"` for small inline boxes such as quote replies. Popovers and menus keep their own shadowed `bg-popover` shells.
+- Banners are `Notice` (`components/ui/notice.tsx`): a `rounded-control` tint with no border, `tone` `neutral` (grey) or `danger` (red), and an optional leading icon.
+- `Meta` (`components/ui/meta.tsx`) is an icon beside muted `text-xs`, such as Archived or About you. `MetaLine` joins several meta parts.
+- `Dot` (`components/ui/dot.tsx`) is the 6px status dot: `unread` ink, `agent` gold, `live` (a call in progress) gold. Pass `label` when the dot is the only signal.
 - Pull-to-refresh has three modes — see §5.
 - Reduced-motion users get a CSS class (`.reduced-motion`) that collapses all animation/transition durations to 0.01ms. See `index.css`.
 

@@ -39,6 +39,8 @@ import type {
   ConversationStatus,
   StreamType,
 } from "@threahq/types"
+import { Meta } from "@/components/ui/meta"
+import { surfaceVariants } from "@/components/ui/surface"
 
 export function useResolvedInAppLink(
   workspaceId: string,
@@ -374,10 +376,9 @@ function MemoLinkCard({
             </p>
           )}
           {data.sourceStreamName && (
-            <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-              <ChannelIcon className="h-3 w-3 shrink-0" />
+            <Meta icon={ChannelIcon} className="mt-1.5 text-[11px]">
               From #{data.sourceStreamName}
-            </span>
+            </Meta>
           )}
         </div>
       </div>
@@ -642,7 +643,8 @@ function CardShell({ header, children }: { header: ReactNode; children: ReactNod
   return (
     <div
       className={cn(
-        "group/preview reveal-host relative overflow-hidden rounded-surface border bg-card transition-all hover:border-primary/50 hover:shadow-sm",
+        surfaceVariants({ kind: "raised" }),
+        "group/preview reveal-host relative overflow-hidden transition-all hover:border-primary/50 hover:shadow-sm",
         PREVIEW_CARD_WIDTH
       )}
     >
@@ -654,7 +656,7 @@ function CardShell({ header, children }: { header: ReactNode; children: ReactNod
 
 function CardSkeleton({ variant }: { variant: CardVariant }) {
   return (
-    <div className={cn("animate-pulse overflow-hidden rounded-surface border bg-card", PREVIEW_CARD_WIDTH)}>
+    <div className={cn(surfaceVariants({ kind: "raised" }), "animate-pulse overflow-hidden", PREVIEW_CARD_WIDTH)}>
       <div className={cn("flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5", CARD_HEADER_H)}>
         <div className="h-3 w-20 rounded-inline bg-muted" />
       </div>
@@ -691,7 +693,8 @@ function MinimalCard({
   return (
     <div
       className={cn(
-        "group/preview reveal-host relative overflow-hidden rounded-surface border bg-card",
+        surfaceVariants({ kind: "raised" }),
+        "group/preview reveal-host relative overflow-hidden",
         PREVIEW_CARD_WIDTH
       )}
     >

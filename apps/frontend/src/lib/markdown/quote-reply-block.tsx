@@ -23,6 +23,7 @@ import {
   useQuoteNestingDepth,
 } from "./markdown-block-context"
 import { extractBlockText } from "./extract-block-text"
+import { Surface } from "@/components/ui/surface"
 
 interface QuoteReplyBlockProps {
   authorName: string
@@ -144,13 +145,13 @@ export function QuoteReplyBlock({
   return (
     <InsideCollapsibleBlockProvider active={canToggle}>
       <div className="my-2">
-        <div className="flex items-start gap-2 rounded-control border border-border/50 bg-muted/30 px-3 py-2 text-sm">
+        <Surface kind="sunken" radius="control" className="flex items-start gap-2 px-3 py-2 text-sm">
           <Quote className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             {header}
             {body}
           </div>
-        </div>
+        </Surface>
         {unsharedFlavor && carryingMessageId && (
           <UnsharedReferencePrompt
             workspaceId={workspaceId}
@@ -166,10 +167,10 @@ export function QuoteReplyBlock({
 
 export function PrivateQuoteBlock() {
   return (
-    <div className="my-2 flex items-center gap-2 rounded-control border border-border/50 bg-muted/30 px-3 py-2 text-sm">
+    <Surface kind="sunken" radius="control" className="my-2 flex items-center gap-2 px-3 py-2 text-sm">
       <Lock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="text-xs font-medium text-muted-foreground">Private quote</span>
-    </div>
+    </Surface>
   )
 }
 

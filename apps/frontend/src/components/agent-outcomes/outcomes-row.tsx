@@ -42,7 +42,7 @@ export function OutcomesRow({ workspaceId, item, isSelected, onSelect }: Outcome
       data-outcome-id={item.id}
       className={cn(
         "flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors",
-        isSelected ? "bg-accent" : "hover:bg-muted/60"
+        isSelected ? "bg-accent" : "hover:bg-row-hover"
       )}
     >
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

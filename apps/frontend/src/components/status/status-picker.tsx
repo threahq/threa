@@ -287,7 +287,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
               {presets.map((preset) => {
                 const removable = userPresetIds.has(preset.id)
                 return (
-                  <div key={preset.id} className="flex items-center rounded-control hover:bg-muted/50">
+                  <div key={preset.id} className="flex items-center rounded-control hover:bg-row-hover">
                     <button
                       type="button"
                       onClick={() => applyPreset(preset)}

@@ -161,7 +161,7 @@ function SettingsIndexRow({ item, history }: { item: SettingsIndexItem; history:
       to={href}
       state={history.state}
       aria-describedby={access ? accessId : undefined}
-      className="-mx-2 flex h-full min-h-12 items-start gap-3 rounded-control px-2 py-2.5 outline-none hover:bg-muted/60 active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:py-2"
+      className="-mx-2 flex h-full min-h-12 items-start gap-3 rounded-control px-2 py-2.5 outline-none hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:py-2"
     >
       <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground sm:h-4 sm:w-4" aria-hidden />
       <span className="min-w-0 flex-1">
@@ -384,7 +384,7 @@ function SettingsSearchOption({
         to={href}
         state={history.state}
         onClick={onPicked}
-        className="-mx-2 flex min-h-11 items-start gap-3 rounded-control px-2 py-3 outline-none transition-colors hover:bg-muted/60 aria-selected:bg-muted"
+        className="-mx-2 flex min-h-11 items-start gap-3 rounded-control px-2 py-3 outline-none transition-colors hover:bg-row-hover aria-selected:bg-muted"
       >
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="min-w-0 flex-1">

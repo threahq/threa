@@ -34,6 +34,7 @@ import {
 import { publishFloatingSurfaceGeometry } from "@/stores/floating-surface-geometry-store"
 import type { DesktopSurface } from "@/stores/call-prefs-store"
 import { DesktopCallSurfacePicker } from "./desktop-call-surface-picker"
+import { Dot } from "@/components/ui/dot"
 
 const SQUARE_WIDTH = 340
 const MARGIN = 8
@@ -229,7 +230,7 @@ function MinimizedBar({
         <GripHorizontal className="h-3.5 w-3.5 rotate-90" aria-hidden />
       </Button>
       <div className="flex min-w-0 flex-1 items-center gap-1" data-testid="minimized-call-content">
-        <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
+        <Dot kind="live" />
         <CallTimer connectedAt={connectedAt} className="mr-auto text-xs" />
         <div className="flex shrink-0 items-center gap-1" data-testid="minimized-call-controls">
           <MuteButton />

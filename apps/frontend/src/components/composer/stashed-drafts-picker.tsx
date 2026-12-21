@@ -326,7 +326,7 @@ export function StashedDraftsPicker({
                       </li>
                     )}
                     <li className="group/row reveal-host">
-                      <div className="flex items-start gap-2 px-3 py-2 hover:bg-muted/60 focus-within:bg-muted/60">
+                      <div className="flex items-start gap-2 px-3 py-2 hover:bg-row-hover focus-within:bg-row-hover">
                         <button
                           type="button"
                           data-draft-row={draft.id}

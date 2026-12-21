@@ -72,6 +72,8 @@ import { localStartOfDayMs } from "@/lib/dates"
 import type { BoardViewPost } from "@/hooks/use-stable-board-view"
 import { Skeleton } from "@/components/ui/skeleton"
 import { MessageRowSkeleton, type MessageRowSkeletonShape } from "@/components/message/message-row-skeleton"
+import { Dot } from "@/components/ui/dot"
+import { surfaceVariants } from "@/components/ui/surface"
 
 interface BoardCardProps {
   workspaceId: string
@@ -683,7 +685,7 @@ export function BoardCard({
       className="flex h-2 w-2 shrink-0 items-center justify-center"
       aria-label={cardHasUnread ? "Unread" : undefined}
     >
-      {cardHasUnread && <span className="h-2 w-2 rounded-full bg-primary" />}
+      {cardHasUnread && <Dot kind="unread" />}
     </span>
   )
   const runningChip = (
@@ -787,7 +789,8 @@ export function BoardCard({
           ref={cardRef}
           data-type-capture-scope=""
           className={cn(
-            "board-card-hover rounded-surface border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_14px_-8px_rgb(0_0_0/0.10)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_6px_16px_-8px_rgb(0_0_0/0.5)]",
+            surfaceVariants({ kind: "raised" }),
+            "board-card-hover shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_14px_-8px_rgb(0_0_0/0.10)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_6px_16px_-8px_rgb(0_0_0/0.5)]",
             BOARD_CARD_PADDING_CLASS,
             flash && "board-post-flash",
             removed && "opacity-60"
@@ -963,7 +966,7 @@ const CARD_SKELETON_ROWS: MessageRowSkeletonShape[] = [
 
 export function BoardCardSkeleton() {
   return (
-    <div aria-hidden className={cn("rounded-surface border bg-card", BOARD_CARD_PADDING_CLASS)}>
+    <div aria-hidden className={cn(surfaceVariants({ kind: "raised" }), BOARD_CARD_PADDING_CLASS)}>
       <div className="-mx-3 -mt-3 px-3 pt-3 pb-2 sm:-mx-4 sm:-mt-4 sm:px-4 sm:pt-4">
         <div className="flex items-center gap-1.5">
           <div className="h-4 w-4 shrink-0" />

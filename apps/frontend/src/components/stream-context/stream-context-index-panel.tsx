@@ -46,6 +46,7 @@ import {
 } from "./stream-context-chrome"
 import { StreamContextDerivedPanel } from "./stream-context-derived-panel"
 import { useRevealReady } from "@/contexts"
+import { Notice } from "@/components/ui/notice"
 
 const SUPPORTED_FILTERS = ["from", "before", "after"] as const
 type SupportedFilter = (typeof SUPPORTED_FILTERS)[number]
@@ -269,10 +270,9 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
 
   const offlineBoundary = !isOnline && (hasNextPage || feed.isError || feed.mode === null)
   const boundaryNode = offlineBoundary ? (
-    <div className="mt-2 flex items-center gap-2 rounded-control bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">
-      <WifiOff className="size-3.5 shrink-0" />
-      <span>Offline — showing what's cached on this device. Older items load when you reconnect.</span>
-    </div>
+    <Notice tone="neutral" icon={WifiOff} className="mt-2">
+      Offline — showing what's cached on this device. Older items load when you reconnect.
+    </Notice>
   ) : null
 
   let body: React.ReactNode
@@ -570,7 +570,7 @@ function OccurrenceList({
             }}
             className={cn(
               "flex w-full items-center gap-2 rounded-inline px-1 py-0.5 text-left text-[11px] text-muted-foreground",
-              occurrence.sourceMessageId ? "hover:bg-accent/50 hover:text-foreground" : "opacity-60"
+              occurrence.sourceMessageId ? "hover:bg-row-hover hover:text-foreground" : "opacity-60"
             )}
           >
             <span className="shrink-0 tabular-nums">

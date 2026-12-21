@@ -2,6 +2,7 @@ import { LoaderCircle } from "@/components/icons"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { PlainTextPanel } from "./text-viewer"
 import { useTextContent } from "./use-text-content"
+import { Surface } from "@/components/ui/surface"
 
 interface MarkdownViewerProps {
   url: string
@@ -39,7 +40,10 @@ export function MarkdownViewer({ url, filename, rawMode = false, variant = "gall
   if (isInline) {
     return (
       <div className="w-full">
-        <div className="mx-auto w-full max-w-[800px] max-h-[60vh] overflow-auto overscroll-contain rounded-surface border border-border bg-card text-foreground">
+        <Surface
+          kind="raised"
+          className="mx-auto w-full max-w-[800px] max-h-[60vh] overflow-auto overscroll-contain text-foreground"
+        >
           {rawMode ? (
             <pre className="whitespace-pre-wrap px-4 py-4 font-mono text-xs leading-relaxed text-foreground">
               {content ?? ""}
@@ -49,7 +53,7 @@ export function MarkdownViewer({ url, filename, rawMode = false, variant = "gall
               <MarkdownContent content={content ?? ""} />
             </div>
           )}
-        </div>
+        </Surface>
       </div>
     )
   }

@@ -352,7 +352,7 @@ function MostActiveCard({
     <li className="py-0.5">
       <Link
         to={`/w/${workspaceId}/s/${row.stream.id}`}
-        className="-mx-2 flex min-w-0 items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-muted/60"
+        className="-mx-2 flex min-w-0 items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-row-hover"
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium">
           <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -448,7 +448,7 @@ function DirectoryItem({
         <Link
           to={`/w/${workspaceId}/s/${stream.id}`}
           onClick={hover.close}
-          className="flex min-w-0 flex-1 items-start gap-3 rounded-control px-2 py-2.5 hover:bg-muted/60"
+          className="flex min-w-0 flex-1 items-start gap-3 rounded-control px-2 py-2.5 hover:bg-row-hover"
         >
           <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">

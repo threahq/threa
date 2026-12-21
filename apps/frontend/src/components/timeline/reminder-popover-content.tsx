@@ -12,6 +12,7 @@ import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { CustomDurationPicker } from "@/components/scheduling/custom-duration-picker"
 import { DateTimeField } from "@/components/forms/date-time-field"
 import { deviceTimezone, parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
+import { Meta } from "@/components/ui/meta"
 
 interface ReminderPopoverContentProps {
   workspaceId: string
@@ -116,10 +117,9 @@ export function ReminderPopoverContent({
       </div>
 
       <div className="p-1">
-        <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted-foreground">
-          <Clock className="h-3 w-3" />
+        <Meta icon={Clock} className="flex px-2 py-1">
           Remind me
-        </div>
+        </Meta>
         {REMINDER_PRESETS.map((preset) => (
           <PopoverMenuButton
             key={preset.label}

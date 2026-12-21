@@ -147,7 +147,7 @@ function PauseOptionRow({
       disabled={disabled}
       onClick={onClick}
       aria-expanded={expanded}
-      className="flex w-full items-center rounded-control px-3 py-2 text-left text-sm hover:bg-muted/50 disabled:opacity-50"
+      className="flex w-full items-center rounded-control px-3 py-2 text-left text-sm hover:bg-row-hover disabled:opacity-50"
     >
       {label}
     </button>

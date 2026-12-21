@@ -13,6 +13,7 @@ import type { QuoteReplyAttrs } from "./quote-reply-extension"
 import { useReferenceExposed } from "./reference-audience-context"
 import { AUDIENCE_TONE } from "./reference-audience-tone"
 import type { AuthorType } from "@threahq/types"
+import { surfaceVariants } from "@/components/ui/surface"
 
 export function QuoteReplyView({ node, deleteNode, selected }: NodeViewProps) {
   const attrs = node.attrs as QuoteReplyAttrs
@@ -41,9 +42,10 @@ export function QuoteReplyView({ node, deleteNode, selected }: NodeViewProps) {
   return (
     <NodeViewWrapper
       className={cn(
-        "my-1 flex items-start gap-2 rounded-control border border-border/50 bg-muted/30 px-3 py-2 text-sm select-none",
+        surfaceVariants({ kind: "sunken", radius: "control" }),
+        "my-1 flex items-start gap-2 px-3 py-2 text-sm select-none",
         "group/quote-reply reveal-host",
-        exposed && tone.surface,
+        exposed && cn("border", tone.surface),
         selected && "ring-2 ring-primary/30"
       )}
       data-type="quote-reply"

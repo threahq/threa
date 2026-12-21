@@ -436,7 +436,7 @@ export function StreamContextRow({
       <div className="flex w-12 shrink-0 justify-center">
         <div className="mt-2 rounded-control ring-4 ring-background">{leading}</div>
       </div>
-      <div className="relative min-w-0 flex-1 rounded-control py-2 pr-2 transition-colors group-hover:bg-accent/50">
+      <div className="relative min-w-0 flex-1 rounded-control py-2 pr-2 transition-colors group-hover:bg-row-hover">
         {primaryAction}
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">

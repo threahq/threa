@@ -10,6 +10,7 @@ import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { useStreamFromStore } from "@/stores/stream-store"
 import { useE2eSession } from "@/stores/e2e-session-store"
 import { useE2eUnlockOptional, type E2eUnlockContextValue } from "./e2e-unlock-provider"
+import { Notice } from "@/components/ui/notice"
 
 type EncryptionAction =
   | { kind: "setup"; unlock: E2eUnlockContextValue }
@@ -275,17 +276,11 @@ function EncryptionNoticeShell({
   className?: string
 }) {
   return (
-    <div
-      className={cn(
-        "mb-2 flex items-center justify-between gap-3 rounded-control bg-muted/60 px-3 py-2 text-xs",
-        className
-      )}
-    >
-      <span className="flex items-center gap-1.5 text-muted-foreground">
-        <Lock className="h-3.5 w-3.5 shrink-0" />
-        {message}
-      </span>
-      {action}
-    </div>
+    <Notice tone="neutral" icon={Lock} className={cn("mb-2 items-center", className)}>
+      <div className="flex items-center justify-between gap-3">
+        <span>{message}</span>
+        <span className="text-foreground">{action}</span>
+      </div>
+    </Notice>
   )
 }

@@ -106,7 +106,7 @@ export function SearchableList<T extends SearchableListItem>({
                 data-index={index}
                 className={cn(
                   "cursor-default select-none transition-colors",
-                  index === highlightedIndex ? "bg-accent" : "hover:bg-accent/50"
+                  index === highlightedIndex ? "bg-accent" : "hover:bg-row-hover"
                 )}
                 onMouseEnter={() => setHighlightedIndex(index)}
                 onClick={() => onSelect(item)}

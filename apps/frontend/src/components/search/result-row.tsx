@@ -49,7 +49,7 @@ export function ResultRow({
         aria-current={isActive ? "true" : undefined}
         className={cn(
           "block rounded-control py-1.5 pl-3 pr-8 transition-colors",
-          isActive ? "bg-muted" : "hover:bg-muted/60"
+          isActive ? "bg-muted" : "hover:bg-row-hover"
         )}
       >
         {showStreamLabel && (

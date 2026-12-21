@@ -40,6 +40,8 @@ import { buildMemoLink } from "@/lib/memo-url"
 import { streamFallbackLabel } from "@/lib/streams"
 import { getKnowledgeConfig, memoLabel } from "@/lib/memo-display"
 import type { MemoExplorerDetail, MemoExplorerStreamRef, MemoUpdateRequest } from "@/api"
+import { Meta } from "@/components/ui/meta"
+import { surfaceVariants } from "@/components/ui/surface"
 
 export interface MemoEditControls {
   onSave: (fields: MemoUpdateRequest) => Promise<void>
@@ -262,22 +264,12 @@ function MemoEditForm({
 }
 
 export function AgentAuthoredBadge({ personaName }: { personaName?: string | null }) {
-  return (
-    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-      <BotIcon className="h-3.5 w-3.5" aria-hidden="true" />
-      {personaName ? `Captured by ${personaName}` : "AI-captured"}
-    </span>
-  )
+  return <Meta icon={BotIcon}>{personaName ? `Captured by ${personaName}` : "AI-captured"}</Meta>
 }
 
 function MemoStatusBadge({ status }: { status: string }) {
   if (status === "archived") {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-        Archived
-      </span>
-    )
+    return <Meta icon={Archive}>Archived</Meta>
   }
   if (status === "superseded") {
     return <span className="text-xs text-muted-foreground">Superseded</span>
@@ -386,12 +378,7 @@ export function MemoDetailContent({
             <ActionItemMeta memo={data.memo} />
             <span className="text-xs text-muted-foreground">{memoLabel(data.memo.memoType)}</span>
             <MemoStatusBadge status={data.memo.status} />
-            {data.memo.scope === MemoScopes.USER && (
-              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                About you
-              </span>
-            )}
+            {data.memo.scope === MemoScopes.USER && <Meta icon={Lock}>About you</Meta>}
             {data.memo.authoredByKind === "agent" && <AgentAuthoredBadge personaName={data.capturedByPersonaName} />}
             <span className="text-[11px] tabular-nums text-muted-foreground/50">v{data.memo.version}</span>
             <span className="text-[11px] text-muted-foreground/50">
@@ -565,7 +552,7 @@ export function MemoDetailContent({
         ) : (
           <div className="space-y-3">
             {data.sourceMessages.map((message) => (
-              <div key={message.id} className="min-w-0 overflow-hidden rounded-surface border border-border/50 bg-card">
+              <div key={message.id} className={cn(surfaceVariants({ kind: "raised" }), "min-w-0 overflow-hidden")}>
                 <div className="flex min-w-0 items-center gap-2 border-b border-border/30 px-4 py-2">
                   <span className="min-w-0 truncate text-xs font-semibold">{message.authorName}</span>
                   <span className="shrink-0 text-[10px] text-muted-foreground/40">in</span>
