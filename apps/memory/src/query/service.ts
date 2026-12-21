@@ -259,6 +259,7 @@ export class MemoQueryService {
       memoViewerUserId: principal.userId,
       memoAudience: audience,
       asker: undefined,
+      conversation: undefined,
     })
     return { ...result, memos: await this.withOwners(principal.workspaceId, result.memos, (memo) => memo.ownerUserId) }
   }

@@ -238,6 +238,7 @@ describe("memo readers pass their audience", () => {
         memoViewerUserId: undefined,
         memoAudience: memoAudienceForSpec({ type: "room_readable", roomStreamId }),
         asker: undefined,
+        conversation: undefined,
       })
       return labels(result.memos.map((memo) => memo.id))
     }

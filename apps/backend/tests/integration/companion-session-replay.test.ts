@@ -22,7 +22,8 @@ import {
 } from "../../src/features/agents/session-compaction-service"
 import { summaryTurn } from "../../src/features/agents/companion/conversation-replay"
 import { isTurnContextMessage, TURN_CONTEXT_HEADER } from "../../src/features/agents/companion/turn-context"
-import { ConversationRepository } from "@threahq/memory"
+import { ConversationRepository, PreparedRecall } from "@threahq/memory"
+import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { agentConversationSummaryId, botId, conversationId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 interface ModelCall {
@@ -808,6 +809,49 @@ describe("Ariadne replays her own session", () => {
       recalled: expect.stringContaining("The launch budget is 40k."),
       stored: [privateStream],
     })
+  })
+
+  test("should let the recall judge read the conversation before the latest message", async () => {
+    const seeded = await seed()
+    const earlier = [
+      await post(seeded.workspace, seeded.thread, seeded.member.id, AuthorTypes.USER, "The build host's disk died."),
+      await post(seeded.workspace, seeded.thread, seeded.bot, AuthorTypes.BOT, "Build host: DOWN"),
+    ]
+    await withTransaction(pool, async (client) => {
+      const id = conversationId()
+      await ConversationRepository.insert(client, {
+        id,
+        streamId: seeded.thread,
+        workspaceId: seeded.workspace,
+        topicSummary: "Build host outage",
+      })
+      await ConversationRepository.addPrimaryMessages(client, seeded.workspace, id, earlier, [seeded.member.id])
+    })
+    const ask = await post(seeded.workspace, seeded.thread, seeded.member.id, AuthorTypes.USER, "Were we hacked?")
+    const judged: string[] = []
+    const preparedRecall = new PreparedRecall({
+      analyticsReporter: new DisabledAnalyticsReporter(),
+      memoExplorerService: {
+        search: async () => [{ memo: { id: "memo_auth", title: "Auth hole", abstract: "Old auth bug." } }] as never,
+      },
+      scorer: {
+        score: async (query: string) => {
+          judged.push(query)
+          return [0]
+        },
+      },
+    })
+
+    await runTurn(seeded, ask, [{ kind: "reply", text: "No, the disk failed." }], [], {
+      preparedRecall,
+    } as Partial<PersonaAgentDeps>)
+
+    expect(judged).toHaveLength(1)
+    expect(judged[0]).toStartWith(
+      `Earlier in the conversation (topic: Build host outage):\n${seeded.member.name}: The build host's disk died.\n`
+    )
+    expect(judged[0]).toContain("Latest message:\n")
+    expect(judged[0]).toEndWith(": Were we hacked?")
   })
 
   test("should hide only the turn whose sources this audience can no longer see", async () => {

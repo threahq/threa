@@ -1,8 +1,10 @@
 import {
   audienceBrowses,
   formatRecalledMemosBlock,
+  PREPARED_RECALL_CONVERSATION_MESSAGES,
   type MemoAudience,
   type PreparedRecall,
+  type RecallConversation,
   type RecalledMemo,
 } from "@threahq/memory"
 import { threaMemoryQueries } from "../../memos"
@@ -10,7 +12,7 @@ import type { Pool } from "pg"
 import type { ModelMessage } from "ai"
 import type { AgentTool } from "@threahq/agent-runtime"
 import type { DeviceContext, UserPreferences } from "@threahq/types"
-import { AgentToolNames, AuthorTypes, StreamTypes } from "@threahq/types"
+import { AgentToolNames, AuthorTypes, ConversationStatuses, StreamTypes } from "@threahq/types"
 import type { UserPreferencesService } from "../../user-preferences"
 import { UserDeviceContextRepository } from "../../device-context"
 import { MessageRepository, SharedMessageRepository, collectSharedMessageIds, type Message } from "../../messaging"
@@ -35,7 +37,7 @@ import { CONTEXT_WINDOW_CANDIDATE_CEILING, DEFAULT_CONTEXT_WINDOW_CHARS } from "
 import { buildSystemPrompt, type SplitSystemPrompt } from "./prompt/system-prompt"
 import type { SelfKnowledge } from "./prompt/how-i-work"
 import { resolvePersonaStyleSlots } from "./config"
-import { loadConversationHighlight } from "./conversation-highlight"
+import { loadConversationHighlight, resolveEligibleConversation } from "./conversation-highlight"
 import { loadCrossSurfaceStitch, formatSpawnedFromContext, type CrossSurfaceStitch } from "./cross-surface-stitch"
 import { buildConversationReplay } from "./conversation-replay"
 import { resolveQuoteReplies, renderMessageWithQuoteContext, DEFAULT_MAX_QUOTE_DEPTH } from "../quote-resolver"
@@ -120,6 +122,34 @@ async function resolveScratchpadCustomPrompt(
 
   const rootStream = await StreamRepository.findById(db, stream.workspaceId, stream.rootStreamId)
   return rootStream?.type === StreamTypes.SCRATCHPAD ? customPrompt : null
+}
+
+async function loadRecallConversation(
+  db: Pool,
+  workspaceId: string,
+  trigger: Message
+): Promise<RecallConversation | undefined> {
+  const recent = await MessageRepository.list(db, workspaceId, trigger.streamId, {
+    beforeSequence: trigger.sequence,
+    limit: PREPARED_RECALL_CONVERSATION_MESSAGES,
+  })
+  const conversation = await resolveEligibleConversation(db, {
+    workspaceId,
+    preferMessageId: trigger.id,
+    windowMessageIds: recent.map((m) => m.id),
+    isEligible: (c) => c.status !== ConversationStatuses.RESOLVED,
+  })
+  const earlier = recent.filter((m) => conversation?.messageIds.includes(m.id))
+  if (!conversation || earlier.length === 0) return undefined
+  const names = await resolveActorNames(
+    db,
+    workspaceId,
+    earlier.map((m) => m.authorId)
+  )
+  return {
+    topic: conversation.topicSummary,
+    messages: earlier.map((m) => ({ author: names.get(m.authorId) ?? "Unknown", content: m.contentMarkdown })),
+  }
 }
 
 export async function buildAgentContext(deps: ContextDeps, params: ContextParams): Promise<AgentContext> {
@@ -226,23 +256,31 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
       openDocIds: deviceContext?.openDocIds,
     }),
     invokingUserId && accessibleStreamIds && memoAudience && triggerMessage
-      ? preparedRecall.recall({
-          workspaceId,
-          invokingUserId,
-          surface: "companion",
-          query: triggerMessage.contentMarkdown,
-          accessibleStreamIds,
-          memoViewerUserId,
-          memoAudience,
-          asker:
-            invokingUser && preferences
-              ? {
-                  name: invokingUser.name,
-                  askedAt: currentTime ?? new Date(),
-                  timezone: invokingUser.timezone ?? preferences.timezone,
-                }
-              : undefined,
-        })
+      ? loadRecallConversation(db, workspaceId, triggerMessage)
+          .catch((error: unknown) => {
+            logger.warn({ err: error, workspaceId }, "Prepared recall went without conversation context")
+            return undefined
+          })
+          .then((conversation) =>
+            preparedRecall.recall({
+              workspaceId,
+              invokingUserId,
+              surface: "companion",
+              query: triggerMessage.contentMarkdown,
+              accessibleStreamIds,
+              memoViewerUserId,
+              memoAudience,
+              conversation,
+              asker:
+                invokingUser && preferences
+                  ? {
+                      name: invokingUser.name,
+                      askedAt: currentTime ?? new Date(),
+                      timezone: invokingUser.timezone ?? preferences.timezone,
+                    }
+                  : undefined,
+            })
+          )
       : Promise.resolve({ memos: [] }),
   ])
 
