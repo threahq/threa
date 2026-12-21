@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/button"
 import { MetaLine } from "@/components/ui/meta-line"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { MessageItem, type RenderableMessage } from "@/components/message/message-item"
-import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
 import { buildBranchedBoardRows, foldLedgerEventRows, injectUnreadDivider } from "@/components/board/board-row-item"
 import {
   BranchedBoardRows,
@@ -851,30 +850,24 @@ export function BoardCard({
             )}
 
             {bodyCollapsed && (
-              <div className="mt-2 flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={toggleBodyCollapsed}
-                  className="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  <MetaLine
-                    parts={[
+              <button
+                type="button"
+                onClick={toggleBodyCollapsed}
+                className="mt-2 flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <MetaLine
+                  parts={[
+                    <>
+                      <RollingNumber value={messageCount} /> {messageCount === 1 ? "message" : "messages"}
+                    </>,
+                    subtopicCount > 0 && (
                       <>
-                        <RollingNumber value={messageCount} /> {messageCount === 1 ? "message" : "messages"}
-                      </>,
-                      subtopicCount > 0 && (
-                        <>
-                          <RollingNumber value={subtopicCount} /> {subtopicCount === 1 ? "sub-topic" : "sub-topics"}
-                        </>
-                      ),
-                    ]}
-                  />
-                </button>
-                <SettingsGearLink
-                  setting={boardCardCollapseEnabled && tall ? "board-card-collapse" : "board-card-collapse-to"}
-                  label="Collapsed card settings"
+                        <RollingNumber value={subtopicCount} /> {subtopicCount === 1 ? "sub-topic" : "sub-topics"}
+                      </>
+                    ),
+                  ]}
                 />
-              </div>
+              </button>
             )}
           </div>
           {conversationTitle && (

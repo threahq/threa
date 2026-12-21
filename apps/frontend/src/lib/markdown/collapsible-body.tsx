@@ -7,7 +7,6 @@ import {
 } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
-import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
 import { useBlockCollapse } from "./use-block-collapse"
 import { useMeasuredLineCount } from "./use-measured-line-count"
 import { InsideCollapsibleBlockProvider, MarkdownBlockProvider, type MarkdownBlockKind } from "./markdown-block-context"
@@ -157,7 +156,7 @@ export function CollapsibleBody({
         </div>
       </InsideCollapsibleBlockProvider>
       {toggleLabel && (
-        <div className={cn("flex items-center gap-3", collapsed ? "-mt-4" : "-mt-1")}>
+        <div className={cn("flex items-center", collapsed ? "-mt-4" : "-mt-1")}>
           <button
             type="button"
             onClick={group ? group.onToggle : own.toggle}
@@ -172,7 +171,6 @@ export function CollapsibleBody({
             )}
             {toggleLabel}
           </button>
-          {kind === "message" && <SettingsGearLink setting="message-collapse" label="Long message settings" />}
         </div>
       )}
     </div>

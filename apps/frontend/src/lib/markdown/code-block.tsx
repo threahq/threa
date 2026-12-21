@@ -12,7 +12,6 @@ import { useCodeViewerOptional } from "@/contexts/code-viewer-context"
 import { useBlockCollapse } from "./use-block-collapse"
 import { useMeasuredLineCount } from "./use-measured-line-count"
 import { ensureHighlight, tryHighlightSync } from "./highlighter"
-import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
 
 const SCROLL_PRE_CLASSES = "[&>pre]:overflow-x-auto [&>pre]:whitespace-pre"
 const WRAP_PRE_CLASSES = "[&>pre]:whitespace-pre-wrap [&>pre]:[overflow-wrap:anywhere]"
@@ -128,11 +127,6 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
           </span>
         )}
       </button>
-      <SettingsGearLink
-        setting={collapsible ? "code-collapse" : "code-wrap"}
-        label="Code block settings"
-        className={HEADER_ICON_IDLE}
-      />
       {codeViewer && (
         <button
           type="button"

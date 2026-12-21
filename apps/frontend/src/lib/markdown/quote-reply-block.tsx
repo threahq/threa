@@ -9,7 +9,6 @@ import { useUserProfile } from "@/components/user-profile"
 import { PersonaAvatar } from "@/components/persona-avatar"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { AvatarFallbackText } from "@/components/workspace-emoji"
-import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
 import { cn } from "@/lib/utils"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
 import { useCanOpenStream } from "@/hooks/use-can-open-stream"
@@ -106,7 +105,6 @@ export function QuoteReplyBlock({
       {canOpenSource && (
         <SourceJumpLink href={url} label="Open quoted message" className={cn(!canToggle && "ml-auto")} />
       )}
-      {canToggle && <SettingsGearLink setting="quote-collapse" label="Long quote settings" />}
     </div>
   )
 

@@ -149,7 +149,6 @@ interface RichEditorProps {
   disableSelectionToolbar?: boolean
   onEditLastMessage?: () => void
   onHistoryStep?: (delta: -1 | 1) => void
-  toolbarTrailingContent?: React.ReactNode
   belowToolbarContent?: React.ReactNode
   ariaLabel: string
   ariaDescribedBy?: string
@@ -259,7 +258,6 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     disableSelectionToolbar = false,
     onEditLastMessage,
     onHistoryStep,
-    toolbarTrailingContent,
     belowToolbarContent,
     ariaLabel,
     ariaDescribedBy,
@@ -1219,7 +1217,6 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
           linkPopoverOpen={linkPopoverOpen}
           onLinkPopoverOpenChange={setLinkPopoverOpen}
           onDropdownOpenChange={setDropdownOpen}
-          trailingContent={staticToolbarOpen ? toolbarTrailingContent : undefined}
         />
         {belowToolbarContent}
         <ReferenceAudienceContext.Provider value={audienceByStreamId}>
