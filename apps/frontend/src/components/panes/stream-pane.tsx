@@ -28,7 +28,7 @@ import {
 import { ScratchpadAgentPill } from "@/components/stream-settings/agent-pill"
 import { agentConnectionLabel } from "@/components/stream-settings/companion-agent-select"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { InlineEdit } from "@/components/ui/inline-edit"
 import { EmojiText } from "@/components/workspace-emoji"
 import { SidebarActionMenu, type SidebarActionItem } from "@/components/layout/sidebar/sidebar-actions"
 import { cn } from "@/lib/utils"
@@ -132,18 +132,8 @@ export function StreamPane({
 }: StreamPaneProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
-  const {
-    stream,
-    isDraft,
-    error,
-    rename,
-    canRename,
-    renamePending,
-    renameError,
-    archive,
-    unarchive,
-    archivedAncestor,
-  } = useStreamOrDraft(workspaceId, streamId)
+  const { stream, isDraft, error, rename, canRename, renameError, archive, unarchive, archivedAncestor } =
+    useStreamOrDraft(workspaceId, streamId)
   const { isMobile } = useSidebar()
   const isNarrow = useIsMobile()
   const [isContextOpen, toggleContext] = useStreamContextToggle(streamId)
@@ -233,14 +223,12 @@ export function StreamPane({
   const dmPeerUserId = isDm ? findDmPeerUserId(streamId, dmPeers) : null
 
   const [isEditing, setIsEditing] = useState(false)
-  const [editValue, setEditValue] = useState("")
   const isTouchInput = useInputMode() === "touch"
   const [pendingName, setPendingName] = useState<string | null>(null)
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState(false)
   const [labelPickerOpen, setLabelPickerOpen] = useState(false)
   const [moveDocOpen, setMoveDocOpen] = useState(false)
   const [agentCardOpen, setAgentCardOpen] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
 
   const isScratchpad = stream?.type === StreamTypes.SCRATCHPAD
   const isEncryptedScratchpad = isScratchpad && !!stream?.e2eEnabled
@@ -253,29 +241,20 @@ export function StreamPane({
     streamName = streamFallbackLabel(isDmDraft ? "dm" : "scratchpad", "sidebar")
   }
 
-  const currentDisplayedName = decryptedStreamName ?? stream?.displayName ?? ""
-
-  const canRenameScratchpad = canRename
+  const currentDisplayedName = pendingName ?? decryptedStreamName ?? stream?.displayName ?? ""
 
   const handleStartRename = () => {
-    if (!canRenameScratchpad) return
-    setEditValue(currentDisplayedName)
-    setIsEditing(true)
+    if (canRename) setIsEditing(true)
   }
 
-  const handleSaveRename = async () => {
-    const trimmed = editValue.trim()
-    setIsEditing(false)
-
-    if (!trimmed || trimmed === currentDisplayedName) return
-
-    setPendingName(trimmed)
+  const handleRename = async (name: string) => {
+    setPendingName(name)
     try {
-      await rename(trimmed)
+      await rename(name)
     } catch (err) {
       console.error("Failed to rename stream", err)
     } finally {
-      setPendingName(null)
+      setPendingName((current) => (current === name ? null : current))
     }
   }
 
@@ -373,7 +352,7 @@ export function StreamPane({
       onSelect: () => openOutcomes({ streamIds: [streamId] }),
     })
   }
-  if (isScratchpad && canRenameScratchpad) {
+  if (isScratchpad && canRename) {
     streamMenuActions.push({
       id: "rename",
       label: "Rename",
@@ -440,14 +419,6 @@ export function StreamPane({
         icon: Layers,
         onSelect: () => setConversationOverlayOn(!isConversationOverlayOn),
       })
-    }
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
-      handleSaveRename()
-    } else if (e.key === "Escape") {
-      setIsEditing(false)
     }
   }
 
@@ -596,21 +567,37 @@ export function StreamPane({
   ])
 
   const streamNameText = <EmojiText>{streamName}</EmojiText>
+  const scratchpadTitle = (
+    <InlineEdit
+      value={currentDisplayedName}
+      editing={isEditing}
+      onEditingChange={setIsEditing}
+      onCommit={handleRename}
+      label="Scratchpad name"
+      placeholder="Scratchpad name"
+      canEdit={canRename}
+      className="font-semibold"
+      suffix={
+        isDraft && (
+          <span aria-hidden="true" className="ml-1 shrink-0 text-xs font-normal text-muted-foreground">
+            (draft)
+          </span>
+        )
+      }
+    >
+      {nameDecrypting && !pendingName ? (
+        <Skeleton className="h-5 w-40" />
+      ) : (
+        <h1 className="truncate">
+          {streamNameText}
+          {isDraft && <span className="sr-only"> (draft)</span>}
+        </h1>
+      )}
+    </InlineEdit>
+  )
   let headerTitle: React.ReactNode
   if (isEditing) {
-    headerTitle = (
-      <Input
-        ref={inputRef}
-        value={editValue}
-        onChange={(e) => setEditValue(e.target.value)}
-        onBlur={handleSaveRename}
-        onKeyDown={handleKeyDown}
-        className="h-8 max-w-xs font-semibold"
-        placeholder="Scratchpad name"
-        autoFocus
-        disabled={renamePending}
-      />
-    )
+    headerTitle = scratchpadTitle
   } else if ((isThread || isDoc) && stream) {
     headerTitle = <ThreadHeader workspaceId={workspaceId} stream={stream} />
   } else if (isMobile && canOpenSheet) {
@@ -636,29 +623,7 @@ export function StreamPane({
       </StreamTitlePreview>
     )
   } else if (isScratchpad) {
-    headerTitle = (
-      <StreamTitlePreview name={streamName}>
-        <div
-          className={cn(
-            "group reveal-host inline-flex items-center gap-1 rounded-md px-2 py-1 -ml-2 transition-colors min-w-0",
-            canRenameScratchpad
-              ? "cursor-pointer hover:bg-accent/50 hover:outline hover:outline-1 hover:outline-border"
-              : "cursor-default"
-          )}
-          onClick={canRenameScratchpad ? handleStartRename : undefined}
-        >
-          {nameDecrypting && !pendingName ? (
-            <Skeleton className="h-5 w-40" />
-          ) : (
-            <h1 className="font-semibold truncate">
-              {streamNameText}
-              {isDraft && <span className="ml-2 text-xs font-normal text-muted-foreground">(draft)</span>}
-            </h1>
-          )}
-          {canRenameScratchpad && <Pencil className="reveal-actions h-3.5 w-3.5 shrink-0" />}
-        </div>
-      </StreamTitlePreview>
-    )
+    headerTitle = <StreamTitlePreview name={streamName}>{scratchpadTitle}</StreamTitlePreview>
   } else if (isDm && dmPeerUserId) {
     headerTitle = (
       <StreamTitlePreview name={streamName}>
