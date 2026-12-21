@@ -72,6 +72,7 @@ describe("recallMemos", () => {
       memoViewerUserId: undefined,
       memoAudience: { kind: "streams", streamIds: ["stream_public"], browses: true },
       asker: undefined,
+      conversation: undefined,
     })
     expect(getBody()).toEqual({
       data: [

@@ -277,8 +277,12 @@ export {
 
 export { PreparedRecall, PREPARED_RECALL_EVENT, formatRecalledMemosBlock } from "./recall/prepared-recall"
 export type { RecalledMemo, RecallSurface, PreparedRecallParams, RecallResult } from "./recall/prepared-recall"
-export { PREPARED_RECALL_LLM_SCORER_TIMEOUT_MS, PREPARED_RECALL_QUESTION } from "./recall/config"
-export type { RecallAsker } from "./recall/config"
+export {
+  PREPARED_RECALL_CONVERSATION_MESSAGES,
+  PREPARED_RECALL_LLM_SCORER_TIMEOUT_MS,
+  PREPARED_RECALL_QUESTION,
+} from "./recall/config"
+export type { RecallAsker, RecallConversation } from "./recall/config"
 
 export { MessageSearchRepository } from "./search/repository"
 export type { SearchResult, ResolvedFilters, MessageHybridSearchParams } from "./search/repository"

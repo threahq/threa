@@ -29,6 +29,7 @@ const params = {
   memoViewerUserId: "usr_1",
   memoAudience: { kind: "users" as const, userIds: ["usr_1"] },
   asker: undefined,
+  conversation: undefined,
 }
 
 function recordingReporter() {

@@ -14,6 +14,7 @@ import {
   PREPARED_RECALL_TIMEOUT_MS,
   preparedRecallScoringQuery,
   type RecallAsker,
+  type RecallConversation,
 } from "./config"
 
 export interface RecalledMemo {
@@ -41,6 +42,7 @@ export interface PreparedRecallParams {
   memoViewerUserId: string | undefined
   memoAudience: MemoAudience
   asker: RecallAsker | undefined
+  conversation: RecallConversation | undefined
 }
 
 export const PREPARED_RECALL_EVENT = "prepared_recall"
@@ -142,7 +144,7 @@ export class PreparedRecall {
     if (candidates.length === 0) return { outcome: "no_candidates", candidateCount: 0, memos: [] }
 
     const scores = await this.scorer.score(
-      preparedRecallScoringQuery(query, params.asker),
+      preparedRecallScoringQuery(query, params.asker, params.conversation),
       candidates.map(({ memo }) => ({ title: memo.title, abstract: memo.abstract })),
       { workspaceId, userId: invokingUserId }
     )

@@ -2929,6 +2929,7 @@ export function createPublicApiHandlers({
         memoViewerUserId: userId,
         memoAudience: memoAudienceForRequest(req, accessibleStreamIds),
         asker: undefined,
+        conversation: undefined,
       })
 
       setAuditSubjects(
