@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { FileCode2 } from "lucide-react"
+import { FileCodeCorner } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { MetaLine } from "@/components/ui/meta-line"
@@ -80,7 +80,7 @@ export function SnippetEditorDialog({
           <ResponsiveDialogHeader>
             <div className="flex items-center gap-2.5">
               <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10">
-                <FileCode2 className="h-4.5 w-4.5 text-primary" />
+                <FileCodeCorner className="h-4.5 w-4.5 text-primary" />
               </div>
               <div>
                 <ResponsiveDialogTitle className="text-base">Add as snippet</ResponsiveDialogTitle>

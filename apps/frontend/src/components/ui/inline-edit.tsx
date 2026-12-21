@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react"
-import { Pencil } from "lucide-react"
+import { EditIcon } from "@/components/icons"
 import { cn } from "@/lib/utils"
 
 interface InlineEditProps extends Omit<ComponentProps<"div">, "children"> {
@@ -74,7 +74,7 @@ export function InlineEdit({
           aria-label={`Edit ${label.toLowerCase()}`}
           className="reveal-actions shrink-0 self-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+          <EditIcon className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
     </div>
@@ -162,7 +162,7 @@ function InlineEditField({
         />
       </span>
       {suffix}
-      <Pencil className="h-3.5 w-3.5 shrink-0 self-center" aria-hidden="true" />
+      <EditIcon className="h-3.5 w-3.5 shrink-0 self-center" aria-hidden="true" />
     </div>
   )
 }

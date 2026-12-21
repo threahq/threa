@@ -1,4 +1,4 @@
-import { PanelLeft, PanelLeftClose } from "lucide-react"
+import { PanelLeft, PanelLeftClose } from "@/components/icons"
 import { useSidebar } from "@/contexts"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"

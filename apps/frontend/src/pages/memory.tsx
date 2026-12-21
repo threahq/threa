@@ -1,6 +1,6 @@
 import { startTransition, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Brain, Search, RefreshCw, Check, ChevronsUpDown } from "lucide-react"
+import { MemoryIcon, Search, RefreshCw, Check, ChevronsUpDown } from "@/components/icons"
 import {
   KNOWLEDGE_TYPES,
   MEMO_SCOPES,
@@ -363,7 +363,7 @@ export function MemoryPage() {
       <div className="border-b bg-card/50">
         <PageSearchHeader
           workspaceId={workspaceId}
-          icon={<Brain className="h-5 w-5 shrink-0 text-muted-foreground" />}
+          icon={<MemoryIcon className="h-5 w-5 shrink-0 text-muted-foreground" />}
           field={field}
           actionsWidth={MEMORY_REFRESH_WIDTH}
         >

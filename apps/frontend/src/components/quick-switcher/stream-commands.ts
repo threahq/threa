@@ -1,23 +1,23 @@
 import {
   Archive,
   Check,
-  FileCode2,
+  FileCodeCorner,
   FilePlus,
-  ListChecks,
+  AgendaIcon,
   MessageSquareDashed,
   Paperclip,
-  Settings,
+  SettingsIcon,
   Tag,
   Trash2,
   Users,
-} from "lucide-react"
+} from "@/components/icons"
 import { queueSnippetRequest } from "@/stores/snippet-request-store"
 import type { Command } from "./commands"
 
 const createSnippetCommand: Command = {
   id: "stream-create-snippet",
   label: "Create snippet",
-  icon: FileCode2,
+  icon: FileCodeCorner,
   keywords: ["snippet", "code", "paste", "attach", "text", "file", "current stream"],
   action: ({ workspaceId, currentStreamId, closeDialog }) => {
     if (!currentStreamId) return
@@ -63,7 +63,7 @@ export const streamCommands: Command[] = [
   {
     id: "stream-settings",
     label: "Open stream settings",
-    icon: Settings,
+    icon: SettingsIcon,
     keywords: ["configure", "rename", "notifications", "preferences", "current stream"],
     action: ({ currentStreamId, openStreamSettings }) => {
       if (!currentStreamId) return
@@ -94,7 +94,7 @@ export const streamCommands: Command[] = [
   {
     id: "stream-agenda",
     label: "Agent agenda in this stream",
-    icon: ListChecks,
+    icon: AgendaIcon,
     keywords: ["follow-up", "follow ups", "delegation", "delegated", "agent", "current stream"],
     action: ({ currentStreamId, openOutcomes, closeDialog }) => {
       if (!currentStreamId) return

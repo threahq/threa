@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useRef, useEffect, memo } from "react"
-import { Search, SmilePlus } from "lucide-react"
+import { Search, SmilePlus } from "@/components/icons"
 import { GroupedVirtuoso, Virtuoso, type GroupedVirtuosoHandle } from "react-virtuoso"
 import { Button } from "@/components/ui/button"
 import { LazyPopover } from "@/components/ui/lazy-overlay"

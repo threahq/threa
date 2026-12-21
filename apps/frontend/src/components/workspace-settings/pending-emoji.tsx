@@ -1,5 +1,5 @@
 import { memo, useId } from "react"
-import { ImageOff } from "lucide-react"
+import { ImageOff } from "@/components/icons"
 import {
   CUSTOM_EMOJI_ACCEPTED_MIME_TYPES,
   CUSTOM_EMOJI_MAX_FILE_BYTES,

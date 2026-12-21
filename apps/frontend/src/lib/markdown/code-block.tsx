@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Copy, Check, ChevronDown, ChevronUp, Maximize2 } from "lucide-react"
+import { Copy, Check, ChevronDown, ChevronUp, Maximize2 } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import {
   DEFAULT_CODE_BLOCK_COLLAPSE_THRESHOLD,

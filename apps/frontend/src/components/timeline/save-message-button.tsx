@@ -1,5 +1,5 @@
 import { memo, useMemo } from "react"
-import { Bookmark, BookmarkCheck, Loader2 } from "lucide-react"
+import { SavedIcon, BookmarkCheck, LoaderCircle } from "@/components/icons"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { HoverCardContent } from "@/components/ui/hover-card"
@@ -28,9 +28,9 @@ export const SaveMessageButton = memo(function SaveMessageButton({
   const isPending = saveMutation.isPending || updateMutation.isPending || deleteMutation.isPending
 
   const Icon = useMemo(() => {
-    if (isPending) return Loader2
+    if (isPending) return LoaderCircle
     if (isSaved) return BookmarkCheck
-    return Bookmark
+    return SavedIcon
   }, [isPending, isSaved])
 
   const handleToggle = () => {

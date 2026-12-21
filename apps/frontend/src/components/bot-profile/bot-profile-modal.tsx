@@ -1,6 +1,6 @@
 import { Link, useLocation, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { Eye, ListChecks, Settings } from "lucide-react"
+import { Eye, SettingsIcon, Shapes } from "@/components/icons"
 import type { BotProfile, BotProfileStream, BotRuntimeKind, BotRuntimeStatus } from "@threahq/types"
 import { botsApi } from "@/api/bots"
 import { ApiError } from "@/api/client"
@@ -167,7 +167,7 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
         )}
         {bot.traits.length > 0 && (
           <div className="flex items-center gap-2.5">
-            <ListChecks className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Traits" />
+            <Shapes className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Traits" />
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               {bot.traits.map((trait) => (
                 <span key={trait}>{BOT_TRAIT_LABELS[trait]}</span>
@@ -212,7 +212,7 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
             onClick={onClose}
             className={buttonVariants({ variant: "outline", className: "w-full" })}
           >
-            <Settings className="h-4 w-4 mr-2" />
+            <SettingsIcon className="h-4 w-4 mr-2" />
             Manage
           </Link>
         </>

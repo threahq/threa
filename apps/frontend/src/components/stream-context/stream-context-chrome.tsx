@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react"
 import type { VirtualizerHandle } from "virtua"
-import { ChevronDown, Inbox } from "lucide-react"
+import { ChevronDown, Inbox } from "@/components/icons"
 import { Skeleton } from "@/components/ui/skeleton"
 import { textTabClassName } from "@/components/ui/text-tab"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"

@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
 import type { ContextCategory, StreamMember } from "@threahq/types"
 import type { VirtualizerHandle } from "virtua"
-import { ChevronDown, ChevronRight, Search, WifiOff, X } from "lucide-react"
+import { ChevronDown, ChevronRight, Search, WifiOff, X } from "@/components/icons"
 import { streamContextApi } from "@/api"
 import { useIsOnline } from "@/components/layout/connection-status"
 import { extractSearchTerms } from "@/components/search/highlight"

@@ -1,4 +1,14 @@
-import { Archive, Code, File, FileSpreadsheet, FileText, Headphones, Image, Presentation, Video } from "lucide-react"
+import {
+  Archive,
+  Code,
+  File,
+  FileSpreadsheet,
+  FileText,
+  Headphones,
+  Image,
+  Presentation,
+  Video,
+} from "@/components/icons"
 import type { ComponentType } from "react"
 import { ATTACHMENT_CATEGORIES, type AttachmentCategory } from "@threahq/types"
 

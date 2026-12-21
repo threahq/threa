@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useId, useMemo } from "react"
-import { Expand } from "lucide-react"
+import { Expand } from "@/components/icons"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"

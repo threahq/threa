@@ -1,4 +1,4 @@
-import { Eye, Lock } from "lucide-react"
+import { Eye, Lock } from "@/components/icons"
 
 export const AUDIENCE_TONE = {
   unreachable: {

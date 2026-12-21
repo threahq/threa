@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation } from "react-router-dom"
 import { fireEvent, render, screen, spyOnExport } from "@/test"
 import { renderHook } from "@testing-library/react"
 import { StreamTypes, Visibilities, type ActiveAgentSession } from "@threahq/types"
-import { Hash } from "lucide-react"
+import { ChannelIcon } from "@/components/icons"
 import { StreamItem, StreamItemAvatar } from "./stream-item"
 import { SidebarRowOpenersProvider } from "./sidebar-row-openers"
 import type { StreamItemData } from "./types"
@@ -347,7 +347,7 @@ describe("StreamItem", () => {
 })
 
 describe("StreamItemAvatar — decoration slot precedence (roadmap 1.4)", () => {
-  const avatar = <Hash className="h-3.5 w-3.5" />
+  const avatar = <ChannelIcon className="h-3.5 w-3.5" />
 
   it("a live call wins the slot over an agent-working signal", () => {
     render(<StreamItemAvatar workspaceId="workspace_1" icon={avatar} className="bg-muted" callActive agentActive />)

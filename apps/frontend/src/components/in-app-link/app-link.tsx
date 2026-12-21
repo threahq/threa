@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
-import { SlidersHorizontal } from "lucide-react"
+import { SettingsIcon } from "@/components/icons"
 import {
   APP_LINK_GO_ROUTE,
   APP_LINK_SCHEME,
@@ -50,7 +50,7 @@ export function AppLink({ href, label }: { href: string; label: ReactNode }) {
     destination && workspaceId ? resolveAppLinkPath(destination, workspaceId, settings?.getSettingsUrl) : null
   if (!destination || !path) return <span>{label}</span>
 
-  const icon = destination.kind === "page" ? undefined : SlidersHorizontal
+  const icon = destination.kind === "page" ? undefined : SettingsIcon
   return (
     <Link to={path} className="no-underline">
       <InAppLinkChip icon={icon} label={label} />

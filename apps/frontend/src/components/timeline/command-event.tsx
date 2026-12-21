@@ -7,7 +7,7 @@ import {
   type CommandFailedPayload,
   type CommandProgressPayload,
 } from "@threahq/types"
-import { Loader2, CheckCircle, XCircle, ChevronRight, X, Undo2 } from "lucide-react"
+import { LoaderCircle, CircleCheckBig, CircleX, ChevronRight, X, Undo2 } from "@/components/icons"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { useFormattedDate } from "@/hooks"
 import { stripMarkdownToInline } from "@/lib/markdown"
@@ -124,11 +124,11 @@ export function CommandEvent({ events, workspaceId }: CommandEventProps) {
 function StatusIcon({ status }: { status: CommandStatus }) {
   switch (status) {
     case "running":
-      return <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      return <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
     case "completed":
-      return <CheckCircle className="h-3.5 w-3.5 text-green-500" />
+      return <CircleCheckBig className="h-3.5 w-3.5 text-green-500" />
     case "failed":
-      return <XCircle className="h-3.5 w-3.5 text-destructive" />
+      return <CircleX className="h-3.5 w-3.5 text-destructive" />
   }
 }
 

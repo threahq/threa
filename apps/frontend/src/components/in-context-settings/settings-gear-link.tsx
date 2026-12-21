@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { Settings2 } from "lucide-react"
+import { SettingsIcon } from "@/components/icons"
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { useSettingHref } from "@/hooks/use-setting-href"
 import type { SettingId } from "@/components/settings/settings-registry"
@@ -20,7 +20,7 @@ export function SettingsMenuItem({
       {separatorBefore && <DropdownMenuSeparator />}
       <DropdownMenuItem asChild>
         <Link to={href}>
-          <Settings2 className="mr-2 h-4 w-4" />
+          <SettingsIcon className="mr-2 h-4 w-4" />
           {label}
         </Link>
       </DropdownMenuItem>

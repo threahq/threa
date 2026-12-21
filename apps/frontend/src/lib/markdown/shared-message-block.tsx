@@ -1,4 +1,4 @@
-import { Share2 } from "lucide-react"
+import { Share2 } from "@/components/icons"
 import { useParams } from "react-router-dom"
 import type { ContentRange } from "@threahq/types"
 import { useSharedMessageSource } from "@/hooks/use-shared-message-source"

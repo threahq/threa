@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 import {
-  Loader2,
+  LoaderCircle,
   FileText,
   Image as ImageIcon,
   File as FileIcon,
   Film,
   Globe,
-  AlertCircle,
+  CircleAlert,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   Pause,
   X,
-} from "lucide-react"
+} from "@/components/icons"
 import { AttachmentPill, type AttachmentPillStatus } from "@/components/composer/attachment-pill"
 import { MetaLine } from "@/components/ui/meta-line"
 import { Button } from "@/components/ui/button"
@@ -227,8 +227,8 @@ function ChipView({
   else if (isPaused) tooltip = RESUME_TOOLTIP
 
   let Icon = iconForType(source.type)
-  if (isUploading || source.decrypting) Icon = Loader2
-  else if (isError) Icon = AlertCircle
+  if (isUploading || source.decrypting) Icon = LoaderCircle
+  else if (isError) Icon = CircleAlert
   else if (isPaused) Icon = Pause
 
   const canPreview = source.full !== null && !isError && !isPaused
@@ -305,8 +305,8 @@ function AttachmentListDrawer({
             const isError = attachment.status === "error"
             const isPaused = attachment.status === "paused"
             let Icon = iconForType(source.type)
-            if (isUploading || source.decrypting) Icon = Loader2
-            else if (isError) Icon = AlertCircle
+            if (isUploading || source.decrypting) Icon = LoaderCircle
+            else if (isError) Icon = CircleAlert
             else if (isPaused) Icon = Pause
             let statusText: ReactNode = formatFileSize(attachment.sizeBytes)
             if (isUploading) statusText = `Uploading — ${Math.round((attachment.progress ?? 0) * 100)}%`

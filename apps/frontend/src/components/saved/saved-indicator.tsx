@@ -1,5 +1,5 @@
 import { memo } from "react"
-import { Archive, Bookmark, Check } from "lucide-react"
+import { Archive, SavedIcon, Check } from "@/components/icons"
 import type { SavedMessageView } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { ReminderBadge } from "./reminder-badge"
@@ -39,7 +39,7 @@ export const SavedIndicator = memo(function SavedIndicator({ saved, className }:
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>
       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="You've saved this message">
-        <Bookmark className="h-3 w-3" />
+        <SavedIcon className="h-3 w-3" />
         Saved
       </span>
       <ReminderBadge remindAt={saved.remindAt} reminderSentAt={saved.reminderSentAt} />

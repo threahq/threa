@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { useNavigate, useParams } from "react-router-dom"
-import { CircleAlert, Fingerprint, KeyRound, Lock, LockOpen, Plus } from "lucide-react"
+import { CircleAlert, FingerprintPattern, KeyRound, Lock, LockOpen, Plus } from "@/components/icons"
 import { toast } from "sonner"
 import { useAuth } from "@/auth"
 import { Button } from "@/components/ui/button"
@@ -309,7 +309,7 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
                     disabled={methodPending}
                     onClick={() => void handleUseBiometric()}
                   >
-                    <Fingerprint aria-hidden />
+                    <FingerprintPattern aria-hidden />
                     Use biometrics
                   </Button>
                 )}

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Fingerprint } from "lucide-react"
+import { FingerprintPattern } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveDialog,
@@ -56,7 +56,7 @@ export function BiometricUnlockModal({
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody className="flex flex-col items-center gap-3 py-6">
           <Button type="button" size="lg" className="gap-2" disabled={submitting} onClick={handleUnlock}>
-            <Fingerprint className="h-5 w-5" />
+            <FingerprintPattern className="h-5 w-5" />
             {submitting ? "Waiting for biometrics…" : "Unlock with biometrics"}
           </Button>
           {session.error && <p className="text-center text-xs text-destructive">{session.error}</p>}

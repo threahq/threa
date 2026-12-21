@@ -13,7 +13,7 @@ import {
   useLayoutEffect,
 } from "react"
 import { flushSync } from "react-dom"
-import { ArrowUp, AtSign, Slash, Paperclip } from "lucide-react"
+import { ArrowUp, AtSign, Slash, Paperclip } from "@/components/icons"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
 import {
   isEditableFocused,

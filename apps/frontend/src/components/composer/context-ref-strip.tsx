@@ -1,4 +1,4 @@
-import { Loader2, MessageSquareReply, AlertCircle } from "lucide-react"
+import { LoaderCircle, ReplyIcon, CircleAlert } from "@/components/icons"
 import { useStreamContextBag } from "@/hooks/use-stream-context-bag"
 import { formatContextRefLabel } from "@/lib/context-bag/format-label"
 import { buildContextRefSourceHref } from "@/lib/context-bag/source-link"
@@ -18,11 +18,11 @@ const STATUS_MAP: Record<DraftContextRef["status"], AttachmentPillStatus> = {
   error: "error",
 }
 
-const STATUS_ICON: Record<DraftContextRef["status"], typeof MessageSquareReply> = {
-  pending: Loader2,
-  ready: MessageSquareReply,
-  inline: MessageSquareReply,
-  error: AlertCircle,
+const STATUS_ICON: Record<DraftContextRef["status"], typeof ReplyIcon> = {
+  pending: LoaderCircle,
+  ready: ReplyIcon,
+  inline: ReplyIcon,
+  error: CircleAlert,
 }
 
 function refKey(r: {

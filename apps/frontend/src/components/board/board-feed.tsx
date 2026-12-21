@@ -10,7 +10,7 @@ import {
   type Ref,
 } from "react"
 import type { VirtualizerHandle } from "virtua"
-import { AlertCircle, LayoutGrid } from "lucide-react"
+import { CircleAlert, BoardIcon } from "@/components/icons"
 import { Link, type To } from "react-router-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useRevealReady } from "@/contexts"
@@ -677,7 +677,7 @@ export function BoardFeed({
     if (isError && posts.length === 0) {
       stateContent = (
         <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-          <AlertCircle className="h-8 w-8 text-destructive" />
+          <CircleAlert className="h-8 w-8 text-destructive" />
           <p className="text-sm font-medium">
             {surface === "stream" ? "Couldn't load conversations" : "Couldn't load the board"}
           </p>
@@ -702,7 +702,7 @@ export function BoardFeed({
       stateContent = (
         <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
           <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary dark:bg-primary/15">
-            <LayoutGrid className="h-6 w-6" />
+            <BoardIcon className="h-6 w-6" />
           </div>
           <p className="text-sm font-medium">{copy.title}</p>
           <p className="max-w-sm text-sm text-muted-foreground">{copy.body}</p>

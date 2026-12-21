@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { AuthorType } from "@threahq/types"
-import { ChevronLeft, Quote } from "lucide-react"
+import { Quote, BackIcon } from "@/components/icons"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { MarkdownContent } from "@/components/ui/markdown-content"
@@ -398,7 +398,7 @@ function ExpandedQuoteView({
           aria-label="Back to actions"
           onClick={onBack}
         >
-          <ChevronLeft className="h-5 w-5" />
+          <BackIcon className="h-5 w-5" />
         </button>
         <h2
           data-testid="expanded-quote-title"

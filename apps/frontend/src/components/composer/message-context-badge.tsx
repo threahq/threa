@@ -1,4 +1,4 @@
-import { MessageSquareReply } from "lucide-react"
+import { ReplyIcon } from "@/components/icons"
 import type { StreamContextRef } from "@threahq/types"
 import { useCachedStreamContextBag } from "@/hooks/use-cached-stream-context-bag"
 import { formatContextRefLabel } from "@/lib/context-bag/format-label"
@@ -37,7 +37,7 @@ export function MessageContextBadge({ workspaceId, streamId }: MessageContextBad
         return (
           <AttachmentPill
             key={`${ref.kind}|${ref.streamId}|${ref.conversationId ?? ""}|${ref.fromMessageId ?? ""}|${ref.toMessageId ?? ""}`}
-            icon={MessageSquareReply}
+            icon={ReplyIcon}
             label={label}
             labelMaxWidth="max-w-[220px]"
             href={href}

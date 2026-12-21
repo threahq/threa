@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { Archive, Bell, Check, CircleAlert, Pencil, Trash2, Undo2 } from "lucide-react"
+import { Archive, Bell, Check, CircleAlert, EditIcon, Trash2, Undo2 } from "@/components/icons"
 import {
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   ENCRYPTED_MESSAGE_PREVIEW_LABEL,
@@ -173,7 +173,7 @@ function SavedRowActions({ workspaceId, saved, onMarkDone, onArchive, onRestore,
             title={saved.messageId === null ? "Edit to-do" : "Edit note"}
             onClick={() => setEditOpen(true)}
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <EditIcon className="h-3.5 w-3.5" />
           </Button>
           {editOpen && (
             <SavedEditDialog open={editOpen} onOpenChange={setEditOpen} workspaceId={workspaceId} saved={saved} />

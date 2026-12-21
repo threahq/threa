@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useCallLaunch } from "./call-launch-context"
@@ -61,7 +61,7 @@ export function PreJoinGate({ onDark = false }: { onDark?: boolean } = {}) {
   if (state.status === "requesting") {
     return (
       <div {...{ [CALL_SURFACE_PROTECTED_ATTR]: "" }} className="flex flex-col items-center gap-3 py-6 text-center">
-        <Loader2 className={cn("h-6 w-6 animate-spin", subtle)} aria-hidden />
+        <LoaderCircle className={cn("h-6 w-6 animate-spin", subtle)} aria-hidden />
         <p className={cn("text-sm", subtle)}>Joining…</p>
         <Button variant="ghost" size="sm" className={cancelClass} onClick={cancel}>
           Cancel

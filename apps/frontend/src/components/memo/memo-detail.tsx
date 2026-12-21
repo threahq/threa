@@ -3,18 +3,18 @@ import {
   Archive,
   ArchiveRestore,
   BookOpen,
-  Bot,
+  BotIcon,
   CalendarDays,
   Check,
   Copy,
-  ExternalLink,
-  Hash,
+  ChannelIcon,
   Lock,
   MessageSquareQuote,
-  Pencil,
+  EditIcon,
   Trash2,
-  UserRound,
-} from "lucide-react"
+  UserIcon,
+  OpenInAppIcon,
+} from "@/components/icons"
 import { Link } from "react-router-dom"
 import { MEMO_ABSTRACT_MAX_CHARS, MEMO_TITLE_MAX_CHARS, MemoScopes, type Memo, type StreamType } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -125,7 +125,7 @@ function OwnerAndDueDate({ memo, size }: { memo: Memo; size: "sm" | "xs" }) {
     >
       {memo.ownerUserId && (
         <span className="inline-flex min-w-0 items-center gap-1">
-          <UserRound className={iconClass} aria-hidden="true" />
+          <UserIcon className={iconClass} aria-hidden="true" />
           <span className="sr-only">Owner:</span>
           <span className="min-w-0 truncate">{getActorName(memo.ownerUserId, "user")}</span>
         </span>
@@ -264,7 +264,7 @@ function MemoEditForm({
 export function AgentAuthoredBadge({ personaName }: { personaName?: string | null }) {
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-      <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+      <BotIcon className="h-3.5 w-3.5" aria-hidden="true" />
       {personaName ? `Captured by ${personaName}` : "AI-captured"}
     </span>
   )
@@ -410,7 +410,7 @@ export function MemoDetailContent({
                     className="h-7 gap-1.5 px-2 text-xs"
                     onClick={() => setIsEditing(true)}
                   >
-                    <Pencil className="h-3 w-3" />
+                    <EditIcon className="h-3 w-3" />
                     Edit
                   </Button>
                   {isArchived && (
@@ -490,7 +490,7 @@ export function MemoDetailContent({
                 className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-border/50 bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
               >
                 Replaced by a newer memo
-                <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground/40" />
+                <OpenInAppIcon className="h-3 w-3 shrink-0 text-muted-foreground/40" />
               </Link>
             )}
 
@@ -501,7 +501,7 @@ export function MemoDetailContent({
                     key={tag}
                     className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
                   >
-                    <Hash className="h-2.5 w-2.5 shrink-0" />
+                    <ChannelIcon className="h-2.5 w-2.5 shrink-0" />
                     <span className="min-w-0 truncate">{tag}</span>
                   </span>
                 ))}
@@ -530,7 +530,7 @@ export function MemoDetailContent({
         <MemoTimes memo={data.memo} />
         {data.memo.authoredByKind === "agent" && (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Bot className="h-3.5 w-3.5 shrink-0" />
+            <BotIcon className="h-3.5 w-3.5 shrink-0" />
             Written by {data.capturedByPersonaName ?? "an AI agent"} from its own session work, not extracted from a
             team conversation.
           </p>
@@ -543,7 +543,7 @@ export function MemoDetailContent({
             >
               <MessageSquareQuote className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 truncate font-medium">{formatStreamRef(data.sourceStream)}</span>
-              <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground/40" />
+              <OpenInAppIcon className="h-3 w-3 shrink-0 text-muted-foreground/40" />
             </Link>
           )}
 
@@ -554,7 +554,7 @@ export function MemoDetailContent({
             >
               <span className="shrink-0 text-xs text-muted-foreground/60">in</span>
               <span className="min-w-0 truncate font-medium">{formatStreamRef(data.rootStream)}</span>
-              <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground/40" />
+              <OpenInAppIcon className="h-3 w-3 shrink-0 text-muted-foreground/40" />
             </Link>
           )}
 

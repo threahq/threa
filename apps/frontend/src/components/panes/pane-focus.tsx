@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect } from "react"
-import { Maximize2, Minimize2 } from "lucide-react"
+import { Maximize2, Minimize2 } from "@/components/icons"
 import { usePanel, usePreferences } from "@/contexts"
 import { Button } from "@/components/ui/button"
 import { formatKeyBinding, getEffectiveKeyBinding } from "@/lib/keyboard-shortcuts"

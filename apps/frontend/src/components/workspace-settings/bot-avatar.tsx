@@ -1,5 +1,5 @@
 import { getBotAvatarUrl } from "@threahq/types"
-import { BotIcon } from "lucide-react"
+import { BotIcon } from "@/components/icons"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
 
 interface BotAvatarProps {

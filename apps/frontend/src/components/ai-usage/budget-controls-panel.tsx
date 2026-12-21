@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Bell, Globe, Power } from "lucide-react"
+import { Bell, Globe, Power } from "@/components/icons"
 import { Input } from "@/components/ui/input"
 import { MetaLine } from "@/components/ui/meta-line"
 import { Label } from "@/components/ui/label"

@@ -1,5 +1,5 @@
 import { type ReactNode } from "react"
-import { AlertCircle, FileIcon, ImageIcon, Loader2 } from "lucide-react"
+import { CircleAlert, File, Image, LoaderCircle } from "@/components/icons"
 import { cn } from "@/lib/utils"
 
 export type AttachmentChipStatus = "uploaded" | "uploading" | "pending" | "error"
@@ -25,9 +25,9 @@ export function AttachmentChip({
   status?: AttachmentChipStatus
   className?: string
 }) {
-  let Icon = mimeType?.startsWith("image/") ? ImageIcon : FileIcon
-  if (status === "uploading") Icon = Loader2
-  else if (status === "error") Icon = AlertCircle
+  let Icon = mimeType?.startsWith("image/") ? Image : File
+  if (status === "uploading") Icon = LoaderCircle
+  else if (status === "error") Icon = CircleAlert
 
   return (
     <span

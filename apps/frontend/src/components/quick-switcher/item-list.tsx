@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { Link } from "react-router-dom"
-import { Archive, Check } from "lucide-react"
+import { Archive, Check } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { MentionIndicator } from "@/components/mention-indicator"

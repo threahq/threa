@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
-import { AlertCircle, Archive, Check, ChevronDown, Filter, Plus, Search } from "lucide-react"
+import { CircleAlert, Archive, Check, ChevronDown, Funnel, Plus, Search } from "@/components/icons"
 import { StreamTypes, type DocEditor } from "@threahq/types"
 import { PagePaneHeader } from "@/components/panes"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -418,13 +418,13 @@ const EMPTY_COPY = {
   filtered: {
     title: "No docs match",
     body: "Try a different search or clear the filters.",
-    icon: Filter,
+    icon: Funnel,
     accent: "bg-muted text-muted-foreground",
   },
   error: {
     title: "Couldn't load docs",
     body: "Something went wrong loading your docs. Try again in a moment.",
-    icon: AlertCircle,
+    icon: CircleAlert,
     accent: "bg-destructive/10 text-destructive",
   },
 }

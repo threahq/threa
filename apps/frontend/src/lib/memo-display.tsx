@@ -1,5 +1,5 @@
 import type { KnowledgeType } from "@threahq/types"
-import { BookOpen, BookmarkIcon, CalendarClock, Compass, Lightbulb, ListChecks } from "lucide-react"
+import { BookOpen, CalendarClock, Compass, Lightbulb, Library, Route } from "@/components/icons"
 
 interface KnowledgeDisplay {
   icon: typeof BookOpen
@@ -19,7 +19,7 @@ export const KNOWLEDGE_TYPE_CONFIG: Record<string, KnowledgeDisplay> = {
     className: "text-muted-foreground",
   },
   procedure: {
-    icon: ListChecks,
+    icon: Route,
     label: "Procedure",
     className: "text-muted-foreground",
   },
@@ -29,7 +29,7 @@ export const KNOWLEDGE_TYPE_CONFIG: Record<string, KnowledgeDisplay> = {
     className: "text-muted-foreground",
   },
   reference: {
-    icon: BookmarkIcon,
+    icon: Library,
     label: "Reference",
     className: "text-muted-foreground",
   },

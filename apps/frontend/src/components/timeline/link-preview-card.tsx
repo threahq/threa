@@ -2,7 +2,7 @@ import { useMediaGallery } from "@/contexts"
 import { MetaLine } from "@/components/ui/meta-line"
 import { useState, useCallback, useEffect, useMemo, useId, type ReactNode } from "react"
 import {
-  ExternalLink,
+  OpenExternalIcon,
   X,
   FileText,
   Image as ImageIcon,
@@ -20,7 +20,7 @@ import {
   Play,
   Video as VideoIcon,
   Maximize2,
-} from "lucide-react"
+} from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { MarkdownContent } from "@/components/ui/markdown-content"
@@ -94,7 +94,7 @@ function ContentTypeIcon({ contentType }: { contentType: string }) {
     case "video":
       return <VideoIcon className="h-4 w-4 text-rose-500 shrink-0" />
     default:
-      return <ExternalLink className="h-4 w-4 text-muted-foreground shrink-0" />
+      return <OpenExternalIcon className="h-4 w-4 text-muted-foreground shrink-0" />
   }
 }
 
@@ -555,7 +555,7 @@ function GitHubTypeIcon({ type, data }: { type: string; data: GitHubPreview["dat
     case "github_comment":
       return <MessageSquare className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
     default:
-      return <ExternalLink className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+      return <OpenExternalIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
   }
 }
 
@@ -942,7 +942,7 @@ function LinearTypeIcon({ type }: { type: LinearPreview["type"] }) {
     case "linear_document":
       return <File className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
     default:
-      return <ExternalLink className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+      return <OpenExternalIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
   }
 }
 

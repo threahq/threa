@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { Bookmark, Check, ChevronDown, MoreHorizontal, Pencil, Pin, Plus, Trash2 } from "lucide-react"
+import { Check, ChevronDown, OverflowIcon, EditIcon, Pin, Plus, Trash2, View } from "@/components/icons"
 import { BOARD_LENSES, DEFAULT_BOARD_LENS, type BoardView } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts"
 import { Button } from "@/components/ui/button"
@@ -105,7 +105,7 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
                 <ViewRow
                   key={view.id}
                   to={savedViewHref(workspaceId, view)}
-                  icon={Bookmark}
+                  icon={View}
                   label={view.name}
                   active={view.id === activeView?.id}
                   isHome={isHome}
@@ -122,7 +122,7 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
                       setRenaming({ id: view.id, name: view.name })
                     }}
                   >
-                    <Pencil className="mr-2 h-4 w-4" />
+                    <EditIcon className="mr-2 h-4 w-4" />
                     Rename
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -215,7 +215,7 @@ function ViewRow({
             aria-label={`Actions for ${label}`}
             className="shrink-0 rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground data-[state=open]:text-foreground [@media(pointer:coarse)]:p-3"
           >
-            <MoreHorizontal className="h-4 w-4" />
+            <OverflowIcon className="h-4 w-4" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">{children}</DropdownMenuContent>

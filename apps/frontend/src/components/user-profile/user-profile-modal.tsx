@@ -1,5 +1,5 @@
 import { useParams, Link } from "react-router-dom"
-import { MessageCircle, Phone, Github, Globe } from "lucide-react"
+import { Phone, Github, Globe, MessageSquare } from "@/components/icons"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -197,7 +197,7 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
                   onClick={() => onOpenChange(false)}
                   className={buttonVariants({ className: "flex-1" })}
                 >
-                  <MessageCircle className="h-4 w-4 mr-2" />
+                  <MessageSquare className="h-4 w-4 mr-2" />
                   Message
                 </Link>
                 <ProfileCallButton

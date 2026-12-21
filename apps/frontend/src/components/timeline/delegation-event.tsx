@@ -2,18 +2,18 @@ import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import {
-  ArrowUpRight,
+  OpenInAppIcon,
   Check,
   ChevronDown,
   ChevronRight,
   Copy,
   FileText,
   Link2,
-  Loader2,
-  MessageSquareReply,
+  LoaderCircle,
+  ReplyIcon,
   RotateCcw,
   X,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   DelegationStatuses,
   type DelegationCreatedEventPayload,
@@ -246,7 +246,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
     actions.push({
       id: "view-result",
       label: "View result",
-      icon: ArrowUpRight,
+      icon: OpenInAppIcon,
       href: viewResultHref,
       quick: !!threadStreamId,
     })
@@ -255,7 +255,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
     actions.push({
       id: "thread",
       label: hasThread ? "Open thread" : "Discuss in thread",
-      icon: MessageSquareReply,
+      icon: ReplyIcon,
       href: getPanelUrl(replyPanelId),
       quick: true,
     })
@@ -281,7 +281,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
     actions.push({
       id: "requeue",
       label: requeueing ? "Requeuing…" : "Requeue",
-      icon: requeueing ? Loader2 : RotateCcw,
+      icon: requeueing ? LoaderCircle : RotateCcw,
       onSelect: handleRequeue,
       disabled: requeueing,
       loading: requeueing,
@@ -293,7 +293,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
       {
         id: "mark-done",
         label: markingDone ? "Marking done…" : "Mark done",
-        icon: markingDone ? Loader2 : Check,
+        icon: markingDone ? LoaderCircle : Check,
         onSelect: handleMarkDone,
         disabled: markingDone,
         loading: markingDone,
@@ -302,7 +302,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
       {
         id: "cancel",
         label: cancelling ? "Cancelling…" : "Cancel delegation",
-        icon: cancelling ? Loader2 : X,
+        icon: cancelling ? LoaderCircle : X,
         onSelect: handleCancel,
         disabled: cancelling,
         loading: cancelling,

@@ -2,7 +2,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { Link } from "react-router-dom"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { categoryFromMime, isAudioAttachment } from "@threahq/types"
-import { Check, ChevronDown, ChevronUp, Code2, Copy, Download, ExternalLink, Eye, Hash } from "lucide-react"
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  CodeXml,
+  Copy,
+  Download,
+  Eye,
+  ChannelIcon,
+  OpenInAppIcon,
+} from "@/components/icons"
 import {
   attachmentContentUrl,
   attachmentsApi,
@@ -260,7 +270,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
                 item.uploaderName,
                 item.streamSlug && (
                   <>
-                    <Hash className="mr-0.5 inline h-3 w-3 align-[-2px]" />
+                    <ChannelIcon className="mr-0.5 inline h-3 w-3 align-[-2px]" />
                     {item.streamSlug}
                   </>
                 ),
@@ -331,7 +341,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
             {source ? (
               <Button size="sm" asChild>
                 <Link to={source.to} onClick={source.onFollow} className="gap-1">
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <OpenInAppIcon className="h-3.5 w-3.5" />
                   {source.kind === "doc" ? "Show in doc" : "Show message"}
                 </Link>
               </Button>
@@ -345,7 +355,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
                 aria-label={rawMode ? "Show rendered preview" : "Show raw source"}
                 className="gap-1"
               >
-                {rawMode ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
+                {rawMode ? <Eye className="h-3.5 w-3.5" /> : <CodeXml className="h-3.5 w-3.5" />}
                 {rawMode ? "Rendered" : "Source"}
               </Button>
             ) : null}

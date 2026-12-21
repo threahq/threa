@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { Anchor, CornerUpLeft } from "lucide-react"
+import { Anchor, CornerUpLeft } from "@/components/icons"
 import { usePanel } from "@/contexts"
 import { useAsideAnchor } from "@/hooks/use-aside-anchor"
 import { useStreamName } from "@/hooks/use-stream-name"

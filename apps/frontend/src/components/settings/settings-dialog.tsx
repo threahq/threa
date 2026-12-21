@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { ChevronDown, LayoutGrid, RotateCcw, Search } from "lucide-react"
+import { ChevronDown, RotateCcw, Search, LayoutDashboard } from "@/components/icons"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -892,7 +892,7 @@ function DesktopNav({
         <SettingsNavLink
           href={getSettingsUrl()}
           active={tab === null && !streamTab}
-          icon={<LayoutGrid className="h-4 w-4" aria-hidden />}
+          icon={<LayoutDashboard className="h-4 w-4" aria-hidden />}
           label="Overview"
           onNavigate={onNavigate}
         />

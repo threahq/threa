@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { RotateCcw } from "lucide-react"
+import { RotateCcw } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { CircleAlert } from "lucide-react"
+import { CircleAlert } from "@/components/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { STREAM_BRIEF_MAX_CHARS, type Stream } from "@threahq/types"

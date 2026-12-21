@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useRouteError, isRouteErrorResponse, Link } from "react-router-dom"
-import { AlertTriangle, Loader2 } from "lucide-react"
+import { TriangleAlert, LoaderCircle } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from "@/components/ui/empty"
 import { ErrorDetails } from "./error-details"
@@ -92,7 +92,7 @@ export function ErrorBoundary() {
         <Empty className="border-0 max-w-md w-full">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <Loader2 className="animate-spin" />
+              <LoaderCircle className="animate-spin" />
             </EmptyMedia>
             <EmptyTitle>Reloading Threa</EmptyTitle>
             <EmptyDescription>Part of the app didn't load. Trying again…</EmptyDescription>
@@ -107,7 +107,7 @@ export function ErrorBoundary() {
       <Empty className="border-0 max-w-md w-full">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <AlertTriangle />
+            <TriangleAlert />
           </EmptyMedia>
           <EmptyTitle>{title}</EmptyTitle>
           <EmptyDescription>{description}</EmptyDescription>

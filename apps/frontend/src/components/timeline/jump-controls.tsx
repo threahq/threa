@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, X } from "lucide-react"
+import { ArrowDown, ArrowUp, X } from "@/components/icons"
 import { RollingNumber } from "@/components/rolling-number"
 import { useCoarsePointer } from "@/hooks/use-pointer"
 import { cn } from "@/lib/utils"

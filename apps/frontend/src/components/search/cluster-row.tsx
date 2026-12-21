@@ -1,6 +1,6 @@
 import { type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { Archive, Brain, Loader2, MessagesSquare, Waypoints } from "lucide-react"
+import { Archive, MemoryIcon, LoaderCircle, Waypoints, MessageSquare } from "@/components/icons"
 import type { SearchRefinement } from "@threahq/types"
 import { RelativeTime } from "@/components/relative-time"
 import { actorTypeFromId } from "@/hooks/use-actors"
@@ -80,7 +80,7 @@ export function ClusterRow({
   const streamName = (
     <>
       {isResolving ? (
-        <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-label="Loading stream" />
+        <LoaderCircle className="h-3 w-3 shrink-0 animate-spin" aria-label="Loading stream" />
       ) : (
         <span className="min-w-0 truncate" data-search-stream-label={cluster.streamId}>
           {label}
@@ -188,7 +188,7 @@ function MemoChip({
       title={result.memo.title}
       className="inline-flex h-5 max-w-full items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
     >
-      <Brain className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <MemoryIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 truncate">{result.memo.title}</span>
     </Link>
   )
@@ -239,7 +239,7 @@ function ConversationHeader({
         )}
         <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[10px] text-muted-foreground/70">
           <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
-            <MessagesSquare className="h-2.5 w-2.5" aria-hidden="true" />
+            <MessageSquare className="h-2.5 w-2.5" aria-hidden="true" />
             {conversation.messageCount} {conversation.messageCount === 1 ? "message" : "messages"}
           </span>
           {names.length > 0 && (

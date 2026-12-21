@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useNavigate } from "react-router-dom"
-import { PenSquare } from "lucide-react"
+import { ComposeIcon } from "@/components/icons"
 import { CompanionModes, StreamTypes, type JSONContent } from "@threahq/types"
 import {
   FloatingComposerShell,
@@ -155,7 +155,7 @@ function NewMessageEmptyState({
       className="grid h-full grid-rows-[1fr_auto_1fr] justify-items-center gap-3 text-balance p-6 text-center md:p-12"
     >
       <EmptyMedia variant="icon" className="mb-0 self-end">
-        <PenSquare />
+        <ComposeIcon />
       </EmptyMedia>
       <EmptyTitle className={SENTENCE_TITLE}>
         Write to{" "}

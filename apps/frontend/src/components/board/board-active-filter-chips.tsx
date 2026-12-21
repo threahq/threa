@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { Tag } from "lucide-react"
+import { Tag } from "@/components/icons"
 import {
   useWorkspaceDmPeers,
   useWorkspaceLabels,

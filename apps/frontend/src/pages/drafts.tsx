@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from "react"
 import { useParams, useNavigate } from "react-router-dom"
-import { Trash2, FileEdit, Bookmark, StickyNote, ListChecks, X } from "lucide-react"
+import { Trash2, QuickNoteIcon, X, DraftIcon, SquareCheckBig } from "@/components/icons"
 import { toast } from "sonner"
 import { CompanionModes } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -133,9 +133,9 @@ export function DraftsPage() {
       const label = draft.isStashed ? draft.preview || draftEmptyBodyLabel(draft.attachmentCount) : draft.displayName
       let icon: React.ComponentType<{ className?: string }>
       if (draft.isStashed) {
-        icon = Bookmark
+        icon = DraftIcon
       } else if (draft.type === "scratchpad" && draft.companionMode === CompanionModes.OFF) {
-        icon = StickyNote
+        icon = QuickNoteIcon
       } else {
         icon = STREAM_ICONS[draft.type]
       }
@@ -223,12 +223,12 @@ export function DraftsPage() {
           <PagePaneHeader
             workspaceId={workspaceId}
             back={{ to: `/w/${workspaceId}`, label: "Back to workspace" }}
-            icon={<FileEdit className="h-5 w-5 shrink-0 text-muted-foreground" />}
+            icon={<DraftIcon className="h-5 w-5 shrink-0 text-muted-foreground" />}
             title="Drafts"
           >
             {!isLoading && drafts.length > 0 && (
               <Button variant="ghost" size="sm" onClick={enterBatchMode} aria-label="Select drafts">
-                <ListChecks className="h-4 w-4 sm:mr-1.5" />
+                <SquareCheckBig className="h-4 w-4 sm:mr-1.5" />
                 <span className="hidden sm:inline">Select</span>
               </Button>
             )}

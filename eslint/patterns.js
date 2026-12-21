@@ -49,6 +49,12 @@ export const primitiveRestrictedImportPattern = {
   message: "INV-14: wrap the primitive in components/ui and import the wrapper.",
 }
 
+export const lucideRestrictedImportPattern = {
+  regex: "^lucide-react$",
+  message:
+    "Import icons from @/components/icons, which gives each concept one glyph (DESIGN.md, Icons). A new glyph or concept goes there first.",
+}
+
 export const floatingUiRestrictedImportPattern = {
   regex: "^@floating-ui/",
   message:

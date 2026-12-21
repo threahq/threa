@@ -1,4 +1,4 @@
-import { Hash } from "lucide-react"
+import { ChannelIcon } from "@/components/icons"
 import { AGENT_OUTCOME_KINDS, type AgentOutcomeKind, type AgentOutcomeState } from "@threahq/types"
 import { RemovableValue } from "@/components/ui/removable-value"
 import { textTabClassName } from "@/components/ui/text-tab"
@@ -44,7 +44,7 @@ function ScopeChip({
 
   return (
     <RemovableValue className="gap-1 text-sm" removeLabel={`Remove ${name ?? "stream"} scope`} onRemove={onRemove}>
-      <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      <ChannelIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span className="max-w-[12rem] truncate">{name ?? "this stream"}</span>
     </RemovableValue>
   )

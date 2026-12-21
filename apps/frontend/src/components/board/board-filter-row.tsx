@@ -1,6 +1,6 @@
 import { useMemo, useState, type ComponentPropsWithoutRef, type ReactNode } from "react"
 import { Link, useLocation, useSearchParams } from "react-router-dom"
-import { Archive, Check, ChevronDown, Pencil, X } from "lucide-react"
+import { Archive, Check, ChevronDown, EditIcon, X } from "@/components/icons"
 import type { BoardScopeStreamType } from "@threahq/types"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useBoardSelection } from "@/hooks/use-board-selection"
@@ -246,7 +246,7 @@ function BoardFilterMenu({ workspaceId, filterCount }: { workspaceId: string; fi
       )}
       <div className="py-1">
         <MenuToggle
-          icon={Pencil}
+          icon={EditIcon}
           label="With drafts"
           active={draftsOn}
           onToggle={() => setParamLists([[BOARD_DRAFTS_PARAM, draftsOn ? [] : [BOARD_DRAFTS_ON]]])}

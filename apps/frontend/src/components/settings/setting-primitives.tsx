@@ -16,17 +16,17 @@ import {
   ChevronRight,
   Info,
   Keyboard,
-  Loader2,
+  LoaderCircle,
   Lock,
   Monitor,
   MonitorSmartphone,
   Plus,
   Smartphone,
   TriangleAlert,
-  User,
+  UserIcon,
   X,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
@@ -365,7 +365,7 @@ export function SettingStateAction({
 }
 
 export function OnlyYouBadge() {
-  return <SettingBadge icon={User}>Only you</SettingBadge>
+  return <SettingBadge icon={UserIcon}>Only you</SettingBadge>
 }
 
 export function SettingsSection({
@@ -1375,7 +1375,7 @@ export function SaveIndicator({ state }: { state: SaveState }) {
     <span role="status" className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
       {state.kind === "saving" && (
         <>
-          <Loader2 aria-hidden className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
+          <LoaderCircle aria-hidden className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
           <span className="sr-only">Saving</span>
         </>
       )}

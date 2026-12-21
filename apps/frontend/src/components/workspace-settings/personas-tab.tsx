@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { toast } from "sonner"
 import { Link } from "react-router-dom"
-import { Pencil } from "lucide-react"
+import { EditIcon } from "@/components/icons"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { PersonaListAvatar } from "@/components/persona-avatar"
@@ -65,7 +65,7 @@ export function PersonasTab({ workspaceId }: PersonasTabProps) {
               aria-label={`Edit ${persona.name}`}
               className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0", SETTING_CONTROL_HEIGHT)}
             >
-              <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden />
+              <EditIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
               Edit
             </Link>
           </li>

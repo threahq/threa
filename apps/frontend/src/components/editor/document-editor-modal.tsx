@@ -11,11 +11,11 @@ import {
   Braces,
   List,
   ListOrdered,
-  ListChecks,
   Heading1,
   Heading2,
   Heading3,
-} from "lucide-react"
+  ListTodo,
+} from "@/components/icons"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -330,7 +330,7 @@ export function DocumentEditorModal({
             />
             <ToolbarButton
               onAction={() => editor?.chain().focus().toggleTaskList().run()}
-              icon={ListChecks}
+              icon={ListTodo}
               label="Checklist"
               isActive={editor?.isActive("taskList")}
             />

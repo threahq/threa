@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { ArrowLeft, Send, X } from "lucide-react"
+import { BackIcon, Send, X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { MessageComposer, type ComposerControlHandle } from "@/components/composer"
 import { appendAgentBlockNode, type AgentBlockData } from "@/components/timeline/agent-block-context"
@@ -57,7 +57,7 @@ export function AsideDraftEditor({
             disabled={busy}
             onClick={() => void leave()}
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <BackIcon className="h-3.5 w-3.5" />
           </Button>
         )}
         <span className={ASIDE_LABEL}>Draft</span>

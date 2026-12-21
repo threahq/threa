@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useId, type KeyboardEvent, type ReactNode, type Ref } from "react"
-import { Loader2, CheckCircle2, XCircle } from "lucide-react"
+import { LoaderCircle, CircleCheck, CircleX } from "@/components/icons"
 import { streamsApi } from "@/api/streams"
 import { Input } from "@/components/ui/input"
 import { SETTING_CONTROL_HEIGHT, SettingFieldError } from "@/components/settings/setting-primitives"
@@ -144,12 +144,15 @@ export function ChannelSlugInput({
         <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center">
           {shownStatus === "idle" && indicator}
           {shownStatus === "checking" && (
-            <Loader2 aria-hidden className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
+            <LoaderCircle
+              aria-hidden
+              className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none"
+            />
           )}
           {shownStatus === "available" && (
-            <CheckCircle2 aria-hidden className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CircleCheck aria-hidden className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           )}
-          {error && <XCircle aria-hidden className="h-4 w-4 text-destructive" />}
+          {error && <CircleX aria-hidden className="h-4 w-4 text-destructive" />}
         </span>
       </div>
       {error && <SettingFieldError id={errorId}>{error}</SettingFieldError>}

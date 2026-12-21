@@ -16,7 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { ArrowLeft, Archive, ArchiveRestore, Upload } from "lucide-react"
+import { BackIcon, Archive, ArchiveRestore, Upload } from "@/components/icons"
 import {
   SETTING_CONTROL_HEIGHT,
   SettingActions,
@@ -104,7 +104,7 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
 
   const backButton = (
     <Button variant="ghost" size="icon" onClick={onBack} aria-label="Back to bots" className={SETTING_ICON_BUTTON}>
-      <ArrowLeft aria-hidden />
+      <BackIcon aria-hidden />
     </Button>
   )
 

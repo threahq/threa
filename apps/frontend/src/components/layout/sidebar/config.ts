@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react"
+import { type LucideIcon } from "@/components/icons"
 import { StreamTypes } from "@threahq/types"
 import { STREAM_ICONS } from "@/lib/stream-visuals"
 import type { SectionKey, UrgencyLevel } from "./types"

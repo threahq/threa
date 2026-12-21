@@ -1,5 +1,5 @@
 import { Fragment, memo, useMemo, type ReactNode } from "react"
-import { CheckCheck, Inbox, ListX } from "lucide-react"
+import { CheckCheck, Inbox, ListX } from "@/components/icons"
 import { useSidebarControls, type CollapseState } from "@/contexts"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"

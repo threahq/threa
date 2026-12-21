@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import { useNavigate } from "react-router-dom"
-import { ArrowLeft, Brain, Search as SearchIcon } from "lucide-react"
+import { BackIcon, MemoryIcon, Search as SearchIcon } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { SidebarShell } from "@/components/layout/sidebar/sidebar-shell"
 import { StreamLoadingIndicator } from "@/components/loading"
@@ -158,7 +158,7 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
                   onClick={closeSearch}
                   aria-label="Back to streams"
                 >
-                  <ArrowLeft className="h-4 w-4" />
+                  <BackIcon className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom">Back to streams (esc)</TooltipContent>
@@ -229,7 +229,7 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
                 {searchText.trim().length > 0 && (
                   <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" asChild>
                     <Link to={exploreHref}>
-                      <Brain className="h-3.5 w-3.5" />
+                      <MemoryIcon className="h-3.5 w-3.5" />
                       Search memory
                     </Link>
                   </Button>

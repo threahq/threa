@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback, type KeyboardEvent } from "react"
-import { Search, X, ChevronUp, ChevronDown, Loader2 } from "lucide-react"
+import { Search, X, ChevronUp, ChevronDown, LoaderCircle } from "@/components/icons"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -107,7 +107,7 @@ export function StreamSearchBar({ search, isNavigating, onClose, onNavigate }: S
             {search.activeMatchIndex + 1}/{search.matchCount}
           </span>
         )}
-        {(search.isSearching || isNavigating) && <Loader2 className="h-3 w-3 animate-spin" />}
+        {(search.isSearching || isNavigating) && <LoaderCircle className="h-3 w-3 animate-spin" />}
         {hasQuery && !search.isSearching && search.hasSearched && search.matchCount === 0 && <span>No results</span>}
       </div>
 

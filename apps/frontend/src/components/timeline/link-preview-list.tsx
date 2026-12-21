@@ -1,7 +1,7 @@
 import type { GalleryItem } from "@/components/image-gallery"
 import { linkPreviewImageItem } from "@/components/gallery/link-preview-gallery-id"
 import { Component, useState, useCallback, useEffect, useMemo, type ReactNode } from "react"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { linkPreviewsApi } from "@/api"
 import { cn } from "@/lib/utils"

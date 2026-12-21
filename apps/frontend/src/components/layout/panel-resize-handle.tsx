@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react"
-import { GripHorizontal, GripVertical } from "lucide-react"
+import { GripHorizontal, GripVertical } from "@/components/icons"
 import { cn } from "@/lib/utils"
 
 interface PanelResizeHandleProps {

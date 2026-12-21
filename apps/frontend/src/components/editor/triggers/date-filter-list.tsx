@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useState, useImperativeHandle, useEffect, useRef } from "react"
 import { formatISODate } from "@/lib/dates"
-import { Calendar as CalendarIcon } from "lucide-react"
+import { Calendar as CalendarIcon } from "@/components/icons"
 import { Calendar } from "@/components/ui/calendar"
 import { useFloating, offset, flip, shift, autoUpdate } from "@floating-ui/react"
 import { cn } from "@/lib/utils"

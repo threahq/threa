@@ -7,7 +7,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
-import { FileEdit, FilePlus, Trash2 } from "lucide-react"
+import { FilePlus, Trash2, DraftIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { useNavigate } from "react-router-dom"
 import { requestConversationReplyOpen } from "@/stores/conversation-reply-open-store"
@@ -228,7 +228,7 @@ export function StashedDraftsPicker({
                 disabled={controlsDisabled}
                 onPointerDown={size === "fab" ? (e) => e.preventDefault() : undefined}
               >
-                <FileEdit className={triggerIconClass} />
+                <DraftIcon className={triggerIconClass} />
                 {count > 0 && (
                   <span
                     className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-muted-foreground/60 pointer-events-none"

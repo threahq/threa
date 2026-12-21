@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { History, RotateCcw } from "lucide-react"
+import { History, RotateCcw } from "@/components/icons"
 import { toast } from "sonner"
 import type { PersonaConfigPatch, PersonaConfigRevision, PersonaKind } from "@threahq/types"
 import { ApiError } from "@/api/client"

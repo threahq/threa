@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { PenSquare, StickyNote } from "lucide-react"
+import { QuickNoteIcon, ScratchpadIcon } from "@/components/icons"
 import { StreamTypes, type StreamType } from "@threahq/types"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -28,8 +28,13 @@ interface NewOption {
 }
 
 const NEW_OPTIONS: NewOption[] = [
-  { value: NEW_SCRATCHPAD, label: "New scratchpad", hint: "talk to an agent", icon: <PenSquare className="h-4 w-4" /> },
-  { value: NEW_QUICK_NOTE, label: "New quick note", hint: "just you", icon: <StickyNote className="h-4 w-4" /> },
+  {
+    value: NEW_SCRATCHPAD,
+    label: "New scratchpad",
+    hint: "talk to an agent",
+    icon: <ScratchpadIcon className="h-4 w-4" />,
+  },
+  { value: NEW_QUICK_NOTE, label: "New quick note", hint: "just you", icon: <QuickNoteIcon className="h-4 w-4" /> },
 ]
 
 const TYPE_GROUPS: { type: StreamType; heading: string }[] = [

@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react"
-import { MessageSquare, MessagesSquare, Globe, Lock } from "lucide-react"
+import { MessageSquare, Globe, Lock, ConversationIcon } from "@/components/icons"
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react"
 import { useParams } from "react-router-dom"
 import { InAppLinkChip } from "@/components/in-app-link/in-app-link-chip"
@@ -91,7 +91,7 @@ function ConversationChipView({
     if (resolvedName && !attrs.name) stampName(resolvedName)
   }, [resolvedName, attrs.name, stampName])
 
-  let icon = MessagesSquare
+  let icon = ConversationIcon
   if (data?.accessTier === "cross_workspace") icon = Globe
   else if (data?.accessTier === "private" || (conversation?.accessTier === "full" && titleDetails.isE2e)) icon = Lock
   const label = conversationChipLabel({

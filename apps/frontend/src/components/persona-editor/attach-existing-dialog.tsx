@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { Loader2, Search } from "lucide-react"
+import { LoaderCircle, Search } from "@/components/icons"
 import { toast } from "sonner"
 import {
   categoryFromMime,
@@ -109,7 +109,7 @@ export function AttachExistingDialog({ workspaceId, personaId, open, onOpenChang
                 className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-background/60 text-sm text-muted-foreground"
                 data-testid="attach-existing-pending"
               >
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
                 Attaching…
               </div>
             )}

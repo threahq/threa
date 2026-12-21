@@ -3,16 +3,16 @@ import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
 import {
   MessageSquare,
-  MessagesSquare,
-  Hash,
-  Brain,
+  ChannelIcon,
+  MemoryIcon,
   Lock,
   Globe,
-  ArrowUpRight,
-  CheckCircle2,
-  TerminalSquare,
+  OpenInAppIcon,
+  CircleCheck,
+  SquareTerminal,
   X,
-} from "lucide-react"
+  ConversationIcon,
+} from "@/components/icons"
 import { streamTypeIcon } from "@/lib/stream-visuals"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -265,14 +265,19 @@ function StreamLinkCard({
 
   if (data.accessTier === "cross_workspace") {
     return (
-      <MinimalCard kindIcon={<Hash />} kindLabel="Conversation" label="In another workspace" onDismiss={onDismiss} />
+      <MinimalCard
+        kindIcon={<ChannelIcon />}
+        kindLabel="Conversation"
+        label="In another workspace"
+        onDismiss={onDismiss}
+      />
     )
   }
 
   if (data.accessTier === "private") {
     return (
       <MinimalCard
-        kindIcon={<Hash />}
+        kindIcon={<ChannelIcon />}
         kindLabel="Conversation"
         bodyIcon={<Lock />}
         label="Private conversation"
@@ -325,7 +330,7 @@ function MemoLinkCard({
   if (data.accessTier === "cross_workspace") {
     return (
       <MinimalCard
-        kindIcon={<Brain />}
+        kindIcon={<MemoryIcon />}
         kindLabel="Memory"
         label="In another workspace"
         variant="memo"
@@ -338,7 +343,7 @@ function MemoLinkCard({
   if (data.accessTier === "private") {
     return (
       <MinimalCard
-        kindIcon={<Brain />}
+        kindIcon={<MemoryIcon />}
         kindLabel="Memory"
         bodyIcon={<Lock />}
         label="From a private conversation"
@@ -354,7 +359,7 @@ function MemoLinkCard({
     <CardBody className={reserve ? CARD_BODY_MEMO : undefined}>
       <div className="flex items-start gap-3">
         <IconTile>
-          <Brain />
+          <MemoryIcon />
         </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -370,7 +375,7 @@ function MemoLinkCard({
           )}
           {data.sourceStreamName && (
             <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-              <Hash className="h-3 w-3 shrink-0" />
+              <ChannelIcon className="h-3 w-3 shrink-0" />
               From #{data.sourceStreamName}
             </span>
           )}
@@ -389,7 +394,7 @@ function MemoLinkCard({
 const CONVERSATION_MAX_AVATARS = 5
 
 function conversationStatusBadge(status?: ConversationStatus): ReactNode {
-  if (status === "resolved") return <MetaBadge icon={<CheckCircle2 />}>Resolved</MetaBadge>
+  if (status === "resolved") return <MetaBadge icon={<CircleCheck />}>Resolved</MetaBadge>
   if (status === "stalled") return <MetaBadge>Stalled</MetaBadge>
   return null
 }
@@ -414,7 +419,7 @@ function ConversationLinkCard({
   if (data.accessTier === "cross_workspace") {
     return (
       <MinimalCard
-        kindIcon={<MessagesSquare />}
+        kindIcon={<ConversationIcon />}
         kindLabel="Conversation"
         label="In another workspace"
         variant="conversation"
@@ -427,7 +432,7 @@ function ConversationLinkCard({
   if (data.accessTier === "private") {
     return (
       <MinimalCard
-        kindIcon={<MessagesSquare />}
+        kindIcon={<ConversationIcon />}
         kindLabel="Conversation"
         bodyIcon={<Lock />}
         label="Private conversation"
@@ -448,7 +453,7 @@ function ConversationLinkCard({
     <CardBody className={reserve ? CARD_BODY_CONVERSATION : undefined}>
       <div className="flex items-start gap-3">
         <IconTile>
-          <MessagesSquare />
+          <ConversationIcon />
         </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -525,7 +530,7 @@ function DelegationLinkCard({
   if (data.accessTier === "cross_workspace") {
     return (
       <MinimalCard
-        kindIcon={<TerminalSquare />}
+        kindIcon={<SquareTerminal />}
         kindLabel="Delegation"
         label="In another workspace"
         variant="delegation"
@@ -538,7 +543,7 @@ function DelegationLinkCard({
   if (data.accessTier === "private") {
     return (
       <MinimalCard
-        kindIcon={<TerminalSquare />}
+        kindIcon={<SquareTerminal />}
         kindLabel="Delegation"
         bodyIcon={<Lock />}
         label="Private delegation"
@@ -559,7 +564,7 @@ function DelegationLinkCard({
     <CardBody className={reserve ? CARD_BODY_DELEGATION : undefined}>
       <div className="flex items-start gap-3">
         <IconTile>
-          <TerminalSquare />
+          <SquareTerminal />
         </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -610,7 +615,7 @@ function CardHeader({ label, onDismiss }: { label: string; onDismiss?: () => voi
   return (
     <>
       <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
-      <ArrowUpRight className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />
+      <OpenInAppIcon className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />
       <DismissButton onDismiss={onDismiss} />
     </>
   )

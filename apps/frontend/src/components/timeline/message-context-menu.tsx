@@ -1,6 +1,6 @@
 import { memo, useRef, useState, type ReactNode } from "react"
 import type { SavedMessageView } from "@threahq/types"
-import { EllipsisVertical } from "lucide-react"
+import { OverflowIcon } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenuContent,
@@ -60,7 +60,7 @@ export const MessageContextMenu = memo(function MessageContextMenu({
           className="h-6 w-6 shadow-sm hover:border-primary/30 text-muted-foreground shrink-0"
           aria-label="Message actions"
         >
-          <EllipsisVertical className="h-3.5 w-3.5" />
+          <OverflowIcon className="h-3.5 w-3.5" />
         </Button>
       }
     >

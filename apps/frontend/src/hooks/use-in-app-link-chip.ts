@@ -1,5 +1,5 @@
 import { useMemo, type ComponentType } from "react"
-import { Hash, MessageSquare, Lock, Globe } from "lucide-react"
+import { ChannelIcon, MessageSquare, Lock, Globe } from "@/components/icons"
 import { useLiveQuery } from "dexie-react-hooks"
 import type { MessageLinkPreviewData } from "@threahq/types"
 import { db } from "@/db"
@@ -153,6 +153,6 @@ export function useInAppLinkChip({
     if (data?.kind === "stream" && data.streamName) {
       return { status: "resolved", ...streamChipParts(data.streamType, data.streamName) }
     }
-    return { status: "resolved", icon: Hash, label: "Conversation" }
+    return { status: "resolved", icon: ChannelIcon, label: "Conversation" }
   }, [localName, loading, data, cachedType, isMessage, cachedMessageEvent, actors, dmPeers, streamId, currentUserId])
 }

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react"
-import { Check } from "lucide-react"
+import { Check } from "@/components/icons"
 import { CommandItem } from "@/components/ui/command"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { deviceTimezone } from "@/lib/dates"

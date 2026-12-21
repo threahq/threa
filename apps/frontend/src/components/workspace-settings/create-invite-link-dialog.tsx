@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useActionMutation } from "@/hooks/use-action-mutation"
-import { Link as LinkIcon } from "lucide-react"
+import { Link as LinkIcon } from "@/components/icons"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,

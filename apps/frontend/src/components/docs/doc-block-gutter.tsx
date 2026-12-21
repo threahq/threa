@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import type { Editor } from "@tiptap/react"
-import { MessageSquare, MessageSquarePlus } from "lucide-react"
+import { MessageSquare, MessageSquarePlus } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { createDraftPanelId, usePanel } from "@/contexts"
 import { useLatest } from "@/hooks/use-latest"

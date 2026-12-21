@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { StreamTypes, type AsideAnchoredEventPayload, type StreamEvent } from "@threahq/types"
 import { useWorkspaceStreams, useWorkspaceUnreadState, type CachedUnreadState } from "@/stores/workspace-store"
 import { useAgentActivityForStream } from "@/stores/agent-activity-store"
@@ -71,7 +71,7 @@ export function AsideAnchorEvent({ event, workspaceId }: AsideAnchorEventProps) 
       )}
     >
       {attention === "working" ? (
-        <Loader2 className="h-3 w-3 shrink-0 animate-spin text-muted-foreground/70" aria-hidden />
+        <LoaderCircle className="h-3 w-3 shrink-0 animate-spin text-muted-foreground/70" aria-hidden />
       ) : (
         <AsideGlyph
           className={cn(

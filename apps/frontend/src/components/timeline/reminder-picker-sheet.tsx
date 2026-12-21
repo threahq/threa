@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Bell, BellOff, Calendar as CalendarIcon, ChevronLeft, Clock } from "lucide-react"
+import { Bell, BellOff, Calendar as CalendarIcon, Clock, BackIcon } from "@/components/icons"
 import { toast } from "sonner"
 import type { SavedMessageView } from "@threahq/types"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
@@ -115,7 +115,7 @@ export function ReminderPickerSheet({
                   onClick={() => setMode("presets")}
                   aria-label="Back to presets"
                 >
-                  <ChevronLeft className="h-5 w-5" />
+                  <BackIcon className="h-5 w-5" />
                 </Button>
               )}
               <DrawerTitle className="text-lg font-semibold">{resolveTitle(mode, saved)}</DrawerTitle>

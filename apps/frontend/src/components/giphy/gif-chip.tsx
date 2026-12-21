@@ -1,5 +1,5 @@
 import { type ReactNode } from "react"
-import { Film } from "lucide-react"
+import { Film } from "@/components/icons"
 import { cn } from "@/lib/utils"
 
 export function GifChip({ label, className }: { label: ReactNode; className?: string }) {

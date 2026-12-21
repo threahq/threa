@@ -14,13 +14,13 @@ import {
   ChevronRight,
   PanelRightClose,
   PanelRightOpen,
-  Loader2,
+  LoaderCircle,
   Play,
   FileText,
   Globe,
-  Code2,
+  CodeXml,
   Eye,
-} from "lucide-react"
+} from "@/components/icons"
 import { TopbarLoadingIndicator } from "@/components/layout/topbar-loading-indicator"
 import { downloadAttachment, copyImage } from "@/lib/image-utils"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -362,7 +362,7 @@ function GalleryThumbnailContent({ item }: { item: GalleryItem }) {
   if (!sidebarSrc) {
     return (
       <div className="w-full h-20 flex items-center justify-center bg-white/5">
-        <Loader2 className="h-4 w-4 animate-spin text-white/40" />
+        <LoaderCircle className="h-4 w-4 animate-spin text-white/40" />
       </div>
     )
   }
@@ -926,7 +926,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
               onClick={() => setRawMode((v) => !v)}
               aria-pressed={rawMode}
             >
-              {rawMode ? <Eye className="h-5 w-5" /> : <Code2 className="h-5 w-5" />}
+              {rawMode ? <Eye className="h-5 w-5" /> : <CodeXml className="h-5 w-5" />}
               <span className="sr-only">{rawMode ? "Show rendered preview" : "Show raw source"}</span>
             </Button>
           )}

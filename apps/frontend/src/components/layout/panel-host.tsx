@@ -28,7 +28,7 @@ import {
   RevealParticipant,
   useRevealReady,
 } from "@/contexts"
-import { Minimize2 } from "lucide-react"
+import { Minimize2 } from "@/components/icons"
 import {
   Pane,
   PaneDropIndicator,

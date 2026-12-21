@@ -3,7 +3,7 @@ import { useStorageReconnecting } from "@/auth/account-scope"
 import { useCoordinatedLoading, useRetrySocketConnection, useSocketStatus } from "@/contexts"
 import { Button } from "@/components/ui/button"
 import { usePageActivity } from "@/hooks/use-page-activity"
-import { WifiOff, Loader2 } from "lucide-react"
+import { WifiOff, LoaderCircle } from "@/components/icons"
 import { cn } from "@/lib/utils"
 
 const UNSTABLE_STATE_DELAY_MS = 3000
@@ -83,7 +83,7 @@ export function ConnectionStatus() {
         )}
       >
         {state === "reconnecting" || state === "storage" ? (
-          <Loader2 aria-hidden="true" className="h-3 w-3 shrink-0 animate-spin" />
+          <LoaderCircle aria-hidden="true" className="h-3 w-3 shrink-0 animate-spin" />
         ) : (
           <WifiOff
             aria-hidden="true"

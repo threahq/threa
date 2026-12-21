@@ -11,7 +11,7 @@ import {
   type DragEvent,
   type RefObject,
 } from "react"
-import { Ban, Paperclip } from "lucide-react"
+import { Ban, Paperclip } from "@/components/icons"
 import { useCurrentPane, usePanel } from "@/contexts"
 import {
   STREAM_DRAG_TYPE,

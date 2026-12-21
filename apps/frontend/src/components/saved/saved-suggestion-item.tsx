@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { Check, X } from "lucide-react"
+import { Check, X } from "@/components/icons"
 import type { SavedSuggestionView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { useStreamName } from "@/hooks/use-stream-name"

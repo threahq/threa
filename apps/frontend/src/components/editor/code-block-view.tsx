@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react"
 import type { Editor } from "@tiptap/core"
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from "@tiptap/react"
-import { Check, ChevronDown, Code } from "lucide-react"
+import { Check, ChevronDown, Code } from "@/components/icons"
 import { CODE_LANGUAGES_BY_LABEL, formatCodeLanguage, normalizeCodeLanguage } from "@threahq/types"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { cn } from "@/lib/utils"

@@ -1,5 +1,5 @@
 import type { RefObject } from "react"
-import { Maximize, PanelRight, PictureInPicture2, type LucideIcon } from "lucide-react"
+import { Maximize, PanelRight, PictureInPicture2, type LucideIcon } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,

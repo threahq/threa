@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { PlainTextPanel } from "./text-viewer"
 import { useTextContent } from "./use-text-content"
@@ -17,11 +17,11 @@ export function MarkdownViewer({ url, filename, rawMode = false, variant = "gall
   if (!url || (content === null && !error)) {
     return isInline ? (
       <div className="flex h-32 w-full items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        <LoaderCircle className="h-5 w-5 animate-spin text-muted-foreground" />
       </div>
     ) : (
       <div className="absolute inset-0 flex items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-white/50" />
+        <LoaderCircle className="h-6 w-6 animate-spin text-white/50" />
       </div>
     )
   }

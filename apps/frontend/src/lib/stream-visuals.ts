@@ -1,14 +1,14 @@
 import {
   Bell,
   File,
-  FileEdit,
-  Hash,
+  ScratchpadIcon,
+  ChannelIcon,
   MessageSquareDashed,
-  MessageSquareText,
-  User,
+  ThreadIcon,
+  UserIcon,
   UsersRound,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import { STREAM_TYPES, StreamTypes, type StreamType, type Visibility } from "@threahq/types"
 
 export const GuestPublicIcon = UsersRound
@@ -20,23 +20,21 @@ export const VISIBILITY_LABELS: Record<Visibility, string> = {
 }
 
 export const STREAM_ICONS: Record<StreamType, LucideIcon> = {
-  [StreamTypes.SCRATCHPAD]: FileEdit,
-  [StreamTypes.CHANNEL]: Hash,
-  [StreamTypes.DM]: User,
-  [StreamTypes.THREAD]: MessageSquareText,
+  [StreamTypes.SCRATCHPAD]: ScratchpadIcon,
+  [StreamTypes.CHANNEL]: ChannelIcon,
+  [StreamTypes.DM]: UserIcon,
+  [StreamTypes.THREAD]: ThreadIcon,
   [StreamTypes.SYSTEM]: Bell,
   [StreamTypes.ASIDE]: MessageSquareDashed,
   [StreamTypes.DOC]: File,
 }
-
-const FALLBACK_STREAM_ICON = MessageSquareText
 
 function isStreamType(type: string | undefined): type is StreamType {
   return STREAM_TYPES.some((known) => known === type)
 }
 
 export function streamTypeIcon(type: string | undefined): LucideIcon {
-  return isStreamType(type) ? STREAM_ICONS[type] : FALLBACK_STREAM_ICON
+  return isStreamType(type) ? STREAM_ICONS[type] : ThreadIcon
 }
 
 export interface StreamTypeVisual {

@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { CornerDownRight, GitBranch, ArrowRight, MoveRight, ChevronDown, ChevronUp, Scissors } from "lucide-react"
+import { CornerDownRight, GitBranch, ArrowRight, MoveRight, ChevronDown, ChevronUp, Scissors } from "@/components/icons"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { usePanel, createConversationPanelId } from "@/contexts"
 import {

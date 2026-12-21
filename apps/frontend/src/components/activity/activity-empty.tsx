@@ -1,4 +1,4 @@
-import { Bell } from "lucide-react"
+import { Bell } from "@/components/icons"
 
 interface ActivityEmptyProps {
   isFiltered: boolean

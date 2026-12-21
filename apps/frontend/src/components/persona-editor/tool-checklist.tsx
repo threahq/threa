@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { Info } from "lucide-react"
+import { Info } from "@/components/icons"
 import {
   AGENT_TOOL_NAMES,
   AgentToolNames,

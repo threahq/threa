@@ -1,4 +1,4 @@
-import { AlertCircle, Filter, Inbox } from "lucide-react"
+import { CircleAlert, Funnel, Inbox } from "@/components/icons"
 import { OUTCOME_KIND_PLURAL } from "@/lib/agent-outcomes/items"
 import { Button } from "@/components/ui/button"
 import type { OutcomesFilters } from "./use-outcomes-url-state"
@@ -14,8 +14,8 @@ interface OutcomesEmptyProps {
 
 const CHROME: Record<EmptyKind, { icon: typeof Inbox; accent: string }> = {
   empty: { icon: Inbox, accent: "bg-primary/10 text-primary" },
-  "filtered-empty": { icon: Filter, accent: "bg-muted text-muted-foreground" },
-  error: { icon: AlertCircle, accent: "bg-destructive/10 text-destructive" },
+  "filtered-empty": { icon: Funnel, accent: "bg-muted text-muted-foreground" },
+  error: { icon: CircleAlert, accent: "bg-destructive/10 text-destructive" },
 }
 
 const FIXED_COPY: Record<"empty" | "error", { title: string; body: string }> = {

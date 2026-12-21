@@ -1,5 +1,5 @@
 import { useCallback } from "react"
-import { Pencil, RotateCcw, Trash2 } from "lucide-react"
+import { EditIcon, RotateCcw, Trash2 } from "@/components/icons"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { Separator } from "@/components/ui/separator"
 import { MarkdownContent } from "@/components/ui/markdown-content"
@@ -62,7 +62,7 @@ export function UnsentMessageActionDrawer({
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm active:bg-muted/80 transition-colors"
             onClick={() => handleAction(onEdit)}
           >
-            <Pencil className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
+            <EditIcon className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
             <span>Edit</span>
           </button>
           <Separator className="mx-3 my-1 w-auto bg-border/50" />

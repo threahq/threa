@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { toast } from "sonner"
-import { Check, Loader2, TimerOff, X } from "lucide-react"
+import { Check, LoaderCircle, TimerOff, X } from "@/components/icons"
 import {
   AgentApprovalOptionIds,
   DECISION_NOTE_MAX_CHARS,
@@ -304,7 +304,7 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                           : "h-auto cursor-default gap-1.5 px-1 py-0.5 text-foreground hover:bg-transparent hover:text-foreground [&_svg]:size-3.5"
                       )}
                     >
-                      {pendingOptionId === option.id && <Loader2 className="animate-spin" aria-hidden="true" />}
+                      {pendingOptionId === option.id && <LoaderCircle className="animate-spin" aria-hidden="true" />}
                       {!open && !pendingOptionId && <OutcomeIcon className={outcomeIconClass} aria-hidden="true" />}
                       {!open && <span className="sr-only">Chosen:</span>}
                       {!open && " "}

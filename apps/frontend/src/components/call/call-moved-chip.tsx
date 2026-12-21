@@ -1,4 +1,4 @@
-import { PhoneForwarded, PhoneOff, X, type LucideIcon } from "lucide-react"
+import { PhoneForwarded, PhoneOff, X, type LucideIcon } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { setDisplacedCall, type DisplacedCallReason } from "@/stores/call-store"
 import { useCallLaunch } from "./call-launch-context"

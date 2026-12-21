@@ -1,4 +1,4 @@
-import { Archive, ArrowUp, Mic, Plus, Type, type LucideIcon } from "lucide-react"
+import { Archive, ArrowUp, Mic, Plus, Type, type LucideIcon } from "@/components/icons"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
 import { cn } from "@/lib/utils"
 import { COLLAPSED_COMPOSER_ROW, COMPOSER_FRAME } from "./collapsed-composer-bar"

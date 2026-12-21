@@ -1,5 +1,5 @@
 import { type ReactNode } from "react"
-import { BookOpen } from "lucide-react"
+import { BookOpen } from "@/components/icons"
 import { cn } from "@/lib/utils"
 
 export function MemoChip({ label, className }: { label: ReactNode; className?: string }) {

@@ -1,30 +1,29 @@
 import {
-  MessageSquareReply,
+  ReplyIcon,
   Quote,
-  Pencil,
+  EditIcon,
   Trash2,
   History,
   Link2,
-  Bookmark,
+  SavedIcon,
   BookmarkX,
   Bell,
   Share2,
   CornerDownRight,
-  Layers,
-  ListChecks,
+  ConversationIcon,
   ListTree,
   CheckCheck,
   CircleDot,
   Tag,
-  ArrowUpRight,
+  OpenInAppIcon,
   PanelRight,
   GitBranch,
   FolderInput,
   Check,
   MessageSquareDashed,
   TextCursorInput,
-  Settings2,
-} from "lucide-react"
+  SettingsIcon,
+} from "@/components/icons"
 import { toast } from "sonner"
 import type { JSONContent } from "@threahq/types"
 import type { QuoteSelection } from "@/lib/quote-selection"
@@ -124,7 +123,7 @@ export const messageActions: MessageAction[] = [
   {
     id: "view-in-stream",
     label: (ctx) => ctx.viewInStream?.label ?? "View in channel",
-    icon: ArrowUpRight,
+    icon: OpenInAppIcon,
     when: (ctx) => !!ctx.viewInStream,
     getHref: (ctx) => ctx.viewInStream?.href,
   },
@@ -138,7 +137,7 @@ export const messageActions: MessageAction[] = [
   {
     id: "edit-message",
     label: "Edit message",
-    icon: Pencil,
+    icon: EditIcon,
     when: (ctx) =>
       ctx.actorType === "user" &&
       !!ctx.authorId &&
@@ -157,7 +156,7 @@ export const messageActions: MessageAction[] = [
   {
     id: "reply-in-thread",
     label: "Reply in thread",
-    icon: MessageSquareReply,
+    icon: ReplyIcon,
     groupId: "reply",
     when: (ctx) => !ctx.isThreadParent && !ctx.awaitingServerId && !ctx.sharedCopy,
     getHref: (ctx) => ctx.getReplyUrl(),
@@ -173,7 +172,7 @@ export const messageActions: MessageAction[] = [
   {
     id: "reply-in-conversation",
     label: "Reply in conversation",
-    icon: Layers,
+    icon: ConversationIcon,
     groupId: "reply",
     when: (ctx) => ctx.e2eEnabled !== true && !!ctx.onReplyInConversation,
     action: (ctx) => ctx.onReplyInConversation?.(),
@@ -226,7 +225,7 @@ export const messageActions: MessageAction[] = [
   {
     id: "save-message",
     label: "Save for later",
-    icon: Bookmark,
+    icon: SavedIcon,
     groupId: "save",
     when: (ctx) => !!ctx.onToggleSave && !ctx.isSaved,
     action: (ctx) => ctx.onToggleSave?.(),
@@ -277,14 +276,14 @@ export const messageActions: MessageAction[] = [
   {
     id: "reassign-conversation",
     label: "Move to conversation…",
-    icon: Layers,
+    icon: ConversationIcon,
     when: (ctx) => !!ctx.onReassignConversation,
     action: (ctx) => ctx.onReassignConversation?.(),
   },
   {
     id: "split-conversation",
     label: "Move messages to conversation…",
-    icon: ListChecks,
+    icon: FolderInput,
     when: (ctx) => !!ctx.onSplitConversation,
     action: (ctx) => ctx.onSplitConversation?.(),
   },
@@ -335,7 +334,7 @@ export const messageActions: MessageAction[] = [
   {
     id: "long-message-settings",
     label: "Long message settings",
-    icon: Settings2,
+    icon: SettingsIcon,
     separatorBefore: true,
     when: (ctx) => !!ctx.getSettingsUrl && !!ctx.isLongMessage?.(),
     getHref: (ctx) => ctx.getSettingsUrl && settingHref(ctx.getSettingsUrl, "message-collapse"),
@@ -343,7 +342,7 @@ export const messageActions: MessageAction[] = [
   {
     id: "link-preview-settings",
     label: "Link preview settings",
-    icon: Settings2,
+    icon: SettingsIcon,
     separatorBefore: (ctx) => !ctx.isLongMessage?.(),
     when: (ctx) => !!ctx.getSettingsUrl && !!ctx.hasLinkPreviews,
     getHref: (ctx) => ctx.getSettingsUrl && settingHref(ctx.getSettingsUrl, "link-preview-count"),
@@ -351,7 +350,7 @@ export const messageActions: MessageAction[] = [
   {
     id: "code-block-settings",
     label: "Code block settings",
-    icon: Settings2,
+    icon: SettingsIcon,
     separatorBefore: (ctx) => !ctx.isLongMessage?.() && !ctx.hasLinkPreviews,
     when: (ctx) => !!ctx.getSettingsUrl && !!ctx.hasCodeBlocks?.(),
     getHref: (ctx) => ctx.getSettingsUrl && settingHref(ctx.getSettingsUrl, "code-collapse"),

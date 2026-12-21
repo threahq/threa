@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react"
-import { ChevronDown, ChevronUp } from "lucide-react"
+import { ChevronDown, ChevronUp } from "@/components/icons"
 import {
   DEFAULT_MESSAGE_COLLAPSE_AT_HEIGHT,
   DEFAULT_MESSAGE_COLLAPSE_TO_HEIGHT,

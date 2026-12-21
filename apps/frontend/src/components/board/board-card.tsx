@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import type { RefObject } from "react"
 import { Link } from "react-router-dom"
 import type { VirtualizerHandle } from "virtua"
-import { Check, ChevronDown, ChevronRight, CircleCheck, PanelRight } from "lucide-react"
+import { Check, ChevronDown, ChevronRight, CircleCheck, PanelRight } from "@/components/icons"
 import {
   DEFAULT_BOARD_CARD_COLLAPSE_AT_HEIGHT,
   DEFAULT_BOARD_CARD_COLLAPSE_TO_HEIGHT,

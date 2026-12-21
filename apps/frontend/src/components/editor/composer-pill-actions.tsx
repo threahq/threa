@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react"
 import { createPortal } from "react-dom"
-import { Check, Copy, Film, Image, Maximize2, Tag } from "lucide-react"
+import { Check, Copy, Film, Image, Maximize2, Tag } from "@/components/icons"
 import { toast } from "sonner"
 import type { Editor } from "@tiptap/react"
 import { NodeSelection } from "@tiptap/pm/state"

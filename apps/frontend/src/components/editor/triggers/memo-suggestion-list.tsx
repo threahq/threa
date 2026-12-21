@@ -1,6 +1,6 @@
 import { forwardRef, type ReactNode } from "react"
 import type { Placement } from "@floating-ui/react"
-import { Hash } from "lucide-react"
+import { ChannelIcon } from "@/components/icons"
 import type { Memo } from "@threahq/types"
 import { getKnowledgeConfig } from "@/lib/memo-display"
 import { SuggestionList, type SuggestionListRef } from "./suggestion-list"
@@ -29,7 +29,7 @@ function MemoSuggestionItem({ item }: { item: Memo }) {
           <span className="font-medium lowercase text-primary/90">{config.label}</span>
           {tags.map((tag) => (
             <span key={tag} className="inline-flex min-w-0 items-center gap-0.5 text-muted-foreground/70">
-              <Hash className="h-2.5 w-2.5 shrink-0" />
+              <ChannelIcon className="h-2.5 w-2.5 shrink-0" />
               <span className="truncate lowercase">{tag}</span>
             </span>
           ))}

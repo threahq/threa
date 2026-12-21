@@ -57,7 +57,7 @@ import {
   findVisibleZoneEditor,
   useThreadDraft,
 } from "@/hooks"
-import { Quote, MessageSquareReply, Check, Layers, CircleAlert } from "lucide-react"
+import { Quote, ReplyIcon, Check, ConversationIcon, CircleAlert } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
 import { EmojiText, WorkspaceEmoji } from "@/components/workspace-emoji"
@@ -254,7 +254,7 @@ function ConversationProvenanceChip({ revival, workspaceId }: { revival: Convers
         "text-muted-foreground transition-colors hover:text-foreground"
       )}
     >
-      <Layers className="h-3 w-3 shrink-0 text-muted-foreground/60 transition-colors group-hover/prov:text-foreground/70" />
+      <ConversationIcon className="h-3 w-3 shrink-0 text-muted-foreground/60 transition-colors group-hover/prov:text-foreground/70" />
       <span className="min-w-0 truncate">
         continues <span className="font-medium text-foreground/80 group-hover/prov:underline">{topic}</span>
       </span>
@@ -734,7 +734,7 @@ const ReplyInThreadButton = memo(function ReplyInThreadButton({
             aria-label="Reply in thread"
             disabled
           >
-            <MessageSquareReply className="h-3.5 w-3.5" />
+            <ReplyIcon className="h-3.5 w-3.5" />
           </Button>
         ) : (
           <Button
@@ -744,7 +744,7 @@ const ReplyInThreadButton = memo(function ReplyInThreadButton({
             className="h-6 w-6 text-muted-foreground shrink-0 hover:text-foreground"
           >
             <ReplyInThreadLink panelId={panelId} aria-label="Reply in thread">
-              <MessageSquareReply className="h-3.5 w-3.5" />
+              <ReplyIcon className="h-3.5 w-3.5" />
             </ReplyInThreadLink>
           </Button>
         )

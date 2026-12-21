@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react"
+import { OpenInAppIcon } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
 
@@ -13,7 +13,7 @@ export function SourceJumpLink({ href, label, className }: { href: string; label
         className
       )}
     >
-      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+      <OpenInAppIcon className="h-3.5 w-3.5" aria-hidden="true" />
     </Link>
   )
 }

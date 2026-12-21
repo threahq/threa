@@ -7,10 +7,10 @@ import {
   Maximize2,
   Minimize2,
   CalendarClock,
-  FileEdit,
   MessageSquareDashed,
   Plus,
-} from "lucide-react"
+  DraftIcon,
+} from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -415,7 +415,7 @@ function FootMenu({
         {onOpenDrafts &&
           row(
             "Drafts",
-            <FileEdit className="h-4 w-4" />,
+            <DraftIcon className="h-4 w-4" />,
             onOpenDrafts,
             draftCount > 0 ? { count: draftCount, noun: "saved" } : undefined
           )}

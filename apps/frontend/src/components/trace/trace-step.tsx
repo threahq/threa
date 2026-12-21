@@ -26,16 +26,16 @@ import {
   ChevronRight,
   CircleSlash,
   Clock,
-  ExternalLink,
   EyeOff,
-  Loader2,
-  MessageSquareReply,
-  PenLine,
+  LoaderCircle,
+  ReplyIcon,
   X,
   type LucideIcon,
-} from "lucide-react"
+  FileText,
+  EditIcon,
+  OpenInAppIcon,
+} from "@/components/icons"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { FileText } from "lucide-react"
 import { AttachmentPill } from "@/components/composer/attachment-pill"
 import { formatContextRefLabel } from "@/lib/context-bag/format-label"
 import { buildContextRefSourceHref } from "@/lib/context-bag/source-link"
@@ -112,7 +112,7 @@ export function TraceStep({
     <>
       {!awaitingVerdict && (
         <>
-          <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: hueColor }} />
+          <LoaderCircle className="h-3.5 w-3.5 animate-spin" style={{ color: hueColor }} />
           <span className="text-muted-foreground">Running…</span>
         </>
       )}
@@ -176,7 +176,7 @@ function StepDecryptNotice({ status }: { status: "locked" | "pending" | "failed"
 const VERIFICATION_DISPLAY = {
   pending: {
     label: "Checking",
-    icon: Loader2,
+    icon: LoaderCircle,
     iconClassName: "animate-spin",
     className: "bg-muted text-muted-foreground",
   },
@@ -203,7 +203,7 @@ function VerificationBadge({ verification }: { verification: NonNullable<AgentSe
 function WroteBadge() {
   return (
     <span className="px-2 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 bg-primary/10 text-primary">
-      <PenLine className="w-3.5 h-3.5" />
+      <EditIcon className="w-3.5 h-3.5" />
       Wrote
     </span>
   )
@@ -654,7 +654,7 @@ function renderStepContent(
               className="reveal-actions inline-flex items-center gap-1 ml-2 text-xs text-muted-foreground hover:text-primary"
             >
               View message
-              <ExternalLink className="w-3 h-3" />
+              <OpenInAppIcon className="w-3 h-3" />
             </Link>
           )}
         </div>
@@ -675,7 +675,7 @@ function renderStepContent(
               className="reveal-actions inline-flex items-center gap-1 ml-2 text-xs text-muted-foreground hover:text-primary"
             >
               View message
-              <ExternalLink className="w-3 h-3" />
+              <OpenInAppIcon className="w-3 h-3" />
             </Link>
           )}
         </div>
@@ -1268,7 +1268,7 @@ function AttachedContextRef({ contextRef, workspaceId }: { contextRef: AttachedC
     <div className="space-y-1.5">
       <div className="flex flex-wrap gap-2">
         <AttachmentPill
-          icon={MessageSquareReply}
+          icon={ReplyIcon}
           label={label}
           labelMaxWidth="max-w-[260px]"
           href={href}

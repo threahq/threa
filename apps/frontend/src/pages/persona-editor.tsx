@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { Navigate, useParams } from "react-router-dom"
-import { MessageSquare } from "lucide-react"
+import { MessageSquare } from "@/components/icons"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { PagePaneHeader } from "@/components/panes"

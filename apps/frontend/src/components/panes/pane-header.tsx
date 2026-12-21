@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react"
-import { ChevronLeft } from "lucide-react"
+import { BackIcon } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { SidebarToggle } from "@/components/layout/sidebar-toggle"
 import { SidePanelClose } from "@/components/ui/side-panel"
@@ -65,7 +65,7 @@ export function PaneHeader({
         {!inDrawer && (isMobile || inFirstColumn) && <SidebarToggle location="page" />}
         {!inDrawer && isMobile && !onRoute && (
           <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={closePanel} ref={closeRef}>
-            <ChevronLeft className="h-4 w-4" />
+            <BackIcon className="h-4 w-4" />
             <span className="sr-only">Back</span>
           </Button>
         )}

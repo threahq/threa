@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react"
+import { Lock } from "@/components/icons"
 import { StreamTypes } from "@threahq/types"
 import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"

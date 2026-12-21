@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { Search, Settings } from "lucide-react"
+import { Search, SettingsIcon } from "@/components/icons"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { CompanionModes, StreamTypes } from "@threahq/types"
 import { render, screen, spyOnExport, userEvent } from "@/test"
@@ -166,7 +166,7 @@ describe("StreamSheet", () => {
   it("closes the sheet and runs the selected action", async () => {
     const onSelect = vi.fn()
     const { onOpenChange } = arrange({
-      actions: [{ id: "stream-settings", label: "Settings", icon: Settings, onSelect }],
+      actions: [{ id: "stream-settings", label: "Settings", icon: SettingsIcon, onSelect }],
     })
 
     await userEvent.click(screen.getByRole("button", { name: "Settings" }))

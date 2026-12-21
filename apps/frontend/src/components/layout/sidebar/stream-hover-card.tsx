@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Check, CheckCheck, ExternalLink, MessagesSquare, SmilePlus } from "lucide-react"
+import { Check, CheckCheck, SmilePlus, OpenInAppIcon, ThreadIcon } from "@/components/icons"
 import { ENCRYPTED_MESSAGE_PREVIEW_LABEL, StreamTypes, type StreamWithPreview } from "@threahq/types"
 import { docKeys, docsApi } from "@/api/docs"
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
@@ -194,11 +194,11 @@ function HoverCardHeader({
       )}
       {stream.type !== StreamTypes.THREAD && (
         <CardLink label="Threads" to={streamThreadsHref(workspaceId, stream.id)} onNavigate={onNavigate}>
-          <MessagesSquare />
+          <ThreadIcon />
         </CardLink>
       )}
       <CardLink label="Open" to={`/w/${workspaceId}/s/${stream.id}`} onNavigate={onNavigate}>
-        <ExternalLink />
+        <OpenInAppIcon />
       </CardLink>
     </div>
   )

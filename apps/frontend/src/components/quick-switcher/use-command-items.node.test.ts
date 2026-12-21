@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { FileText } from "lucide-react"
+import { FileText } from "@/components/icons"
 import { commands, type Command } from "./commands"
 import { rankGroups } from "./use-command-items"
 import { draftStreamCommands } from "./stream-commands"

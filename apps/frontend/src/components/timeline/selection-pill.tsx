@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { createPortal } from "react-dom"
-import { GripVertical, Quote, Share2 } from "lucide-react"
+import { GripVertical, Quote, Share2 } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import {
   clampToBounds,

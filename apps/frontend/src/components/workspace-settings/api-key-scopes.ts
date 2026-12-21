@@ -1,8 +1,8 @@
 import {
-  Bot,
+  BotIcon,
   Eye,
   FileText,
-  Hash,
+  ChannelIcon,
   Lightbulb,
   MessageSquare,
   Paperclip,
@@ -16,7 +16,7 @@ import {
   Users,
   Zap,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   BOT_API_KEY_ELIGIBLE_SCOPES,
   WORKSPACE_PERMISSION_SCOPES as S,
@@ -49,7 +49,7 @@ export const API_KEY_SCOPE_GROUPS: readonly ScopeAreaGroup[] = [
     areas: [
       { id: "messages", label: "Messages", icon: MessageSquare, read: [S.MESSAGES_READ], write: [S.MESSAGES_WRITE] },
       { id: "search", label: "Search", icon: Search, read: [S.MESSAGES_SEARCH], write: [] },
-      { id: "streams", label: "Streams", icon: Hash, read: [S.STREAMS_READ], write: [S.STREAMS_WRITE] },
+      { id: "streams", label: "Streams", icon: ChannelIcon, read: [S.STREAMS_READ], write: [S.STREAMS_WRITE] },
       { id: "docs", label: "Docs", icon: FileText, read: [S.DOCS_READ], write: [S.DOCS_WRITE] },
       {
         id: "attachments",
@@ -83,7 +83,7 @@ export const API_KEY_SCOPE_GROUPS: readonly ScopeAreaGroup[] = [
       {
         id: "presence",
         label: "Bot presence",
-        icon: Bot,
+        icon: BotIcon,
         read: [S.BOT_RUNTIME_READ],
         write: [S.BOT_RUNTIME_WRITE],
       },

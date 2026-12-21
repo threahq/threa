@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { Bot, Check, Loader2, X } from "lucide-react"
+import { BotIcon, Check, LoaderCircle, X } from "@/components/icons"
 import type { BotAccessRequestedEventPayload, BotAccessStatusChangedEventPayload, StreamEvent } from "@threahq/types"
 import { botAccessApi } from "@/api"
 import { MetaLine } from "@/components/ui/meta-line"
@@ -70,10 +70,10 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
   const showApproveSlot = !terminal || approved
   const showDenySlot = !terminal || denied
   let approveIcon: ReactNode = null
-  if (approving) approveIcon = <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+  if (approving) approveIcon = <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
   else if (approved) approveIcon = <Check className="h-3 w-3" aria-hidden="true" />
   let denyIcon: ReactNode = null
-  if (denying) denyIcon = <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+  if (denying) denyIcon = <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
   else if (denied) denyIcon = <X className="h-3 w-3" aria-hidden="true" />
 
   return (
@@ -91,7 +91,7 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
               terminal ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
             )}
           >
-            <Bot className="h-4 w-4" aria-hidden="true" />
+            <BotIcon className="h-4 w-4" aria-hidden="true" />
           </span>
 
           <div className="min-w-0 flex-1">

@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test"
 import { Linter } from "eslint"
 import tsParser from "@typescript-eslint/parser"
-import { aiProviderImportRestriction, decorativeStyleRestrictedSyntax } from "./patterns.js"
+import {
+  aiProviderImportRestriction,
+  decorativeStyleRestrictedSyntax,
+  lucideRestrictedImportPattern,
+} from "./patterns.js"
 
 const CASES = [
   { code: "import { generateText } from 'ai'", flagged: true, why: "a model call from ai" },
@@ -74,4 +78,39 @@ test("decorativeStyleRestrictedSyntax flags decoration and leaves masks and func
   })
 
   expect(actual).toEqual(DECORATION_CASES.map(({ why, flagged }) => ({ why, flagged })))
+})
+
+const ICON_CASES = [
+  { code: 'import { Hash } from "lucide-react"', flagged: true, why: "a glyph straight from lucide" },
+  { code: 'import type { LucideIcon } from "lucide-react"', flagged: true, why: "lucide's icon type" },
+  {
+    code: 'export { Hash as ChannelIcon } from "lucide-react"',
+    flagged: true,
+    why: "a re-export outside the dictionary",
+  },
+  { code: 'import { ChannelIcon } from "@/components/icons"', flagged: false, why: "a concept from the dictionary" },
+  { code: 'import { icons } from "lucide-react-extras"', flagged: false, why: "a package that only shares the prefix" },
+]
+
+test("lucideRestrictedImportPattern sends icon imports through the dictionary", () => {
+  const linter = new Linter()
+  const actual = ICON_CASES.map(({ code, why }) => {
+    const messages = linter.verify(
+      code,
+      [
+        {
+          files: ["**/*.ts"],
+          languageOptions: {
+            parser: tsParser as Linter.Parser,
+            parserOptions: { ecmaVersion: "latest", sourceType: "module" },
+          },
+          rules: { "no-restricted-imports": ["error", { patterns: [lucideRestrictedImportPattern] }] },
+        },
+      ],
+      { filename: "case.ts" }
+    )
+    return { why, flagged: messages.some((message) => message.ruleId === "no-restricted-imports") }
+  })
+
+  expect(actual).toEqual(ICON_CASES.map(({ why, flagged }) => ({ why, flagged })))
 })

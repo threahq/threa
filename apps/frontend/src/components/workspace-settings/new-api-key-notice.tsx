@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Check, CircleAlert, Copy, Eye, EyeOff } from "lucide-react"
+import { Check, CircleAlert, Copy, Eye, EyeOff } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { SETTING_CONTROL_HEIGHT, SettingNotice } from "@/components/settings/setting-primitives"

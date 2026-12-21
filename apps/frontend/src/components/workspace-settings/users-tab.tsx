@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSearchParams } from "react-router-dom"
-import { Check, Copy, KeyRound, Link as LinkIcon, Mail, MoreHorizontal, Pencil } from "lucide-react"
+import { Check, Copy, KeyRound, Link as LinkIcon, Mail, OverflowIcon, EditIcon } from "@/components/icons"
 import { toast } from "sonner"
 import {
   roleDisplayName,
@@ -229,12 +229,12 @@ function InviteLinkRow({ invitation, actions }: { invitation: WorkspaceInvitatio
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="icon" variant="ghost" className={SETTING_ICON_BUTTON} aria-label={`More for ${linkName}`}>
-              <MoreHorizontal aria-hidden />
+              <OverflowIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => actions.onEdit(invitation.id)}>
-              <Pencil aria-hidden />
+              <EditIcon aria-hidden />
               Edit
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -298,7 +298,7 @@ function EmailInvitationRow({
                 className={SETTING_ICON_BUTTON}
                 aria-label={`More for the invitation to ${invitation.email}`}
               >
-                <MoreHorizontal aria-hidden />
+                <OverflowIcon aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -515,7 +515,7 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
                               className={SETTING_ICON_BUTTON}
                               aria-label={`Manage ${name}`}
                             >
-                              <MoreHorizontal aria-hidden />
+                              <OverflowIcon aria-hidden />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">

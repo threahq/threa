@@ -3,9 +3,9 @@ import { toast } from "sonner"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
   AppWindow,
-  ListChecks,
-  MoreHorizontal,
-  Pencil,
+  AgendaIcon,
+  OverflowIcon,
+  EditIcon,
   Archive,
   Search,
   Phone,
@@ -13,18 +13,18 @@ import {
   Video,
   CornerDownRight,
   Paperclip,
-  SlidersHorizontal,
   Lock,
   Tag,
   Users,
   Link2,
-  Layers,
+  ConversationIcon,
   PanelRight,
   ChevronDown,
-  UserRound,
+  UserIcon,
   MessageSquareDashed,
   FilePlus,
-} from "lucide-react"
+  SettingsIcon,
+} from "@/components/icons"
 import { ScratchpadAgentPill } from "@/components/stream-settings/agent-pill"
 import { agentConnectionLabel } from "@/components/stream-settings/companion-agent-select"
 import { Button } from "@/components/ui/button"
@@ -298,7 +298,7 @@ export function StreamPane({
   const settingsAction: SidebarActionItem = {
     id: "stream-settings",
     label: "Settings",
-    icon: SlidersHorizontal,
+    icon: SettingsIcon,
     onSelect: () => openStreamSettings(streamId),
   }
   const streamMenuActions: SidebarActionItem[] = []
@@ -348,7 +348,7 @@ export function StreamPane({
     streamMenuActions.push({
       id: "view-outcomes",
       label: "Agent agenda…",
-      icon: ListChecks,
+      icon: AgendaIcon,
       onSelect: () => openOutcomes({ streamIds: [streamId] }),
     })
   }
@@ -356,7 +356,7 @@ export function StreamPane({
     streamMenuActions.push({
       id: "rename",
       label: "Rename",
-      icon: Pencil,
+      icon: EditIcon,
       onSelect: handleStartRename,
       separatorBefore: streamMenuActions.length > 0,
     })
@@ -398,7 +398,7 @@ export function StreamPane({
       sheetViewActions.push({
         id: "view-profile",
         label: "View profile",
-        icon: UserRound,
+        icon: UserIcon,
         onSelect: () => openUserProfile(dmPeerUserId),
       })
     }
@@ -416,7 +416,7 @@ export function StreamPane({
         id: "conversation-overlay",
         label: "Conversations",
         description: isConversationOverlayOn ? "On — tap to turn off" : null,
-        icon: Layers,
+        icon: ConversationIcon,
         onSelect: () => setConversationOverlayOn(!isConversationOverlayOn),
       })
     }
@@ -508,7 +508,7 @@ export function StreamPane({
       id: "settings",
       label: "Settings",
       ariaLabel: "Stream settings",
-      icon: SlidersHorizontal,
+      icon: SettingsIcon,
       onSelect: () => openStreamSettings(streamId),
     },
   ].filter((action) => !!action)
@@ -550,7 +550,7 @@ export function StreamPane({
             id: "conversation-overlay",
             label: "Conversations",
             description: isConversationOverlayOn ? "On" : null,
-            icon: Layers,
+            icon: ConversationIcon,
             onSelect: () => setConversationOverlayOn(!isConversationOverlayOn),
           },
         ]
@@ -758,7 +758,7 @@ export function StreamPane({
                     aria-label="Stream actions"
                     onClick={() => setIsMenuDrawerOpen(true)}
                   >
-                    <MoreHorizontal className="h-4 w-4" />
+                    <OverflowIcon className="h-4 w-4" />
                   </Button>
                 )}
                 <StreamSheet
@@ -791,7 +791,7 @@ export function StreamPane({
                 contentClassName="w-auto min-w-40 max-w-64"
                 trigger={
                   <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Stream actions">
-                    <MoreHorizontal className="h-4 w-4" />
+                    <OverflowIcon className="h-4 w-4" />
                   </Button>
                 }
               />
@@ -847,7 +847,7 @@ export function StreamPane({
               aria-pressed={isConversationOverlayOn}
               onClick={() => setConversationOverlayOn(!isConversationOverlayOn)}
             >
-              <Layers className="h-4 w-4" />
+              <ConversationIcon className="h-4 w-4" />
             </Button>
           )}
           {offersGear && !folded.has("settings") && !sheetHoldsControls && (
@@ -859,7 +859,7 @@ export function StreamPane({
               aria-label="Stream settings"
               onClick={() => openStreamSettings(streamId, "general")}
             >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden />
+              <SettingsIcon className="h-4 w-4" aria-hidden />
             </Button>
           )}
         </div>

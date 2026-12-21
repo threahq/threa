@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { Search, Loader2, Film, SearchX, ImageOff } from "lucide-react"
+import { Search, LoaderCircle, Film, SearchX, ImageOff } from "@/components/icons"
 import type { GiphyGif } from "@threahq/types"
 import { giphyApi } from "@/api"
 import {
@@ -187,7 +187,7 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
             <Button type="button" variant="outline" size="sm" onClick={handleLoadMore} disabled={loadingMore}>
               {loadingMore ? (
                 <>
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  <LoaderCircle className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   Loading…
                 </>
               ) : (

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react"
 import { Link, useParams } from "react-router-dom"
-import { ChevronRight, Pencil, Tag } from "lucide-react"
+import { ChevronRight, EditIcon, Tag } from "@/components/icons"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -215,7 +215,7 @@ function LabelHero({
         </div>
         {canEdit && (
           <Button size="sm" variant="outline" className="h-8 shrink-0 gap-1.5 px-2.5 text-xs" onClick={onEdit}>
-            <Pencil className="h-3.5 w-3.5" />
+            <EditIcon className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Edit</span>
           </Button>
         )}

@@ -13,7 +13,7 @@ import { formatDuration } from "@/lib/dates"
 import { STEP_DISPLAY_CONFIG } from "@/lib/step-config"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { ChevronRight, Loader2, TerminalSquare } from "lucide-react"
+import { ChevronRight, LoaderCircle, SquareTerminal } from "@/components/icons"
 
 const WORK_CONFIG = STEP_DISPLAY_CONFIG.tool_call
 const workHue = (alpha?: number) =>
@@ -161,7 +161,11 @@ function BotWorkingSection({
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
             style={{ background: workHue(0.12), color: workHue(), boxShadow: `inset 0 0 0 1px ${workHue(0.22)}` }}
           >
-            {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <TerminalSquare className="h-3.5 w-3.5" />}
+            {running ? (
+              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <SquareTerminal className="h-3.5 w-3.5" />
+            )}
           </span>
           <span className="shrink-0 text-xs font-medium" style={{ color: workHue() }}>
             Working

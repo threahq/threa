@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
-import { LayoutGrid, MessageSquareText } from "lucide-react"
+import { BoardIcon, ThreadIcon } from "@/components/icons"
 import type { SidebarActionItem } from "@/components/layout/sidebar/sidebar-actions"
 import { afterOverlayHistory } from "@/components/ui/history-back-close"
 import { DEEP_LINK_PARAM } from "@/contexts/panel-context"
@@ -7,7 +7,7 @@ import { STREAM_VIEWS, withStreamView, type StreamView } from "@/lib/board/strea
 import { cn } from "@/lib/utils"
 
 const VIEW_LABELS: Record<StreamView, string> = { timeline: "Timeline", board: "Board" }
-const VIEW_ICONS = { timeline: MessageSquareText, board: LayoutGrid } as const
+const VIEW_ICONS = { timeline: ThreadIcon, board: BoardIcon } as const
 
 export function useStreamViewHref(streamId: string, ownsDeepLink: boolean): (view: StreamView) => string {
   const { pathname } = useLocation()

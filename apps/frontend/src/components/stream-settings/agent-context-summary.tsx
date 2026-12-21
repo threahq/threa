@@ -1,5 +1,5 @@
 import { useId, useState } from "react"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 import { StreamTypes, WORKSPACE_PERMISSION_SCOPES, type StreamType, type ToolPrivacyPolicy } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
 import { useOptionalSettings } from "@/contexts/settings-context"

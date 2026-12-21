@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Moon } from "lucide-react"
+import { Moon } from "@/components/icons"
 import {
   ResponsiveDialog,
   ResponsiveDialogBody,

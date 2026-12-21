@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { toast } from "sonner"
 import type { AIUserLimits } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -136,7 +136,7 @@ export function UserLimitsDialog({ open, onOpenChange, workspaceId, userId, user
         <div className="flex items-center gap-2 border-t border-border bg-muted/30 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 sm:px-6">
           {limits && (
             <Button variant="ghost" size="sm" onClick={handleReset} disabled={pending}>
-              {resetLimits.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {resetLimits.isPending && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
               Reset to defaults
             </Button>
           )}
@@ -145,7 +145,7 @@ export function UserLimitsDialog({ open, onOpenChange, workspaceId, userId, user
               Cancel
             </Button>
             <Button size="sm" onClick={handleSave} disabled={!canSave} className="min-w-20">
-              {setLimits.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {setLimits.isPending && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
               Save
             </Button>
           </div>

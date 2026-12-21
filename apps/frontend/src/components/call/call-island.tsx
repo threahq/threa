@@ -1,4 +1,4 @@
-import { Loader2, X } from "lucide-react"
+import { LoaderCircle, X } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useCallLaunch } from "./call-launch-context"
 import { PreJoinGate } from "./pre-join-gate"
@@ -27,7 +27,7 @@ export function MobileCallJoining() {
           )}
           role="status"
         >
-          <Loader2 className="h-4 w-4 animate-spin text-white/75" aria-hidden />
+          <LoaderCircle className="h-4 w-4 animate-spin text-white/75" aria-hidden />
           <span className="text-sm font-medium">Joining…</span>
           <button
             type="button"

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { Loader2, MessageSquare, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff } from "lucide-react"
+import { LoaderCircle, MessageSquare, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { createDraftPanelId } from "@/contexts"
 import { cn } from "@/lib/utils"
@@ -47,7 +47,7 @@ export function CameraButton({ className }: { className?: string }) {
   let icon = <VideoOff className="h-4 w-4" />
   let label = "Turn camera on"
   if (pending) {
-    icon = <Loader2 className="h-4 w-4 animate-spin" />
+    icon = <LoaderCircle className="h-4 w-4 animate-spin" />
     label = "Switching camera…"
   } else if (cameraOn) {
     icon = <Video className="h-4 w-4" />
@@ -86,7 +86,7 @@ export function FlipButton({ className }: { className?: string }) {
       disabled={pending}
       onClick={run}
     >
-      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <SwitchCamera className="h-4 w-4" />}
+      {pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <SwitchCamera className="h-4 w-4" />}
     </Button>
   )
 }
@@ -129,7 +129,7 @@ export function LeaveButton({ className }: { className?: string }) {
       disabled={pending}
       onClick={run}
     >
-      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PhoneOff className="h-4 w-4" />}
+      {pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <PhoneOff className="h-4 w-4" />}
     </Button>
   )
 }

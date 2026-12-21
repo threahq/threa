@@ -1,7 +1,7 @@
 import { memo, useEffect, useState, useCallback, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { useParams } from "react-router-dom"
-import { Quote, Share2, type LucideIcon } from "lucide-react"
+import { Quote, Share2, type LucideIcon } from "@/components/icons"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ShareMessageModal } from "@/components/share/share-message-modal"
 import type { SharedMessageAttrs } from "@/components/editor/shared-message-extension"

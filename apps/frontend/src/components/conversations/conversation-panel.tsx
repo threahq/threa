@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ActiveAgentSession } from "@threahq/types"
 import { useSearchParams } from "react-router-dom"
-import { ChevronDown, MessageSquareText, CircleCheck, MoreHorizontal } from "lucide-react"
+import { ChevronDown, ThreadIcon, CircleCheck, OverflowIcon } from "@/components/icons"
 import { streamTypeIcon } from "@/lib/stream-visuals"
 import { SidePanel, SidePanelTitle, SidePanelContent } from "@/components/ui/side-panel"
 import { Button } from "@/components/ui/button"
@@ -211,7 +211,7 @@ function ConversationPanelHeader({
             leadingActions={splitActions}
             trigger={
               <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Conversation actions">
-                <MoreHorizontal className="h-4 w-4" />
+                <OverflowIcon className="h-4 w-4" />
               </Button>
             }
           />
@@ -335,7 +335,7 @@ export function ConversationPanel({ workspaceId, className }: ConversationPanelP
       <Empty className="min-h-[16rem] border-0">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <MessageSquareText />
+            <ThreadIcon />
           </EmptyMedia>
           <EmptyTitle>Couldn't open this conversation</EmptyTitle>
           <EmptyDescription>

@@ -1,5 +1,5 @@
 import { type Ref } from "react"
-import { Paperclip, Pencil } from "lucide-react"
+import { Paperclip, EditIcon } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { ScopeDraftPreview } from "@/hooks"
 
@@ -56,7 +56,7 @@ export function CollapsedComposerBar({
 function CollapsedDraftPreview({ draft }: { draft: ScopeDraftPreview }) {
   return (
     <>
-      <Pencil aria-label="Unsent draft" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      <EditIcon aria-label="Unsent draft" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       {draft.preview ? (
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{draft.preview}</span>
       ) : (

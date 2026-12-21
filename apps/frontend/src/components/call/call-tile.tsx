@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { MicOff } from "lucide-react"
+import { MicOff } from "@/components/icons"
 import { getAvatarUrl } from "@threahq/types"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { getInitials } from "@/lib/initials"

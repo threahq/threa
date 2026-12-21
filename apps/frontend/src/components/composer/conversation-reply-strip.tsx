@@ -1,4 +1,4 @@
-import { Layers, X } from "lucide-react"
+import { ConversationIcon, X } from "@/components/icons"
 
 const CONVERSATION_REPLY_STRIP_CLASS_NAME =
   "mb-1.5 flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/50 px-2 py-1 text-xs text-muted-foreground"
@@ -11,7 +11,7 @@ interface ConversationReplyStripProps {
 export function ConversationReplyStrip({ title, onCancel }: ConversationReplyStripProps) {
   return (
     <div data-testid="conversation-reply-strip" className={CONVERSATION_REPLY_STRIP_CLASS_NAME}>
-      <Layers className="h-3.5 w-3.5 shrink-0" />
+      <ConversationIcon className="h-3.5 w-3.5 shrink-0" />
       <span className="truncate">
         Replying in <span className="font-medium">{title}</span>
       </span>

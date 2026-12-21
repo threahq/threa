@@ -1,4 +1,4 @@
-import { Loader2, Lock, LockOpen, ShieldPlus } from "lucide-react"
+import { LoaderCircle, Lock, LockOpen, ShieldPlus } from "@/components/icons"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"
@@ -25,7 +25,7 @@ export function StreamEncryptionGate({
   if (!userId || session.status === "unknown") {
     return (
       <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Checking encryption" />
+        <LoaderCircle className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Checking encryption" />
       </div>
     )
   }

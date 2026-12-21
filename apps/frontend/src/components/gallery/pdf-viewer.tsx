@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react"
-import { FileText, Loader2 } from "lucide-react"
+import { FileText, LoaderCircle } from "@/components/icons"
 import { useIsMobile } from "@/hooks/use-mobile"
 
 const PdfPagesRenderer = lazy(() => import("./pdf-pages-renderer"))
@@ -29,12 +29,12 @@ export function PdfViewer({ url, filename, variant = "gallery" }: PdfViewerProps
   if (isMobile) {
     const fallback = isInline ? (
       <div className="flex h-32 w-full items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <LoaderCircle className="h-4 w-4 animate-spin" />
         Loading PDF…
       </div>
     ) : (
       <div className="absolute inset-0 flex items-center justify-center gap-2 text-xs text-white/70">
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <LoaderCircle className="h-4 w-4 animate-spin" />
         Loading PDF…
       </div>
     )

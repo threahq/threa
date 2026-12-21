@@ -1,5 +1,5 @@
 import { Fragment, useRef, type ReactElement } from "react"
-import { Columns2, Rows2 } from "lucide-react"
+import { Columns2, Rows2 } from "@/components/icons"
 import {
   ContextMenu,
   ContextMenuContent,

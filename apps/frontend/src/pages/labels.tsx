@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router-dom"
-import { Tag, Plus, Trash2, Pencil } from "lucide-react"
+import { Tag, Plus, Trash2, EditIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -230,7 +230,7 @@ function OwnedLabelRow({ workspaceId, label }: { workspaceId: string; label: Cac
             onClick={() => setEditing(true)}
             disabled={!isOnline}
           >
-            <Pencil className="h-3 w-3" />
+            <EditIcon className="h-3 w-3" />
             Edit
           </Button>
           <Button

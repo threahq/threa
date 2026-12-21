@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Check, Copy, WrapText, X } from "lucide-react"
+import { Check, Copy, TextWrap, X } from "@/components/icons"
 import { formatCodeLanguage, resolveCodeBlockWrap, type CodeBlockWrap } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -78,7 +78,7 @@ export function CodeViewer({ item, onClose }: CodeViewerProps) {
             aria-pressed={wrap === "wrap"}
             onClick={() => setWrap((mode) => (mode === "wrap" ? "scroll" : "wrap"))}
           >
-            <WrapText className="h-5 w-5" />
+            <TextWrap className="h-5 w-5" />
             <span className="sr-only">Wrap lines</span>
           </Button>
           <Button

@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react"
-import { AlertTriangle, ChevronLeft, Minimize2, Pin } from "lucide-react"
+import { TriangleAlert, ChevronLeft, Minimize2, Pin } from "@/components/icons"
 import { getAvatarUrl } from "@threahq/types"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { cn } from "@/lib/utils"
@@ -161,7 +161,7 @@ function SideRailView({ roster, users, workspaceId, connectedAt, captureError }:
           data-testid="call-capture-error"
           aria-label="Microphone or camera problem — expand the call to see details"
         >
-          <AlertTriangle className="h-4 w-4" aria-hidden />
+          <TriangleAlert className="h-4 w-4" aria-hidden />
         </span>
       ) : (
         <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />

@@ -1,4 +1,4 @@
-import { CornerDownRight } from "lucide-react"
+import { CornerDownRight } from "@/components/icons"
 import type { MovedFromProvenance } from "@threahq/types"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { RelativeTime } from "@/components/relative-time"

@@ -8,16 +8,16 @@ import {
   type ToolEffectKind,
 } from "@threahq/types"
 import {
-  Bot,
-  Brain,
+  BotIcon,
+  MemoryIcon,
   Clock,
   File,
   FileText,
-  PenLine,
-  SlidersHorizontal,
-  TerminalSquare,
+  SquareTerminal,
   type LucideIcon,
-} from "lucide-react"
+  EditIcon,
+  SettingsIcon,
+} from "@/components/icons"
 import { tabOfSetting, type SettingId } from "@/components/settings/settings-registry"
 import type { GetSettingsUrl } from "@/hooks/use-setting-href"
 import { buildDelegationPath } from "@/lib/stream-links"
@@ -40,14 +40,14 @@ export function kindNoun(kind: ToolEffectKind): string {
 }
 
 const EFFECT_KIND_ICONS = {
-  settings: SlidersHorizontal,
-  delegation: TerminalSquare,
-  memo: Brain,
+  settings: SettingsIcon,
+  delegation: SquareTerminal,
+  memo: MemoryIcon,
   follow_up: Clock,
   brief: FileText,
   doc: File,
-  subagent: Bot,
-  other: PenLine,
+  subagent: BotIcon,
+  other: EditIcon,
 } as const satisfies Record<ToolEffectKind, LucideIcon>
 
 export function kindIcon(kind: ToolEffectKind): LucideIcon {

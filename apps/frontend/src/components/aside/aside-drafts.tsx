@@ -1,4 +1,4 @@
-import { ChevronDown, FileText } from "lucide-react"
+import { ChevronDown, FileText } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { setAsideTrayExpanded, useAsideTrayExpanded } from "@/stores/aside-store"
 import { ASIDE_META, ASIDE_TRAY } from "./aside-chrome"

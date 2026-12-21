@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { X } from "lucide-react"
+import { X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useWorkspaceStreams } from "@/stores/workspace-store"

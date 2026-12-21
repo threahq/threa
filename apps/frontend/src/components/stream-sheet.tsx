@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react"
-import { Archive, Bot, Brain, ChevronRight, Wrench, type LucideIcon } from "lucide-react"
+import { Archive, BotIcon, MemoryIcon, ChevronRight, Wrench, type LucideIcon } from "@/components/icons"
 import { CompanionModes, LabelableResourceTypes, StreamTypes } from "@threahq/types"
 import { SidebarActionDrawer, type SidebarActionItem } from "@/components/layout/sidebar/sidebar-actions"
 import { useLiveAgentSummary } from "@/components/stream-settings/live-agent-settings"
@@ -167,13 +167,13 @@ function ScratchpadAgentRows({
   return (
     <div className={RULED_ROWS}>
       <AgentRow
-        icon={Bot}
+        icon={BotIcon}
         label={settingDef("stream-agent").label}
         value={summary.agentName}
         onSelect={() => open("stream-agent")}
       />
       <AgentRow
-        icon={Brain}
+        icon={MemoryIcon}
         label={settingDef("stream-replies").label}
         value={summary.replies === CompanionModes.ON ? replyLabels.on : replyLabels.off}
         onSelect={() => open("stream-replies")}

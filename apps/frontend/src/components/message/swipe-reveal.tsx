@@ -1,4 +1,4 @@
-import { Quote, MessageSquareDashed, ChevronDown } from "lucide-react"
+import { Quote, MessageSquareDashed, ChevronDown } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { SwipeArm } from "@/hooks/use-swipe-action"
 

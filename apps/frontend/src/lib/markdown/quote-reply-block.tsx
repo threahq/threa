@@ -1,5 +1,5 @@
 import { useMemo, useRef, type ReactNode } from "react"
-import { Quote, ChevronDown, ChevronUp, Lock } from "lucide-react"
+import { Quote, ChevronDown, ChevronUp, Lock } from "@/components/icons"
 import { useParams } from "react-router-dom"
 import { DEFAULT_BLOCKQUOTE_COLLAPSE_THRESHOLD, type AuthorType } from "@threahq/types"
 import { useActors } from "@/hooks"

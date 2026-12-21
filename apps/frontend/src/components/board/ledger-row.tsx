@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { toast } from "sonner"
-import { ChevronUp, ChevronDown, ChevronRight, CornerDownRight, Paperclip, Link2, Pencil } from "lucide-react"
+import { ChevronUp, ChevronDown, ChevronRight, CornerDownRight, Paperclip, Link2, EditIcon } from "@/components/icons"
 import { LabelableResourceTypes, LinkPreviewContentTypes } from "@threahq/types"
 import { MessageItem, type RenderableMessage } from "@/components/message/message-item"
 import { ActorAvatar } from "@/components/actor-avatar"
@@ -449,7 +449,7 @@ export function LedgerBranchRow({
             data-branch-draft-chip=""
             className="flex shrink-0 items-center gap-0.5 text-[10px] text-muted-foreground"
           >
-            <Pencil className="size-3 shrink-0" />
+            <EditIcon className="size-3 shrink-0" />
             Draft
           </span>
         )}

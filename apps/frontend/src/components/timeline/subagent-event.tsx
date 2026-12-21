@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ArrowUpRight, CornerUpLeft, Loader2, RotateCcw, X } from "lucide-react"
+import { OpenInAppIcon, CornerUpLeft, LoaderCircle, RotateCcw, X } from "@/components/icons"
 import {
   AuthorTypes,
   SubagentStatuses,
@@ -188,7 +188,7 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
     if (state === "waiting") {
       actions.push({ id: "answer", label: "Answer in thread", icon: CornerUpLeft, href: threadHref, quick: true })
     } else if (state === "completed") {
-      actions.push({ id: "view-result", label: "View result", icon: ArrowUpRight, href: threadHref, quick: true })
+      actions.push({ id: "view-result", label: "View result", icon: OpenInAppIcon, href: threadHref, quick: true })
     } else {
       actions.push({ id: "thread", label: "Open thread", icon: CornerUpLeft, href: threadHref, quick: true })
     }
@@ -197,7 +197,7 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
     actions.push({
       id: "requeue",
       label: requeueing ? "Restarting…" : "Try again",
-      icon: requeueing ? Loader2 : RotateCcw,
+      icon: requeueing ? LoaderCircle : RotateCcw,
       onSelect: handleRequeue,
       disabled: requeueing,
       loading: requeueing,
@@ -209,7 +209,7 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
     actions.push({
       id: "cancel",
       label: cancelling ? "Cancelling…" : "Cancel subagent",
-      icon: cancelling ? Loader2 : X,
+      icon: cancelling ? LoaderCircle : X,
       onSelect: handleCancel,
       disabled: cancelling,
       loading: cancelling,

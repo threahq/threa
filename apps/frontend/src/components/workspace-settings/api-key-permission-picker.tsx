@@ -1,5 +1,5 @@
 import { useId, useState } from "react"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight } from "@/components/icons"
 import {
   API_KEY_ADMIN_SCOPES,
   WORKSPACE_PERMISSIONS,

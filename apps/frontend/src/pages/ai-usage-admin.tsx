@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
-import { DollarSign, Settings2 } from "lucide-react"
+import { DollarSign, SettingsIcon } from "@/components/icons"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { deviceTimezone } from "@/lib/dates"
@@ -141,7 +141,7 @@ export function AIUsageAdminPage() {
               to={spendSettingsHref}
               className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-11 shrink-0 sm:h-8")}
             >
-              <Settings2 className="mr-1 h-4 w-4" aria-hidden />
+              <SettingsIcon className="mr-1 h-4 w-4" aria-hidden />
               Spend settings
             </Link>
           )}

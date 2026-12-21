@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { useUploadAvatar, useRemoveAvatar } from "@/hooks"
@@ -63,7 +63,7 @@ export function AvatarSection({ workspaceId, userName, avatarUrl }: AvatarSectio
         </Avatar>
         {uploading && (
           <div className="absolute inset-0 flex items-center justify-center rounded-full bg-background/60">
-            <Loader2 className="h-6 w-6 animate-spin motion-reduce:animate-none" aria-hidden />
+            <LoaderCircle className="h-6 w-6 animate-spin motion-reduce:animate-none" aria-hidden />
           </div>
         )}
       </div>

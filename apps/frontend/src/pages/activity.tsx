@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react"
 import { Navigate, useParams } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
-import { Bell, Check } from "lucide-react"
+import { Bell, Check } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useActivityFeed, useMarkActivityRead, useMarkAllActivityRead, useActors } from "@/hooks"

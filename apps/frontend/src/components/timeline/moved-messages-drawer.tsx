@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { X } from "lucide-react"
+import { X } from "@/components/icons"
 import type { StreamEvent, MessagesMovedEventPayload, MovedMessagePreview } from "@threahq/types"
 import {
   ResponsiveDialog,

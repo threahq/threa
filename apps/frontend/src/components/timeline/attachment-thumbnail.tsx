@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type TouchEvent,
 } from "react"
-import { Check, Copy, Download } from "lucide-react"
+import { Check, Copy, Download } from "@/components/icons"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { attachmentsApi, attachmentContentUrl } from "@/api"
 import { cn } from "@/lib/utils"

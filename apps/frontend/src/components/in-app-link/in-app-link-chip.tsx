@@ -1,5 +1,5 @@
 import { type ComponentType, type ReactNode } from "react"
-import { Link2 } from "lucide-react"
+import { Link2 } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { chipBase, triggerStyles } from "@/lib/markdown/chip-styles"
 

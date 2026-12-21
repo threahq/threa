@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 
 const DELAY_MS = 300
 
@@ -15,7 +15,7 @@ export function FallbackLoader() {
 
   return (
     <div className="flex h-screen w-screen items-center justify-center">
-      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <LoaderCircle className="h-6 w-6 animate-spin text-muted-foreground" />
     </div>
   )
 }

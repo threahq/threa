@@ -1,5 +1,5 @@
 import { useCallback } from "react"
-import { Loader2, MessageSquareDashed } from "lucide-react"
+import { LoaderCircle, MessageSquareDashed } from "@/components/icons"
 import { isAsideHostType, StreamTypes } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -81,7 +81,7 @@ export function AsideHeaderChip({ action, compact = false }: AsideHeaderChipProp
   const highlighted = attention === "new" || attention === "open"
   const glyph =
     attention === "working" ? (
-      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
     ) : (
       <MessageSquareDashed className="h-4 w-4" aria-hidden="true" />
     )

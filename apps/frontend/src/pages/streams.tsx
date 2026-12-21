@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowDownUp, Check, Compass, Flame, Lock, Search, X } from "lucide-react"
+import { ArrowDownUp, Check, Compass, Flame, Lock, Search, X } from "@/components/icons"
 import { toast } from "sonner"
 import {
   ENCRYPTED_MESSAGE_PREVIEW_LABEL,

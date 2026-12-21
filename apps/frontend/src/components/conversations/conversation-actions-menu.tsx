@@ -3,14 +3,14 @@ import {
   CircleCheck,
   Eye,
   EyeOff,
-  EllipsisVertical,
+  OverflowIcon,
   Link2,
   MessageSquareDashed,
-  Pencil,
+  EditIcon,
   RefreshCw,
   RotateCcw,
   Split,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   ConversationStatuses,
   MAX_CONVERSATION_TOPIC_LENGTH,
@@ -107,9 +107,9 @@ export function ConversationActionsMenu({
   const actions: SidebarActionItem[] = [...leadingActions]
   const firstOwn = actions.length
   if (!renamesScratchpad) {
-    actions.push({ id: "rename", label: "Rename topic…", icon: Pencil, onSelect: () => setRenameOpen(true) })
+    actions.push({ id: "rename", label: "Rename topic…", icon: EditIcon, onSelect: () => setRenameOpen(true) })
   } else if (renameStream.canRename) {
-    actions.push({ id: "rename", label: "Rename scratchpad…", icon: Pencil, onSelect: () => setRenameOpen(true) })
+    actions.push({ id: "rename", label: "Rename scratchpad…", icon: EditIcon, onSelect: () => setRenameOpen(true) })
   }
   if (
     effectiveTitle &&
@@ -170,7 +170,7 @@ export function ConversationActionsMenu({
       className={cn("h-8 w-8 text-muted-foreground hover:text-foreground", triggerClassName)}
       aria-label="Conversation actions"
     >
-      <EllipsisVertical className="h-3.5 w-3.5" />
+      <OverflowIcon className="h-3.5 w-3.5" />
     </Button>
   )
 

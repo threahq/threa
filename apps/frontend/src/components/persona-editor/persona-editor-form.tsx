@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 import { DEFAULT_SUBAGENT_MODELS, type AgentToolName, type PersonaConfigResponse } from "@threahq/types"
 import { ApiError } from "@/api/client"
 import type { PersonaCustomConflict, PersonaOverrideConflict } from "@/api"

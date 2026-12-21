@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams, useNavigate } from "react-router-dom"
 import { useActionMutation } from "@/hooks/use-action-mutation"
-import { CheckCircle2, XCircle, Loader2 } from "lucide-react"
+import { CircleCheck, CircleX, LoaderCircle } from "@/components/icons"
 import limax from "limax"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -161,9 +161,9 @@ export function UserSetupPage() {
                 className="pr-8"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                {slugStatus === "checking" && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                {slugStatus === "available" && <CheckCircle2 className="h-4 w-4 text-green-500" />}
-                {slugStatus === "taken" && <XCircle className="h-4 w-4 text-destructive" />}
+                {slugStatus === "checking" && <LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground" />}
+                {slugStatus === "available" && <CircleCheck className="h-4 w-4 text-green-500" />}
+                {slugStatus === "taken" && <CircleX className="h-4 w-4 text-destructive" />}
               </div>
             </div>
             {slugStatus === "taken" && (

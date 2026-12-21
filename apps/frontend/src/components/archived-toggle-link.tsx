@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { Archive } from "lucide-react"
+import { Archive } from "@/components/icons"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 

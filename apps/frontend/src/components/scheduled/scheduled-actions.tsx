@@ -1,5 +1,4 @@
-import { Pencil, Send, Trash2 } from "lucide-react"
-import type { LucideIcon } from "lucide-react"
+import { EditIcon, Send, Trash2, type LucideIcon } from "@/components/icons"
 import type { ScheduledMessageView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -56,7 +55,7 @@ export function ScheduledActions({
   if (isPending && onEdit) {
     actions.push({
       key: "edit",
-      icon: Pencil,
+      icon: EditIcon,
       label: "Edit",
       onClick: () => fire(onEdit),
     })

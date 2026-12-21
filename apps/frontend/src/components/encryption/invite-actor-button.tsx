@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Bot } from "lucide-react"
+import { BotIcon } from "@/components/icons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   ResponsiveAlertDialog,
@@ -48,7 +48,7 @@ export function InviteActorButton({ workspaceId, stream, kind }: InviteActorButt
               aria-label={`Remove ${label} from this scratchpad`}
               className={cn(ghostBase, "text-foreground")}
             >
-              <Bot className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <BotIcon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               <span>{label}</span>
             </button>
           </TooltipTrigger>
@@ -93,7 +93,7 @@ export function InviteActorButton({ workspaceId, stream, kind }: InviteActorButt
           aria-label={`Invite ${label} to this scratchpad`}
           className={cn(ghostBase, "text-muted-foreground hover:text-foreground")}
         >
-          <Bot className="h-4 w-4" aria-hidden="true" />
+          <BotIcon className="h-4 w-4" aria-hidden="true" />
           <span>{isInviting ? "Inviting…" : `Invite ${label}`}</span>
         </button>
       </TooltipTrigger>

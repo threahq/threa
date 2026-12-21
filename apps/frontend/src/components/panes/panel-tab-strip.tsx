@@ -1,7 +1,7 @@
 import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { flushSync } from "react-dom"
 import { Link } from "react-router-dom"
-import { ChevronDown, Ellipsis, X } from "lucide-react"
+import { ChevronDown, OverflowIcon, X } from "@/components/icons"
 import {
   usePanel,
   useCurrentPane,
@@ -274,7 +274,7 @@ export function PanelTabStrip({
               aria-label="Tab actions"
               className="mr-1 grid h-6 w-6 shrink-0 place-items-center self-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <Ellipsis className="h-4 w-4" />
+              <OverflowIcon className="h-4 w-4" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent

@@ -1,4 +1,4 @@
-import { MessageSquare } from "lucide-react"
+import { MessageSquare } from "@/components/icons"
 import { CompanionModes } from "@threahq/types"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/empty"
 import { SelectContent } from "@/components/ui/select"

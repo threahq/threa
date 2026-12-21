@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight } from "@/components/icons"
 import { DayButton, DayPicker, getDefaultClassNames } from "react-day-picker"
 
 import { cn } from "@/lib/utils"
@@ -27,14 +27,14 @@ function CalendarChevron({
   orientation?: "up" | "down" | "left" | "right"
 } & React.SVGProps<SVGSVGElement>) {
   if (orientation === "left") {
-    return <ChevronLeftIcon className={cn("size-4", className)} {...props} />
+    return <ChevronLeft className={cn("size-4", className)} {...props} />
   }
 
   if (orientation === "right") {
-    return <ChevronRightIcon className={cn("size-4", className)} {...props} />
+    return <ChevronRight className={cn("size-4", className)} {...props} />
   }
 
-  return <ChevronDownIcon className={cn("size-4", className)} {...props} />
+  return <ChevronDown className={cn("size-4", className)} {...props} />
 }
 
 function CalendarWeekNumber({

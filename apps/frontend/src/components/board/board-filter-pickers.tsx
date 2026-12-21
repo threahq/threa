@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { Ban, Bell, BellOff, Check } from "lucide-react"
+import { Ban, Bell, BellOff, Check } from "@/components/icons"
 import {
   BOARD_SCOPE_STREAM_TYPES,
   MAX_BOARD_SCOPE_STREAMS,

@@ -1,6 +1,6 @@
 import { RollingNumber } from "@/components/rolling-number"
 import { Link } from "react-router-dom"
-import { Archive, ChevronRight, Pencil } from "lucide-react"
+import { Archive, ChevronRight, EditIcon } from "@/components/icons"
 import type { ReactNode } from "react"
 import type { ThreadSummary } from "@threahq/types"
 import { ActorAvatar } from "@/components/actor-avatar"
@@ -87,7 +87,7 @@ export function ThreadCard({
       <div className="flex items-center gap-2 text-xs">
         {isDraftOnly && (
           <span className="flex items-center gap-1.5">
-            <Pencil aria-hidden className="h-3.5 w-3.5 text-primary" />
+            <EditIcon aria-hidden className="h-3.5 w-3.5 text-primary" />
             <span className="font-medium text-primary group-hover/thread:underline">Draft</span>
           </span>
         )}
@@ -119,7 +119,7 @@ export function ThreadCard({
         {summary && <RelativeTime date={summary.lastReplyAt} terse className="ml-1 text-muted-foreground" />}
         {draft && !isDraftOnly && (
           <span className="ml-1 flex items-center gap-1 italic text-muted-foreground" aria-label="Unsent draft">
-            <Pencil aria-hidden className="h-3 w-3" />
+            <EditIcon aria-hidden className="h-3 w-3" />
             Draft
           </span>
         )}

@@ -1,5 +1,5 @@
 import { useParams } from "react-router-dom"
-import { PenSquare } from "lucide-react"
+import { ComposeIcon } from "@/components/icons"
 import { PagePaneHeader } from "@/components/panes"
 import { NewMessageComposer } from "@/components/composer/new-message-composer"
 
@@ -11,7 +11,7 @@ export function NewMessagePage() {
       <PagePaneHeader
         workspaceId={workspaceId}
         back={{ to: `/w/${workspaceId}`, label: "Back to workspace" }}
-        icon={<PenSquare className="h-5 w-5 shrink-0 text-muted-foreground" />}
+        icon={<ComposeIcon className="h-5 w-5 shrink-0 text-muted-foreground" />}
         title="New message"
       />
       <NewMessageComposer workspaceId={workspaceId} />

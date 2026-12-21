@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type FormEvent } from "react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { Pencil, RotateCcw, Smile } from "lucide-react"
+import { EditIcon, RotateCcw, Smile } from "@/components/icons"
 import {
   SYSTEM_DEFAULT_STATUSES,
   STATUS_TEXT_MAX_LENGTH,
@@ -296,7 +296,7 @@ function StatusPresetItem({
           className={cn("shrink-0", SETTING_CONTROL_HEIGHT)}
           onClick={onEdit}
         >
-          <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden />
+          <EditIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
           Edit
         </Button>
       )}

@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ChevronRight, FolderDown, ImagePlus, MoreHorizontal, Plus, RefreshCw } from "lucide-react"
+import { ChevronRight, FolderDown, ImagePlus, OverflowIcon, Plus, RefreshCw } from "@/components/icons"
 import { toast } from "sonner"
 import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
@@ -463,7 +463,7 @@ function EmojiGroup({
                 className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
                 aria-label={`Actions for ${name}`}
               >
-                <MoreHorizontal aria-hidden />
+                <OverflowIcon aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

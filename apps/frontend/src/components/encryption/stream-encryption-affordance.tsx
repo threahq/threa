@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { Lock, LockOpen, ShieldPlus, Wrench } from "lucide-react"
+import { Lock, LockOpen, ShieldPlus, Wrench } from "@/components/icons"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { Button } from "@/components/ui/button"

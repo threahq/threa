@@ -1,7 +1,7 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { SearchRefinement } from "@threahq/types"
 import type { SearchResultItem } from "@/api"
-import { Brain, Search as SearchIcon } from "lucide-react"
+import { MemoryIcon, Search as SearchIcon } from "@/components/icons"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -181,7 +181,7 @@ export function SearchPage() {
               {searchText.trim().length > 0 && (
                 <Button variant="ghost" size="sm" className="h-9" asChild>
                   <Link to={exploreHref}>
-                    <Brain className="h-3.5 w-3.5" />
+                    <MemoryIcon className="h-3.5 w-3.5" />
                     Search memory
                   </Link>
                 </Button>

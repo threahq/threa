@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom"
 import { useOptionalSettings, withStreamSettings } from "@/contexts/settings-context"
 import { SettingsLink } from "@/components/workspace-settings/settings-link"
 import { toast } from "sonner"
-import { Pencil } from "lucide-react"
+import { EditIcon } from "@/components/icons"
 import { serializeToMarkdown, parsePromptMarkdown } from "@/components/editor/editor-markdown"
 import { RichEditor, type RichEditorHandle } from "@/components/editor"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -186,7 +186,7 @@ export function MyPersonasSection({ workspaceId }: { workspaceId: string }) {
                   aria-label={`Edit ${persona.name}`}
                   className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0", SETTING_CONTROL_HEIGHT)}
                 >
-                  <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden />
+                  <EditIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
                   Edit
                 </Link>
               </li>

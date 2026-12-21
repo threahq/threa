@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react"
 import type { AuthorType } from "@threahq/types"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { MetaLine } from "@/components/ui/meta-line"
 import { useActors } from "@/hooks/use-actors"
@@ -442,7 +442,7 @@ export function ConversationStrip({
         </div>
       )}
       {dayJump?.state === "pending" && jumpSegment < 0 && (
-        <Loader2
+        <LoaderCircle
           aria-hidden
           className="pointer-events-none absolute bottom-1 left-1/2 h-3 w-3 -translate-x-1/2 animate-spin text-muted-foreground"
         />

@@ -1,4 +1,4 @@
-import { Archive, Settings } from "lucide-react"
+import { Archive, SettingsIcon } from "@/components/icons"
 import { type ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
@@ -83,7 +83,9 @@ describe("sidebar-actions", () => {
   describe("SidebarActionMenu", () => {
     it("registers while open and closes when the sidebar dismisses its menus", async () => {
       const user = userEvent.setup()
-      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: Settings, onSelect: vi.fn() }]
+      const actions: SidebarActionItem[] = [
+        { id: "settings", label: "Settings", icon: SettingsIcon, onSelect: vi.fn() },
+      ]
 
       renderWithRouter(<SidebarActionMenu actions={actions} ariaLabel="Stream actions" />)
       expect(openMenuClosers).toHaveLength(0)
@@ -101,7 +103,7 @@ describe("sidebar-actions", () => {
     it("leaves focus where the selected action put it", async () => {
       const user = userEvent.setup()
       const actions: SidebarActionItem[] = [
-        { id: "new", label: "New", icon: Settings, onSelect: () => void setTimeout(() => composer().focus(), 0) },
+        { id: "new", label: "New", icon: SettingsIcon, onSelect: () => void setTimeout(() => composer().focus(), 0) },
       ]
       const composer = () => screen.getByRole("textbox")
 
@@ -125,7 +127,7 @@ describe("sidebar-actions", () => {
     it("opens on right-click and runs the selected action", async () => {
       const user = userEvent.setup()
       const onSelect = vi.fn()
-      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: Settings, onSelect }]
+      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: SettingsIcon, onSelect }]
 
       renderWithRouter(
         <SidebarActionContextMenu actions={actions}>
@@ -144,7 +146,7 @@ describe("sidebar-actions", () => {
     it("should ignore the release of the right button that opened the menu when it lands on an item", async () => {
       const user = userEvent.setup()
       const onSelect = vi.fn()
-      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: Settings, onSelect }]
+      const actions: SidebarActionItem[] = [{ id: "settings", label: "Settings", icon: SettingsIcon, onSelect }]
 
       renderWithRouter(
         <SidebarActionContextMenu actions={actions}>

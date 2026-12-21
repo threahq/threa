@@ -1,5 +1,5 @@
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react"
-import { X, Quote, Lock } from "lucide-react"
+import { X, Quote, Lock } from "@/components/icons"
 import { useParams } from "react-router-dom"
 import { stripMarkdownToInline, truncateInline } from "@/lib/markdown/strip"
 import { cn } from "@/lib/utils"

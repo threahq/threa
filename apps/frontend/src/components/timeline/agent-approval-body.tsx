@@ -4,12 +4,12 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
-  Bot,
+  BotIcon,
   CalendarClock,
   Check,
   FolderGit2,
   Github,
-  Hash,
+  ChannelIcon,
   Hourglass,
   KeyRound,
   LogOut,
@@ -20,7 +20,7 @@ import {
   Shield,
   Unplug,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   AGENT_APPROVAL_NAMES_MAX,
   WORKSPACE_INTEGRATION_PROVIDER_NAMES,
@@ -163,7 +163,7 @@ function SubjectPlate({
       )
       break
     case "archiveBot":
-      tile = <Bot className="size-5" aria-hidden="true" />
+      tile = <BotIcon className="size-5" aria-hidden="true" />
       tileClass = "bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/[0.14] dark:text-emerald-400"
       badge = Archive
       name = subject.bot.name
@@ -460,7 +460,7 @@ function ArchiveBotFacts({
     <FactList>
       <SampleFact sample={subject.revokedKeys} icon={KeyRound} one="API key" many="API keys" verb="revoked" />
       {channelCount > 0 && (
-        <Fact tone="lose" icon={Hash}>
+        <Fact tone="lose" icon={ChannelIcon}>
           <strong>{plural(channelCount, "channel", "channels")}</strong> left
           <SampleChips names={visible} more={channelCount - visible.length} />
         </Fact>

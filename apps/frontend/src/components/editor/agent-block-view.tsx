@@ -1,5 +1,5 @@
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from "@tiptap/react"
-import { X } from "lucide-react"
+import { X } from "@/components/icons"
 import { useParams } from "react-router-dom"
 import { useActors } from "@/hooks"
 import { PersonaAvatar } from "@/components/persona-avatar"

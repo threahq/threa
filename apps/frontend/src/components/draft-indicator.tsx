@@ -1,4 +1,4 @@
-import { Pencil } from "lucide-react"
+import { EditIcon } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
@@ -15,7 +15,7 @@ export function DraftIndicator({ className }: DraftIndicatorProps) {
           aria-label="Unsent draft"
           className={cn("flex-shrink-0 text-muted-foreground cursor-default", className)}
         >
-          <Pencil className="h-3 w-3" />
+          <EditIcon className="h-3 w-3" />
         </span>
       </TooltipTrigger>
       <TooltipContent side="right" className="text-xs">

@@ -2,17 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import {
-  ArrowUpRight,
-  Bookmark,
+  OpenInAppIcon,
+  SavedIcon,
   BookmarkCheck,
   Check,
-  EllipsisVertical,
+  OverflowIcon,
   EyeOff,
-  Hash,
+  ChannelIcon,
   Link2,
   ListFilter,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import type { SearchRefinement } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import {
@@ -158,7 +158,7 @@ export function SearchRowMenu({
               aria-label="Row actions"
               className="h-6 w-6 shrink-0 bg-card text-muted-foreground shadow-sm hover:border-primary/30"
             >
-              <EllipsisVertical className="h-3.5 w-3.5" />
+              <OverflowIcon className="h-3.5 w-3.5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-[200px]" onCloseAutoFocus={(e) => e.preventDefault()}>
@@ -281,11 +281,11 @@ function useRowMenuItems(target: SearchRowMenuTarget): RowMenuItem[] {
     )
   }
 
-  const items: RowMenuItem[] = [{ id: "open", label: target.openLabel, icon: ArrowUpRight, href: openHref }]
+  const items: RowMenuItem[] = [{ id: "open", label: target.openLabel, icon: OpenInAppIcon, href: openHref }]
 
   const streamHref = `/w/${workspaceId}/s/${target.streamId}`
   if (streamHref !== openHref) {
-    items.push({ id: "stream", label: `Show in ${target.streamLabel}`, icon: Hash, href: streamHref })
+    items.push({ id: "stream", label: `Show in ${target.streamLabel}`, icon: ChannelIcon, href: streamHref })
   }
   items.push({ id: "copy", label: "Copy link", icon: copied ? Check : Link2, onSelect: copyLink, keepOpen: true })
 
@@ -294,7 +294,7 @@ function useRowMenuItems(target: SearchRowMenuTarget): RowMenuItem[] {
     actions.push({
       id: "save",
       label: saved ? "Saved" : "Save for later",
-      icon: saved ? BookmarkCheck : Bookmark,
+      icon: saved ? BookmarkCheck : SavedIcon,
       disabled: Boolean(saved),
       onSelect: () =>
         saveMessage.mutate(

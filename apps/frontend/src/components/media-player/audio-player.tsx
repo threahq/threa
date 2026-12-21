@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react"
-import { AlertCircle, Download, Loader2, Maximize2, Pause, Play } from "lucide-react"
+import { CircleAlert, Download, LoaderCircle, Maximize2, Pause, Play } from "@/components/icons"
 import type { AttachmentAudioSummary, ProcessingStatus } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import {
@@ -99,7 +99,7 @@ function DownloadButton({ filename, onDownload, onDownloadProcessed }: DownloadB
       disabled={busy}
       onClick={onDownloadProcessed ? undefined : () => run(onDownload)}
     >
-      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+      {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
     </Button>
   )
   if (!onDownloadProcessed) return button
@@ -111,7 +111,7 @@ function DownloadButton({ filename, onDownload, onDownloadProcessed }: DownloadB
 }
 
 function PlayButtonIcon({ waiting, playing }: { waiting: boolean; playing: boolean }) {
-  if (waiting) return <Loader2 className="h-5 w-5 animate-spin" />
+  if (waiting) return <LoaderCircle className="h-5 w-5 animate-spin" />
   if (playing) return <Pause className="h-5 w-5" fill="currentColor" />
   return <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
 }
@@ -252,7 +252,7 @@ export function AudioPlayer({
   )
   const scrub = failed ? (
     <div role="alert" className="flex h-10 items-center gap-1.5 text-xs text-muted-foreground">
-      <AlertCircle className="h-4 w-4 shrink-0" />
+      <CircleAlert className="h-4 w-4 shrink-0" />
       <span className="truncate">Can't play this file</span>
     </div>
   ) : (

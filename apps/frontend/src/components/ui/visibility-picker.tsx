@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { Globe, Lock, type LucideIcon } from "lucide-react"
+import { Globe, Lock, type LucideIcon } from "@/components/icons"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { RULED_ROWS } from "@/components/ui/ruled-rows"
 import { cn } from "@/lib/utils"

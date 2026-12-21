@@ -1,6 +1,6 @@
 import { RollingNumber } from "@/components/rolling-number"
 import { Navigate, useParams } from "react-router-dom"
-import { Bookmark } from "lucide-react"
+import { SavedIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { SAVED_STATUSES } from "@threahq/types"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -56,7 +56,7 @@ function SavedPageInner({ workspaceId, tab }: InnerProps) {
     <div className="flex h-full flex-col">
       <PageHeaderTabs
         backTo={`/w/${workspaceId}`}
-        icon={Bookmark}
+        icon={SavedIcon}
         title="Saved"
         value={tab}
         tabs={TABS.map((t) => ({

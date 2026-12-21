@@ -1,14 +1,14 @@
 import { forwardRef, memo, type ComponentPropsWithoutRef } from "react"
 import {
-  ArrowLeft,
+  BackIcon,
   ArrowRight,
   Command,
   FileText,
   History,
   Search as SearchIcon,
-  Settings as SettingsIcon,
+  SettingsIcon,
   Terminal,
-} from "lucide-react"
+} from "@/components/icons"
 import { Link } from "react-router-dom"
 import { useQuickSwitcher, usePreferences, useSettings, useSidebar } from "@/contexts"
 import { SETTINGS_ENTRY_ATTRIBUTE } from "@/contexts/settings-context"
@@ -180,7 +180,7 @@ function HistoryStep({
   onNavigate: (target: JournalStep) => void
 }) {
   const label = direction === "back" ? "Back" : "Forward"
-  const Icon = direction === "back" ? ArrowLeft : ArrowRight
+  const Icon = direction === "back" ? BackIcon : ArrowRight
   const content = (
     <>
       <Icon className="h-3.5 w-3.5" />

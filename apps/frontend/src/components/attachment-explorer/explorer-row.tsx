@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { categoryFromMime } from "@threahq/types"
-import { Hash, ExternalLink } from "lucide-react"
+import { ChannelIcon, OpenInAppIcon } from "@/components/icons"
 import { attachmentsApi, type AttachmentSearchItem } from "@/api/attachments"
 import { useFormattedDate } from "@/hooks"
 import { isRenderableImageAttachment } from "@/lib/attachment-kind"
@@ -73,7 +73,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
         <div className="flex items-center gap-2 truncate text-xs text-muted-foreground">
           {item.streamSlug ? (
             <span className="flex min-w-0 items-center gap-0.5">
-              <Hash className="h-3 w-3 flex-none" />
+              <ChannelIcon className="h-3 w-3 flex-none" />
               <span className="truncate">{item.streamSlug}</span>
             </span>
           ) : null}
@@ -95,7 +95,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
           aria-label={sourceLabel}
           title={sourceLabel}
         >
-          <ExternalLink className="h-3.5 w-3.5" />
+          <OpenInAppIcon className="h-3.5 w-3.5" />
         </Link>
       ) : null}
     </button>

@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { MoreHorizontal, type LucideIcon } from "lucide-react"
+import { OverflowIcon, type LucideIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
@@ -112,7 +112,7 @@ export function TimelineCardActionMenu({ actions }: { actions: TimelineCardActio
           className="h-6 w-6 shrink-0 text-muted-foreground shadow-sm hover:border-primary/30"
           aria-label="Card actions"
         >
-          <MoreHorizontal className="h-3.5 w-3.5" />
+          <OverflowIcon className="h-3.5 w-3.5" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[220px]">

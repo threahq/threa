@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowRight, Plus } from "lucide-react"
+import { ArrowRight, Plus } from "@/components/icons"
 import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
   EMOJI_IMPORT_FAILURES,

@@ -14,7 +14,7 @@ import { findVisibleZoneEditor, focusAtEnd, useAbortSession, useStopAgentSession
 import { useAgentTrace } from "@/hooks/use-agent-trace"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { TraceStepList } from "./trace-step-list"
-import { X } from "lucide-react"
+import { X } from "@/components/icons"
 import { formatDuration } from "@/lib/dates"
 import { MetaLine } from "@/components/ui/meta-line"
 import type { AgentSession, AgentSessionRerunContext, AgentSessionStatus } from "@threahq/types"

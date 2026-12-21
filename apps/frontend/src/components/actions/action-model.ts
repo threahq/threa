@@ -1,5 +1,5 @@
 import type { ComponentType } from "react"
-import { FileText, Type } from "lucide-react"
+import { FileText, Type } from "@/components/icons"
 import { toast } from "sonner"
 import { stripMarkdown } from "@/lib/markdown"
 

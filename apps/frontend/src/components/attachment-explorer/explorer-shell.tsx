@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, Search, X } from "lucide-react"
+import { BackIcon, Search, X } from "@/components/icons"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -172,7 +172,7 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
             aria-label="Back to file list"
             className="h-7 w-7"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <BackIcon className="h-4 w-4" />
           </Button>
         ) : (
           <Search className="h-4 w-4 flex-none text-muted-foreground" aria-hidden />

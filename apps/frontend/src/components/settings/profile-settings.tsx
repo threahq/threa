@@ -1,6 +1,6 @@
 import { useState, type ComponentProps, type KeyboardEvent } from "react"
 import { useParams } from "react-router-dom"
-import { Smile } from "lucide-react"
+import { Smile } from "@/components/icons"
 import { resolveActiveStatus } from "@threahq/types"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"

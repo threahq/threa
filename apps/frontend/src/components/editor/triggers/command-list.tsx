@@ -1,6 +1,6 @@
 import { forwardRef } from "react"
 import type { Placement } from "@floating-ui/react"
-import { Terminal } from "lucide-react"
+import { Terminal } from "@/components/icons"
 import { SuggestionList, type SuggestionListRef } from "./suggestion-list"
 import type { CommandItem } from "./types"
 

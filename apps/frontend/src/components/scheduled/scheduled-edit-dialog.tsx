@@ -1,5 +1,5 @@
 import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Loader2, Send, Trash2 } from "lucide-react"
+import { LoaderCircle, Send, Trash2 } from "@/components/icons"
 import type { Editor } from "@tiptap/react"
 import { DEFAULT_USER_PREFERENCES, type JSONContent, type ScheduledMessageView } from "@threahq/types"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -658,7 +658,7 @@ export function ScheduledEditActions({
           onClick={onSave}
           disabled={busy || !canSubmit}
         >
-          {isSaving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+          {isSaving ? <LoaderCircle className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
           {primaryLabel}
           {saveWarning ? <SendWarningBadge tone={saveWarning.tone} /> : null}
         </Button>

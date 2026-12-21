@@ -229,13 +229,14 @@ URGENCY_COLORS = {
 }
 ```
 
-**Stream-type badges** — same file:
+**Stream-type badges** — same file. `BADGE_CONFIG` owns each type's badge colour; the glyph comes from `STREAM_ICONS` in `apps/frontend/src/lib/stream-visuals.ts`, the one owner of stream-type icons and tiles (`streamTypeIcon`, `streamTypeVisual`).
 
 ```ts
 BADGE_CONFIG = {
-  channel: { icon: Hash, color: "text-[hsl(200_60%_50%)]" },
-  scratchpad: { icon: FileEdit, color: "text-primary" },
-  dm: { icon: User, color: "text-muted-foreground" },
+  channel: { icon: STREAM_ICONS[StreamTypes.CHANNEL], color: "text-[hsl(200_60%_50%)]" },
+  scratchpad: { icon: STREAM_ICONS[StreamTypes.SCRATCHPAD], color: "text-primary" },
+  dm: { icon: STREAM_ICONS[StreamTypes.DM], color: "text-muted-foreground" },
+  doc: { icon: STREAM_ICONS[StreamTypes.DOC], color: "text-muted-foreground" },
 }
 ```
 
@@ -714,7 +715,7 @@ Radix popper z-index — `body > [data-radix-popper-content-wrapper] { z-index: 
 ## 14. Cross-cutting UI primitives
 
 - Shadcn primitives live under `apps/frontend/src/components/ui/`. Always prefer them (INV-14).
-- Icons: **lucide-react only**, stroke-only, currentColor.
+- Icons: **lucide-react only**, through the dictionary in §15. Stroke-only, currentColor.
 - Toasts: **sonner** (`Toaster` mounted at workspace level).
 - Mobile sheets: **vaul**.
 - Floating positioning: **@floating-ui/react** (under `ui/`).
@@ -725,38 +726,96 @@ Radix popper z-index — `body > [data-radix-popper-content-wrapper] { z-index: 
 
 ---
 
-## 15. Iconography vocabulary
+## 15. Icons
 
-Lucide icons used in canonical roles. New surfaces should reuse these; introducing a synonym (`SquarePen` vs `FileEdit`, `MessageCircle` vs `MessageSquare`) creates drift.
+**One concept, one icon.** Every concept has exactly one glyph, and every glyph means one thing. `apps/frontend/src/components/icons.ts` is the dictionary: the only file that imports `lucide-react`. It re-exports each glyph the app uses exactly once, under the concept's name when the concept is shared (`ChannelIcon`, `DraftIcon`) and under lucide's current, non-deprecated name otherwise (`LoaderCircle`, not `Loader2`). `no-restricted-imports` with `lucideRestrictedImportPattern` (`eslint/patterns.js`) fails any other `lucide-react` import, in ESLint and oxlint; `icons.test.ts` fails a glyph exported under two names. Stream types read their glyph from `STREAM_ICONS` (`lib/stream-visuals.ts`), never from a local map.
 
-| Role              | Icon                                                                  |
-| ----------------- | --------------------------------------------------------------------- |
-| Scratchpad        | `FileEdit`                                                            |
-| Channel           | `Hash`                                                                |
-| Private channel   | `Lock`                                                                |
-| DM                | `User`                                                                |
-| Thread            | `MessageSquareText` (sidebar) / `MessageSquareReply` (composer reply) |
-| Mention           | `AtSign`                                                              |
-| Command           | `Slash` / `Terminal`                                                  |
-| Search            | `Search`                                                              |
-| Attach            | `Paperclip`                                                           |
-| Add / new         | `Plus`                                                                |
-| Close / dismiss   | `X`                                                                   |
-| Send              | `ArrowUp`                                                             |
-| Maximize composer | `Maximize2`                                                           |
-| Notifications     | `Bell`                                                                |
-| Settings          | `Settings`                                                            |
-| Refresh           | `RotateCcw` (reconsider step) / `RefreshCw` (pull-to-refresh)         |
-| Saved / done      | `Check`                                                               |
-| Quote             | `Quote`                                                               |
-| Inbox / context   | `Inbox`                                                               |
-| Thinking          | `Lightbulb`                                                           |
-| Page              | `FileText`                                                            |
-| Workspace         | `Building2`                                                           |
-| GitHub            | `Github`                                                              |
-| Linear            | `CircleDot`                                                           |
-| Tool call         | `Wrench`                                                              |
-| Error             | `AlertTriangle`                                                       |
+A new surface reuses a concept's export. A new concept or glyph is added to the dictionary first, and a glyph already taken means picking another.
+
+| Concept                               | Export              | Lucide glyph         |
+| ------------------------------------- | ------------------- | -------------------- |
+| Channel                               | `ChannelIcon`       | `Hash`               |
+| Scratchpad                            | `ScratchpadIcon`    | `FilePen`            |
+| Quick note (scratchpad without agent) | `QuickNoteIcon`     | `StickyNote`         |
+| Draft (an unsent message)             | `DraftIcon`         | `NotepadTextDashed`  |
+| DM, a person                          | `UserIcon`          | `User`               |
+| Thread                                | `ThreadIcon`        | `MessageSquareText`  |
+| Reply                                 | `ReplyIcon`         | `MessageSquareReply` |
+| Conversation                          | `ConversationIcon`  | `Layers`             |
+| A message                             | `MessageSquare`     | `MessageSquare`      |
+| Memory, memo                          | `MemoryIcon`        | `Brain`              |
+| AI feature                            | `AiIcon`            | `BrainCircuit`       |
+| Bot, persona                          | `BotIcon`           | `Bot`                |
+| Saved                                 | `SavedIcon`         | `Bookmark`           |
+| Board                                 | `BoardIcon`         | `LayoutGrid`         |
+| Agent agenda                          | `AgendaIcon`        | `ListChecks`         |
+| Checklist, to-do                      | `ListTodo`          | `ListTodo`           |
+| Select several                        | `SquareCheckBig`    | `SquareCheckBig`     |
+| Settings                              | `SettingsIcon`      | `Settings`           |
+| View options                          | `ViewOptionsIcon`   | `SlidersHorizontal`  |
+| Overflow menu                         | `OverflowIcon`      | `Ellipsis`           |
+| Back                                  | `BackIcon`          | `ArrowLeft`          |
+| Open in Threa                         | `OpenInAppIcon`     | `ArrowUpRight`       |
+| Leave Threa                           | `OpenExternalIcon`  | `ExternalLink`       |
+| Edit                                  | `EditIcon`          | `Pencil`             |
+| New, compose                          | `ComposeIcon`       | `SquarePen`          |
+| Move                                  | `FolderInput`       | `FolderInput`        |
+| Call grid layout                      | `Grid2x2`           | `Grid2x2`            |
+| Settings overview                     | `LayoutDashboard`   | `LayoutDashboard`    |
+| Private channel                       | `Lock`              | `Lock`               |
+| Mention                               | `AtSign`            | `AtSign`             |
+| Search                                | `Search`            | `Search`             |
+| Attach                                | `Paperclip`         | `Paperclip`          |
+| Add                                   | `Plus`              | `Plus`               |
+| Close, dismiss                        | `X`                 | `X`                  |
+| Send                                  | `ArrowUp`           | `ArrowUp`            |
+| Notifications                         | `Bell`              | `Bell`               |
+| Loading                               | `LoaderCircle`      | `LoaderCircle`       |
+| Error                                 | `CircleAlert`       | `CircleAlert`        |
+| Warning                               | `TriangleAlert`     | `TriangleAlert`      |
+| Page                                  | `FileText`          | `FileText`           |
+| Workspace                             | `Building2`         | `Building2`          |
+| Tool call                             | `Wrench`            | `Wrench`             |
+| Command                               | `Slash`, `Terminal` | `Slash`, `Terminal`  |
+| Reconsider step                       | `RotateCcw`         | `RotateCcw`          |
+| Pull to refresh                       | `RefreshCw`         | `RefreshCw`          |
+| Done                                  | `Check`             | `Check`              |
+| Quote                                 | `Quote`             | `Quote`              |
+| Inbox, context                        | `Inbox`             | `Inbox`              |
+| Thinking                              | `Lightbulb`         | `Lightbulb`          |
+| Maximize composer                     | `Maximize2`         | `Maximize2`          |
+| GitHub                                | `Github`            | `Github`             |
+| Linear                                | `CircleDot`         | `CircleDot`          |
+
+`Sparkle` glyphs stay banned as decoration (`decorativeStyleRestrictedSyntax`), so AI features use `AiIcon` or the feature's own icon.
+
+----------------- | --------------------------------------------------------------------- |
+| Scratchpad | `FileEdit` |
+| Channel | `Hash` |
+| Private channel | `Lock` |
+| DM | `User` |
+| Thread | `MessageSquareText` (sidebar) / `MessageSquareReply` (composer reply) |
+| Mention | `AtSign` |
+| Command | `Slash` / `Terminal` |
+| Search | `Search` |
+| Attach | `Paperclip` |
+| Add / new | `Plus` |
+| Close / dismiss | `X` |
+| Send | `ArrowUp` |
+| Maximize composer | `Maximize2` |
+| Notifications | `Bell` |
+| Settings | `Settings` |
+| Refresh | `RotateCcw` (reconsider step) / `RefreshCw` (pull-to-refresh) |
+| Saved / done | `Check` |
+| Quote | `Quote` |
+| Inbox / context | `Inbox` |
+| Thinking | `Lightbulb` |
+| Page | `FileText` |
+| Workspace | `Building2` |
+| GitHub | `Github` |
+| Linear | `CircleDot` |
+| Tool call | `Wrench` |
+| Error | `AlertTriangle` |
 
 ---
 

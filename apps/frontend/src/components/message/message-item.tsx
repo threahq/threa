@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
-import { Quote, Check, FolderInput } from "lucide-react"
+import { Quote, Check, FolderInput } from "@/components/icons"
 import {
   isAsideHostType,
   LabelableResourceTypes,

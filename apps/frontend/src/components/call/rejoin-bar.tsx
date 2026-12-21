@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Phone, Video } from "lucide-react"
+import { Phone, Video } from "@/components/icons"
 import { api } from "@/api/client"
 import { Button } from "@/components/ui/button"
 import { useStreamBootstrap } from "@/hooks"

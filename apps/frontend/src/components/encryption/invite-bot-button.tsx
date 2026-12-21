@@ -1,4 +1,4 @@
-import { Bot as BotIcon } from "lucide-react"
+import { BotIcon } from "@/components/icons"
 import {
   DropdownMenu,
   DropdownMenuContent,

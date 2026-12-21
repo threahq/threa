@@ -1,29 +1,29 @@
 import type { NavigateFunction } from "react-router-dom"
 import {
   Bell,
-  Bookmark,
-  Brain,
+  SavedIcon,
+  MemoryIcon,
   CalendarClock,
   Compass,
   CopyX,
-  FileText,
-  Hash,
-  LayoutGrid,
+  ChannelIcon,
+  BoardIcon,
   ListTodo,
-  ListChecks,
+  AgendaIcon,
   ListX,
   Paperclip,
-  PenSquare,
+  ComposeIcon,
   Search,
-  FileEdit,
+  ScratchpadIcon,
   FilePlus,
   Lock,
-  Settings,
-  StickyNote,
+  SettingsIcon,
+  QuickNoteIcon,
   Tag,
   UserPlus,
   X,
-} from "lucide-react"
+  DraftIcon,
+} from "@/components/icons"
 import { toast } from "sonner"
 import { SETTINGS_TABS, StreamTypes, type SettingsTab, type StreamType } from "@threahq/types"
 import { STREAM_ICONS } from "@/lib/stream-visuals"
@@ -95,7 +95,7 @@ export const commands: Command[] = [
   {
     id: "new-post",
     label: "New Message",
-    icon: PenSquare,
+    icon: ComposeIcon,
     keywords: ["compose", "write", "message", "board", "post", "topic"],
     action: ({ closeDialog, openNewMessage }) => {
       closeDialog()
@@ -105,7 +105,7 @@ export const commands: Command[] = [
   {
     id: "new-scratchpad",
     label: "New Scratchpad",
-    icon: FileText,
+    icon: ScratchpadIcon,
     keywords: ["create", "note", "draft"],
     action: async ({ workspaceId, navigate, closeDialog, createDraftScratchpad }) => {
       try {
@@ -121,7 +121,7 @@ export const commands: Command[] = [
   {
     id: "new-quick-note",
     label: "New Quick Note",
-    icon: StickyNote,
+    icon: QuickNoteIcon,
     keywords: [
       "scratchpad",
       "plain",
@@ -207,7 +207,7 @@ export const commands: Command[] = [
   {
     id: "new-channel",
     label: "New Channel",
-    icon: Hash,
+    icon: ChannelIcon,
     keywords: ["create", "add"],
     action: ({ closeDialog, openCreateChannel }) => {
       closeDialog()
@@ -238,21 +238,21 @@ export const commands: Command[] = [
   {
     id: "view-board",
     label: "View Board",
-    icon: LayoutGrid,
+    icon: BoardIcon,
     keywords: ["board", "posts", "topics", "conversations", "overview"],
     ...page("/board"),
   },
   {
     id: "view-drafts",
     label: "View Drafts",
-    icon: FileEdit,
+    icon: DraftIcon,
     keywords: ["draft", "unsent", "pending"],
     ...page("/drafts"),
   },
   {
     id: "view-saved",
     label: "View Saved",
-    icon: Bookmark,
+    icon: SavedIcon,
     keywords: ["bookmark", "bookmarks", "starred", "later", "read later"],
     ...page("/saved"),
   },
@@ -284,7 +284,7 @@ export const commands: Command[] = [
   {
     id: "view-agenda",
     label: "View Agent Agenda",
-    icon: ListChecks,
+    icon: AgendaIcon,
     keywords: ["follow-up", "follow ups", "delegation", "delegated", "agent", "tasks", "agenda", "outcomes"],
     path: "/agenda",
     action: ({ closeDialog, openOutcomes }) => {
@@ -302,7 +302,7 @@ export const commands: Command[] = [
   {
     id: "open-memory",
     label: "Open Memory",
-    icon: Brain,
+    icon: MemoryIcon,
     keywords: ["knowledge", "memo", "memos", "workspace memory"],
     ...page("/memory"),
   },
@@ -323,7 +323,7 @@ export const commands: Command[] = [
   {
     id: "open-settings",
     label: "Open settings",
-    icon: Settings,
+    icon: SettingsIcon,
     keywords: ["preferences", "config", "options", "theme", "appearance"],
     action: ({ closeDialog, openSettings }) => {
       closeDialog()

@@ -1,12 +1,12 @@
-import { Bot, Brain, MessagesSquare, MoreHorizontal, Paperclip, type LucideIcon } from "lucide-react"
+import { BotIcon, MemoryIcon, OverflowIcon, Paperclip, type LucideIcon, ConversationIcon } from "@/components/icons"
 import type { AIUsageCategory } from "@threahq/types"
 
 export const categoryMeta: Record<AIUsageCategory, { label: string; icon: LucideIcon }> = {
-  memory: { label: "Memory (GAM)", icon: Brain },
-  conversation: { label: "Conversation tracking", icon: MessagesSquare },
-  agents: { label: "Agents & personas", icon: Bot },
+  memory: { label: "Memory (GAM)", icon: MemoryIcon },
+  conversation: { label: "Conversation tracking", icon: ConversationIcon },
+  agents: { label: "Agents & personas", icon: BotIcon },
   attachments: { label: "Attachments", icon: Paperclip },
-  other: { label: "Other", icon: MoreHorizontal },
+  other: { label: "Other", icon: OverflowIcon },
 }
 
 export const categoryColor: Record<AIUsageCategory, string> = {

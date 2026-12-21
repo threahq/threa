@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
-import { Check, ChevronDown, Compass, MessagesSquare, MoreHorizontal } from "lucide-react"
+import { Check, ChevronDown, Compass, OverflowIcon, ThreadIcon } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -76,7 +76,7 @@ export function streamThreadsAction(workspaceId: string, streamId: string, onSel
   return {
     id: "stream-threads",
     label: "Threads",
-    icon: MessagesSquare,
+    icon: ThreadIcon,
     href: streamThreadsHref(workspaceId, streamId),
     onSelect,
   }
@@ -279,7 +279,7 @@ export function SidebarActionMenu({
         e.stopPropagation()
       }}
     >
-      <MoreHorizontal className="h-3.5 w-3.5" />
+      <OverflowIcon className="h-3.5 w-3.5" />
     </Button>
   )
 

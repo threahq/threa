@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Check, FolderPlus, Plus } from "lucide-react"
+import { Check, FolderPlus, Plus } from "@/components/icons"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,

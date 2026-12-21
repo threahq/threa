@@ -2,16 +2,16 @@ import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "reac
 import {
   Check,
   FolderPlus,
-  Hash,
+  ChannelIcon,
   Link2,
-  ListChecks,
-  Loader2,
+  AgendaIcon,
+  LoaderCircle,
   Lock,
   Paperclip,
-  Settings,
+  SettingsIcon,
   Tag,
   Users,
-} from "lucide-react"
+} from "@/components/icons"
 import { Link } from "react-router-dom"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { LabelPicker } from "@/components/labels/label-picker"
@@ -135,8 +135,8 @@ interface StreamItemAvatarProps {
   className: string
   avatarUrl?: string
   avatarAlt?: string
-  badge?: { icon: typeof Hash; color: string } | null
-  decoration?: { icon: typeof Hash; color: string; ariaLabel?: string } | null
+  badge?: { icon: typeof ChannelIcon; color: string } | null
+  decoration?: { icon: typeof ChannelIcon; color: string; ariaLabel?: string } | null
   agentActive?: boolean
   callActive?: boolean
   dense?: boolean
@@ -171,7 +171,7 @@ export function CallActivityDot() {
 export function AgentActivityPreviewLine({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-1.5 text-xs text-primary">
-      <Loader2 aria-hidden className="h-3 w-3 shrink-0 animate-spin" />
+      <LoaderCircle aria-hidden className="h-3 w-3 shrink-0 animate-spin" />
       <span className="truncate">{label}</span>
     </div>
   )
@@ -256,7 +256,15 @@ export function StreamItemAvatar({
   )
 }
 
-function AvatarDecoration({ icon: Icon, color, ariaLabel }: { icon: typeof Hash; color: string; ariaLabel?: string }) {
+function AvatarDecoration({
+  icon: Icon,
+  color,
+  ariaLabel,
+}: {
+  icon: typeof ChannelIcon
+  color: string
+  ariaLabel?: string
+}) {
   return (
     <div
       aria-label={ariaLabel}
@@ -391,7 +399,7 @@ export function StreamItem({
           {
             id: "settings",
             label: "Settings",
-            icon: Settings,
+            icon: SettingsIcon,
             onSelect: () => openStreamSettings(stream.id),
           },
           ...(hasMembers
@@ -421,7 +429,7 @@ export function StreamItem({
           {
             id: "view-outcomes",
             label: "Agent agenda…",
-            icon: ListChecks,
+            icon: AgendaIcon,
             onSelect: () => openOutcomes({ streamIds: [stream.id] }),
           },
           {

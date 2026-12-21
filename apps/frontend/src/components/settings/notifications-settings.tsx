@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { useParams } from "react-router-dom"
-import { CheckCircle2, CircleHelp, Loader2, TriangleAlert } from "lucide-react"
+import { CircleCheck, CircleQuestionMark, LoaderCircle, TriangleAlert } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DateTimeField } from "@/components/forms/date-time-field"
@@ -134,10 +134,10 @@ const REPORT_TONE_CLASS: Record<ReportTone, string> = {
 
 function ReportIcon({ tone }: { tone: ReportTone }) {
   const className = "h-3.5 w-3.5 shrink-0"
-  if (tone === "pending") return <Loader2 aria-hidden className={`${className} animate-spin`} />
-  if (tone === "ok") return <CheckCircle2 aria-hidden className={className} />
+  if (tone === "pending") return <LoaderCircle aria-hidden className={`${className} animate-spin`} />
+  if (tone === "ok") return <CircleCheck aria-hidden className={className} />
   if (tone === "failed") return <TriangleAlert aria-hidden className={className} />
-  return <CircleHelp aria-hidden className={className} />
+  return <CircleQuestionMark aria-hidden className={className} />
 }
 
 function reportsNote(reports: TestReports, devices: PushTestDeviceResult[]): string | null {
@@ -229,7 +229,7 @@ function TestPushControls({ workspaceId }: { workspaceId: string }) {
           children: (
             <>
               {state.kind === "sending" && (
-                <Loader2 aria-hidden className="mr-2 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+                <LoaderCircle aria-hidden className="mr-2 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
               )}
               {buttonLabel}
             </>
@@ -290,7 +290,7 @@ function PushDeviceSetting({
       description={
         state === "subscribing" ? (
           <span className="inline-flex items-center gap-1.5">
-            <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+            <LoaderCircle aria-hidden className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
             Turning on for this device…
           </span>
         ) : undefined

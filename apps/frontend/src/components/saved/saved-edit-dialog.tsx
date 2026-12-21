@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Loader2, ListTodo, StickyNote } from "lucide-react"
+import { LoaderCircle, ListTodo, QuickNoteIcon } from "@/components/icons"
 import { toast } from "sonner"
 import type { SavedMessageView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -45,7 +45,7 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
 
   const trimmedTitle = title.trim()
   const canSave = !isStandalone || trimmedTitle.length > 0
-  const HeaderIcon = isStandalone ? ListTodo : StickyNote
+  const HeaderIcon = isStandalone ? ListTodo : QuickNoteIcon
 
   const handleSave = () => {
     if (!canSave || updateMutation.isPending) return
@@ -144,7 +144,7 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
           <Button size="sm" onClick={handleSave} disabled={!canSave || updateMutation.isPending} className="min-w-20">
             {updateMutation.isPending ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
                 Saving…
               </>
             ) : (

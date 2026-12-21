@@ -1,6 +1,6 @@
 import { memo } from "react"
 import { Link } from "react-router-dom"
-import { Settings2 } from "lucide-react"
+import { SettingsIcon } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useComposerActionSide } from "@/hooks/use-composer-action-side"
@@ -21,7 +21,7 @@ export function ComposerSettingsMenuRow({ onNavigate }: { onNavigate: () => void
   return (
     <Button asChild variant="ghost" size="sm" className="h-11 w-full justify-start gap-2 px-2 text-sm sm:h-9">
       <Link to={href} onPointerDown={(e) => e.preventDefault()} onClick={onNavigate}>
-        <Settings2 className="h-4 w-4" aria-hidden />
+        <SettingsIcon className="h-4 w-4" aria-hidden />
         {LABEL}
       </Link>
     </Button>

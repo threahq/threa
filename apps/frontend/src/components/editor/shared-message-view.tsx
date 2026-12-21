@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react"
-import { X, Share2 } from "lucide-react"
+import { X, Share2 } from "@/components/icons"
 import { useParams } from "react-router-dom"
 import { cn } from "@/lib/utils"
 import { useSharedMessageSource } from "@/hooks/use-shared-message-source"

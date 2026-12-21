@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react"
-import { MessageSquare } from "lucide-react"
+import { MessageSquare } from "@/components/icons"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import type { PersonaConfigResponse } from "@threahq/types"

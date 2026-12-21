@@ -1,6 +1,6 @@
 import { forwardRef } from "react"
 import type { Placement } from "@floating-ui/react"
-import { Paperclip, Upload } from "lucide-react"
+import { Paperclip, Upload } from "@/components/icons"
 import { SuggestionList, type SuggestionListRef } from "./suggestion-list"
 import { formatFileSize } from "@/lib/file-size"
 import type { AttachmentPickerOption } from "./attachment-picker-options"

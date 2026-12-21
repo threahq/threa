@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Calendar } from "lucide-react"
+import { Calendar } from "@/components/icons"
 import { LazyPopover } from "@/components/ui/lazy-overlay"
 import { PopoverContent } from "@/components/ui/popover"
 import { formatDayDivider } from "@/lib/dates"

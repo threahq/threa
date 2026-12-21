@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 
 const SAMPLE_TEXT =
   "Notes from today's planning call: launch moves to Thursday, so support can finish the articles. " +

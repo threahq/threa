@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { Lock } from "lucide-react"
+import { Lock } from "@/components/icons"
 import type { ModelCatalogEntry } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { ModelLabLogo } from "./model-lab-logo"

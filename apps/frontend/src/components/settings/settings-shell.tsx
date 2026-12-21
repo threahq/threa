@@ -12,8 +12,7 @@ import {
   type RefObject,
 } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, ChevronRight, Hash, Search, X } from "lucide-react"
-import type { LucideIcon } from "lucide-react"
+import { BackIcon, ChevronRight, ChannelIcon, Search, X, type LucideIcon } from "@/components/icons"
 import { ResponsiveDialogTitle } from "@/components/ui/responsive-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -380,7 +379,7 @@ function SettingsSearchOption({
   value: string | undefined
   onPicked: () => void
 }) {
-  const Icon = result.target.kind === "settings" ? SETTINGS_PAGE_CONFIG[result.target.tab].icon : Hash
+  const Icon = result.target.kind === "settings" ? SETTINGS_PAGE_CONFIG[result.target.tab].icon : ChannelIcon
   return (
     <li role="presentation" className="border-t first:border-t-0">
       <Link
@@ -580,7 +579,7 @@ export function SettingsMobileLayout({
         {back ? (
           <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" asChild>
             <Link to={back.href} aria-label={back.label} onClick={back.onClick}>
-              <ArrowLeft className="h-5 w-5" />
+              <BackIcon className="h-5 w-5" />
             </Link>
           </Button>
         ) : (

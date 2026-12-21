@@ -1,6 +1,6 @@
 import { memo } from "react"
 import type { AuthorType } from "@threahq/types"
-import { Moon } from "lucide-react"
+import { Moon } from "@/components/icons"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { PersonaAvatar } from "@/components/persona-avatar"
 import { useActors } from "@/hooks"

@@ -1,4 +1,4 @@
-import { FileText, Plus } from "lucide-react"
+import { FileText, Plus } from "@/components/icons"
 import { AttachmentPill } from "@/components/composer/attachment-pill"
 import { formatRelativeTime } from "@/lib/dates"
 import { cn } from "@/lib/utils"

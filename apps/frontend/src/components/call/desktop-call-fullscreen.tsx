@@ -1,5 +1,5 @@
 import { useState, type RefObject } from "react"
-import { PanelBottom, PanelRight, Users } from "lucide-react"
+import { PanelBottom, PanelRight, Users } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { PANE_EASING } from "@/components/panes"
 import {

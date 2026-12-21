@@ -4,7 +4,7 @@ import { memo, useMemo, useEffect, useLayoutEffect, useCallback, useRef, useStat
 import { createPortal } from "react-dom"
 import { useLocation, useNavigationType, useParams, useSearchParams } from "react-router-dom"
 import { type VirtualizerHandle } from "virtua"
-import { X, Move, Loader2, Check, Plus } from "lucide-react"
+import { X, Move, LoaderCircle, Check, Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { isServerStreamId } from "@/lib/stream-ids"
 import { resolveSubagentThreadRun, type SubagentThreadRun } from "@/lib/subagent-display"
@@ -2947,7 +2947,7 @@ function MoveStatusRow({ phase }: { phase: MovePhase }) {
     >
       {phase === "validating" && (
         <>
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground/80" aria-hidden />
+          <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground/80" aria-hidden />
           <span className="text-muted-foreground">Verifying…</span>
         </>
       )}
@@ -2968,7 +2968,7 @@ function MoveStatusRow({ phase }: { phase: MovePhase }) {
       )}
       {phase === "moving" && (
         <>
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" aria-hidden />
+          <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" aria-hidden />
           <span className="text-foreground">Moving…</span>
         </>
       )}
@@ -3073,7 +3073,7 @@ function SplitSelectionBar({
               aria-label="Move selected messages to a conversation"
             >
               {busy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden />
               ) : (
                 <Move className="h-3.5 w-3.5" aria-hidden />
               )}

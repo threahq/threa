@@ -1,4 +1,4 @@
-import { Inbox, AlertCircle, Filter } from "lucide-react"
+import { Inbox, CircleAlert, Funnel } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 
 type EmptyKind = "empty" | "filtered-empty" | "error"
@@ -19,13 +19,13 @@ const COPY: Record<EmptyKind, { title: string; body: string; icon: typeof Inbox;
   "filtered-empty": {
     title: "Nothing in this scope",
     body: "Try clearing filters or widening the search to the whole workspace.",
-    icon: Filter,
+    icon: Funnel,
     accent: "bg-muted text-muted-foreground",
   },
   error: {
     title: "Couldn't load files",
     body: "Something went wrong loading attachments. Try again in a moment.",
-    icon: AlertCircle,
+    icon: CircleAlert,
     accent: "bg-destructive/10 text-destructive",
   },
 }

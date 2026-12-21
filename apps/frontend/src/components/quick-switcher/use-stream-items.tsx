@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from "react"
-import { Hash, Plus, Archive } from "lucide-react"
+import { ChannelIcon, Plus, Archive } from "@/components/icons"
 import { StreamTypes, draftStreamScope, getAvatarUrl, isOpenVisibility } from "@threahq/types"
 import type { Stream, StreamType } from "@threahq/types"
 import { collectSealedStreamIds, getStreamName, resolveDmDisplayName, streamLabel } from "@/lib/streams"
@@ -27,7 +27,7 @@ import {
 import type { ModeContext, ModeResult, QuickSwitcherItem, WorkspaceStream } from "./types"
 
 const FILTER_TYPES: { type: FilterType; label: string; icon: React.ReactNode }[] = [
-  { type: "type", label: "Stream type", icon: <Hash className="h-4 w-4" /> },
+  { type: "type", label: "Stream type", icon: <ChannelIcon className="h-4 w-4" /> },
   { type: "status", label: "Status", icon: <Archive className="h-4 w-4" /> },
 ]
 

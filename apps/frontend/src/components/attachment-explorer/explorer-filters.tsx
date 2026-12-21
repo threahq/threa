@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { Filter as FilterIcon, Hash, User as UserIcon, Calendar, FileType, FileText } from "lucide-react"
+import { Funnel as FilterIcon, ChannelIcon, UserIcon, Calendar, FileType, FileText } from "@/components/icons"
 import { StreamTypes, type AttachmentCategory } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -133,7 +133,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
       {selectedStreams.map(({ id, stream }) => (
         <FilterChip
           key={id}
-          icon={stream ? STREAM_ICONS[stream.type] : Hash}
+          icon={stream ? STREAM_ICONS[stream.type] : ChannelIcon}
           label={stream ? labelForStream(stream) : "stream"}
           labelMaxWidth="max-w-[140px]"
           removeLabel="Remove stream filter"
@@ -195,7 +195,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
       <Popover>
         <PopoverTrigger asChild>
           <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
-            <Hash className="h-3 w-3" />
+            <ChannelIcon className="h-3 w-3" />
             Stream
           </Button>
         </PopoverTrigger>

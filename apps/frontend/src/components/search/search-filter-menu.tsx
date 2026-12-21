@@ -2,15 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Archive,
   Calendar as CalendarIcon,
-  ChevronLeft,
-  Hash,
-  Layers,
+  ChannelIcon,
   ListFilter,
-  MessageCircle,
-  User,
+  UserIcon,
   Users,
-} from "lucide-react"
-import type { LucideIcon } from "lucide-react"
+  type LucideIcon,
+  BackIcon,
+  Blocks,
+} from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
@@ -44,11 +43,11 @@ interface FilterKindDef {
 }
 
 const FILTER_KINDS: FilterKindDef[] = [
-  { kind: "from", label: "From", syntax: "from:@user", icon: User },
+  { kind: "from", label: "From", syntax: "from:@user", icon: UserIcon },
   { kind: "with", label: "With", syntax: "with:@user", icon: Users },
-  { kind: "in-channel", label: "In channel", syntax: "in:#channel", icon: Hash },
-  { kind: "in-dm", label: "In DM with", syntax: "in:@user", icon: MessageCircle },
-  { kind: "type", label: "Stream type", syntax: "is:thread", icon: Layers },
+  { kind: "in-channel", label: "In channel", syntax: "in:#channel", icon: ChannelIcon },
+  { kind: "in-dm", label: "In DM with", syntax: "in:@user", icon: UserIcon },
+  { kind: "type", label: "Stream type", syntax: "is:thread", icon: Blocks },
   { kind: "status", label: "Status", syntax: "status:archived", icon: Archive },
   { kind: "after", label: "After date", syntax: `after:${new Date().getFullYear()}-01-01`, icon: CalendarIcon },
   { kind: "before", label: "Before date", syntax: `before:${new Date().getFullYear()}-01-01`, icon: CalendarIcon },
@@ -103,7 +102,7 @@ export function SearchFilterMenu({
               onClick={() => setStep(null)}
               aria-label="Back to filter list"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <BackIcon className="h-4 w-4" />
             </Button>
             <span className="text-xs font-medium">{activeKind.label}</span>
             <code className="ml-auto rounded bg-muted px-1 text-[10px] text-muted-foreground">{activeKind.syntax}</code>
@@ -393,7 +392,7 @@ function DateValuePicker({ type, onSelect }: { type: "after" | "before"; onSelec
           className="mb-1 h-6 gap-1 px-1.5 text-xs text-muted-foreground"
           onClick={() => setShowCalendar(false)}
         >
-          <ChevronLeft className="h-3 w-3" />
+          <BackIcon className="h-3 w-3" />
           Date presets
         </Button>
         <Calendar

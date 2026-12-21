@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { ChevronRight, Layers } from "lucide-react"
+import { ChevronRight, ChartPie } from "@/components/icons"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { AI_USAGE_CATEGORIES, type AIUsageByFunction, type AIUsageByModel, type AIUsageCategory } from "@threahq/types"
@@ -143,7 +143,7 @@ export function CapabilityBreakdown({
       <div className="space-y-5">
         {groups.length === 0 ? (
           <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">
-            <Layers className="h-6 w-6 text-muted-foreground/60" />
+            <ChartPie className="h-6 w-6 text-muted-foreground/60" />
             <div className="text-sm text-muted-foreground">No AI usage recorded yet this cycle</div>
           </div>
         ) : (

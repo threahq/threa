@@ -1,6 +1,6 @@
 import { RollingNumber } from "@/components/rolling-number"
 import { memo, forwardRef, useMemo, useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react"
-import { SmilePlus, X } from "lucide-react"
+import { SmilePlus, X } from "@/components/icons"
 import { useMessageReactions, reactionShortcodes } from "@/hooks"
 import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"

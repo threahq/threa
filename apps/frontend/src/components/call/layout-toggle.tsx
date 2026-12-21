@@ -1,4 +1,4 @@
-import { LayoutGrid, Users } from "lucide-react"
+import { Users, Grid2x2 } from "@/components/icons"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useCallPrefs, setCallLayout } from "@/stores/call-prefs-store"
 
@@ -26,7 +26,7 @@ export function LayoutToggle({ className }: LayoutToggleProps) {
         <span>Speaker</span>
       </ToggleGroupItem>
       <ToggleGroupItem value="grid" aria-label="Grid" title="Grid layout" className="h-7">
-        <LayoutGrid aria-hidden="true" />
+        <Grid2x2 aria-hidden="true" />
         <span>Grid</span>
       </ToggleGroupItem>
     </ToggleGroup>

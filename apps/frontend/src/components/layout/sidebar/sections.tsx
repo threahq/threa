@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronDown, ChevronRight, ChevronUp, ListFilter, Plus } from "lucide-react"
+import { OpenInAppIcon, ChevronDown, ChevronRight, ChevronUp, ListFilter, Plus } from "@/components/icons"
 import { memo, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { StreamTypes, type SidebarSectionFilter } from "@threahq/types"
@@ -138,7 +138,7 @@ export const SectionHeader = memo(function SectionHeader({
       title={titleLinkLabel}
       aria-label={titleLinkLabel}
     >
-      <ArrowUpRight className="h-3.5 w-3.5" />
+      <OpenInAppIcon className="h-3.5 w-3.5" />
     </Link>
   )
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { ZoomIn, ZoomOut, Maximize2 } from "lucide-react"
+import { ZoomIn, ZoomOut, Maximize2 } from "@/components/icons"
 import { ZOOM_MIN, ZOOM_MAX } from "@/hooks/use-zoom-pan"
 import { cn } from "@/lib/utils"
 

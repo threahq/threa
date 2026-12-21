@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { CircleAlert } from "lucide-react"
+import { CircleAlert } from "@/components/icons"
 import {
   WEEKDAYS_MONDAY_FIRST,
   getDayShifts,

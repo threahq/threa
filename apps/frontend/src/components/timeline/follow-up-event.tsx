@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { Clock, Check, Loader2 } from "lucide-react"
+import { Clock, Check, LoaderCircle } from "@/components/icons"
 import type { AgentFollowUpScheduledEventPayload, StreamEvent } from "@threahq/types"
 import { Link, useSearchParams } from "react-router-dom"
 import { agentFollowUpsApi } from "@/api"
@@ -30,7 +30,7 @@ export function FollowUpScheduledEvent({ event, workspaceId, cancelledByEvent = 
   const cancelled = cancelledByEvent || optimisticallyCancelled
 
   let statusIcon: ReactNode = null
-  if (cancelling) statusIcon = <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+  if (cancelling) statusIcon = <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
   else if (cancelled) statusIcon = <Check className="h-3 w-3" aria-hidden="true" />
 
   async function handleCancel() {

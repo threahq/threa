@@ -23,7 +23,7 @@ import {
   registerDeviceBiometric,
   type PrfRegistration,
 } from "@/lib/crypto/webauthn-device-key"
-import { Fingerprint } from "lucide-react"
+import { FingerprintPattern } from "@/components/icons"
 
 interface PassphraseSetupModalProps {
   open: boolean
@@ -269,7 +269,7 @@ export function PassphraseSetupModal({
                     </Label>
                     {biometric ? (
                       <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
-                        <Fingerprint className="h-3.5 w-3.5" />
+                        <FingerprintPattern className="h-3.5 w-3.5" />
                         Biometric unlock enabled for this device.
                       </p>
                     ) : (
@@ -281,7 +281,7 @@ export function PassphraseSetupModal({
                         disabled={registeringBiometric || submitting}
                         onClick={handleSetupBiometric}
                       >
-                        <Fingerprint className="h-4 w-4" />
+                        <FingerprintPattern className="h-4 w-4" />
                         {registeringBiometric ? "Waiting…" : "Set up biometric unlock"}
                       </Button>
                     )}

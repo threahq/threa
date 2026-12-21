@@ -1,4 +1,4 @@
-import { Bot, TerminalSquare, Timer, type LucideIcon } from "lucide-react"
+import { BotIcon, SquareTerminal, Timer, type LucideIcon } from "@/components/icons"
 import { usePreferences } from "@/contexts"
 import { useFormattedDate } from "@/hooks"
 import { useStreamName } from "@/hooks/use-stream-name"
@@ -9,8 +9,8 @@ import type { OutcomeItem } from "@/lib/agent-outcomes/items"
 
 const KIND_ICON: Record<OutcomeItem["kind"], LucideIcon> = {
   follow_up: Timer,
-  delegation: TerminalSquare,
-  subagent: Bot,
+  delegation: SquareTerminal,
+  subagent: BotIcon,
 }
 
 interface OutcomesRowProps {

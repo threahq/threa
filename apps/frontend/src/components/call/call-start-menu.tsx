@@ -1,4 +1,4 @@
-import { ChevronDown, Phone, PhoneForwarded, Video } from "lucide-react"
+import { ChevronDown, Phone, PhoneForwarded, Video } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"

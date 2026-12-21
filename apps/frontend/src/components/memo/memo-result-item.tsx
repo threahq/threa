@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChevronDown, ChevronRight, Hash, MessageSquareQuote } from "lucide-react"
+import { ChevronDown, ChevronRight, ChannelIcon, MessageSquareQuote } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { capture } from "@/lib/analytics/posthog"
 import { RelativeTime } from "@/components/relative-time"
@@ -75,7 +75,7 @@ export function MemoResultItem({
                       key={tag}
                       className="inline-flex min-w-0 items-center gap-0.5 text-[10px] text-muted-foreground/70"
                     >
-                      <Hash className="h-2.5 w-2.5 shrink-0" />
+                      <ChannelIcon className="h-2.5 w-2.5 shrink-0" />
                       <span className="truncate">{tag}</span>
                     </span>
                   ))}

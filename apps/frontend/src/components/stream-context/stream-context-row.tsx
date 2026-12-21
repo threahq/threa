@@ -3,20 +3,20 @@ import { Link, useNavigate } from "react-router-dom"
 import { StreamTypes } from "@threahq/types"
 import {
   CornerDownRight,
-  ExternalLink,
+  OpenExternalIcon,
   Film,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
   Github,
   Globe,
-  ImageIcon,
+  Image,
   Link2,
-  MessagesSquare,
   Play,
-  TerminalSquare,
+  SquareTerminal,
   Timer,
-} from "lucide-react"
+  ThreadIcon,
+} from "@/components/icons"
 import { attachmentContentUrl } from "@/api"
 import { useDocHref } from "@/components/docs/use-doc-href"
 import { useLiveDocTitle } from "@/components/docs/use-live-doc-title"
@@ -75,7 +75,7 @@ function MediaThumb({ workspaceId, item }: { workspaceId: string; item: MediaCon
       : null)
 
   if (!src || failed) {
-    const Icon = item.mediaKind === "video" ? Film : ImageIcon
+    const Icon = item.mediaKind === "video" ? Film : Image
     return (
       <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
         <Icon className="size-4" />
@@ -330,7 +330,7 @@ export function StreamContextRow({
             terminal ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
           )}
         >
-          <TerminalSquare className="size-4" />
+          <SquareTerminal className="size-4" />
         </div>
       )
       primaryText = item.title
@@ -381,7 +381,7 @@ export function StreamContextRow({
     case "thread": {
       leading = (
         <div className="relative flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-          <MessagesSquare className="size-4" />
+          <ThreadIcon className="size-4" />
           {liveThread?.agentActive && <AgentActivityDot />}
         </div>
       )
@@ -446,7 +446,7 @@ export function StreamContextRow({
                 <HighlightedText text={primaryText} terms={searchTerms} matchAnywhere />
               </span>
               <UnreadBadge count={unreadCount} className="shrink-0 text-[11px]" />
-              {opensExternally && <ExternalLink className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />}
+              {opensExternally && <OpenExternalIcon className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />}
             </div>
             {secondaryParts.length > 0 && (
               <p className="mt-0.5 flex gap-3 text-xs text-muted-foreground">

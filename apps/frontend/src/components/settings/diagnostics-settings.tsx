@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useParams } from "react-router-dom"
-import { Check, Send } from "lucide-react"
+import { Check, Send } from "@/components/icons"
 import { toast } from "sonner"
 import { sendPerfCapture } from "@/api/perf-diagnostics"
 import { usePreferences } from "@/contexts"

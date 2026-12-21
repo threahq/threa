@@ -1,6 +1,6 @@
 import type { JSONContent, VoiceReplacementAckStatus, VoiceTranscriptReplacementSourceV4 } from "@threahq/types"
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react"
-import { Mic, Loader2, AlertTriangle, X } from "lucide-react"
+import { Mic, LoaderCircle, TriangleAlert, X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { formatClock } from "@/lib/dates"
@@ -183,7 +183,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
             }}
             className="pointer-events-auto relative flex select-none items-center gap-1.5 rounded-lg bg-foreground px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-background shadow-lg transition-opacity hover:opacity-90 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150"
           >
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
             <span>{noAudioWarning}</span>
             <X className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
             <span
@@ -250,7 +250,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
             }}
             className="pointer-events-auto relative flex select-none items-center gap-1.5 rounded-lg bg-destructive px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-destructive-foreground shadow-lg ring-1 ring-inset ring-white/15 transition-opacity hover:opacity-90 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150"
           >
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
             <span>{error}</span>
             <X className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
             <span
@@ -278,7 +278,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
             disabled={disabled || !supported || state === "stopping"}
           >
             {state === "connecting" || state === "stopping" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <LoaderCircle className="h-4 w-4 animate-spin" />
             ) : (
               <Mic className="h-4 w-4" />
             )}

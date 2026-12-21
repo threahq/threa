@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { AtSign, Bell } from "lucide-react"
+import { AtSign, Bell } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { AvatarFallbackText, WorkspaceEmoji } from "@/components/workspace-emoji"
 import { buildConversationPanelPath } from "@/lib/stream-links"

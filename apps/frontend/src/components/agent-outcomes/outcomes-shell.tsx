@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, Search, X } from "lucide-react"
+import { BackIcon, Search, X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PanelResizeHandle } from "@/components/layout/panel-resize-handle"
@@ -132,7 +132,7 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
             aria-label="Back to the agenda list"
             className="h-7 w-7"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <BackIcon className="h-4 w-4" />
           </Button>
         ) : (
           <Search className="h-4 w-4 flex-none text-muted-foreground" aria-hidden />

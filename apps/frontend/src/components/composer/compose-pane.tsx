@@ -1,6 +1,6 @@
 import { useContext, useMemo, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { ArrowDownToLine, ArrowRight } from "lucide-react"
+import { ArrowDownToLine, ArrowRight } from "@/components/icons"
 import { usePanel, usePaneFocusLanding, createComposePanelId, parseComposeDraft } from "@/contexts"
 import { AsideCoversPanesContext } from "@/components/aside/aside-presentation"
 import { PaneFocusContext, useComposeSlot, type ComposeSlot } from "@/components/panes"

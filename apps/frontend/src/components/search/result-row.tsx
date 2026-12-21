@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { Archive, Loader2 } from "lucide-react"
+import { Archive, LoaderCircle } from "@/components/icons"
 import type { SearchRefinement } from "@threahq/types"
 import { RelativeTime } from "@/components/relative-time"
 import { cn } from "@/lib/utils"
@@ -55,7 +55,7 @@ export function ResultRow({
         {showStreamLabel && (
           <p className="mb-0.5 flex h-3 items-center gap-1 text-[10px] leading-3 text-muted-foreground">
             {isResolving ? (
-              <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-label="Loading stream" />
+              <LoaderCircle className="h-3 w-3 shrink-0 animate-spin" aria-label="Loading stream" />
             ) : (
               <span className="min-w-0 truncate" data-search-stream-label={result.streamId}>
                 {streamName}

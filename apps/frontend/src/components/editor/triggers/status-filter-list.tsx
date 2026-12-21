@@ -1,5 +1,5 @@
 import { forwardRef, useCallback } from "react"
-import { Archive, Circle } from "lucide-react"
+import { Archive, Circle } from "@/components/icons"
 import { SuggestionList, type SuggestionListRef, type SuggestionListProps } from "./suggestion-list"
 import type { StatusFilterItem } from "./status-filter-extension"
 

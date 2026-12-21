@@ -1,4 +1,4 @@
-import { GripHorizontal } from "lucide-react"
+import { GripHorizontal } from "@/components/icons"
 import { ASIDE_DRAFT_MIN_HEIGHT } from "@/stores/aside-store"
 import { cn } from "@/lib/utils"
 import type { AsideSplit } from "./use-aside-split"

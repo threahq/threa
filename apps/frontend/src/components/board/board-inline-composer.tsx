@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef } from "react"
 import { createPortal } from "react-dom"
-import { CornerDownRight, X } from "lucide-react"
+import { CornerDownRight, X } from "@/components/icons"
 import { toast } from "sonner"
 import { RESTORE_REFUSAL_MESSAGE } from "@/lib/drafts/restore-refusal"
 import {

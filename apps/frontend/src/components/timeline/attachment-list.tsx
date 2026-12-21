@@ -8,7 +8,7 @@ import React, {
   useSyncExternalStore,
   type ReactNode,
 } from "react"
-import { Download, FileText, File, Loader2, Pause, Play, Globe, RotateCcw, ShieldAlert } from "lucide-react"
+import { Download, FileText, File, LoaderCircle, Pause, Play, Globe, RotateCcw, ShieldAlert } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { pickFileToResume, RESUME_TOOLTIP } from "./resume-upload"
@@ -166,7 +166,7 @@ function VideoThumbnailContent({
     return (
       <div className="flex h-32 w-48 items-center justify-center">
         <div className="flex flex-col items-center gap-1.5">
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <LoaderCircle className="h-5 w-5 animate-spin text-muted-foreground" />
           <span className="text-xs text-muted-foreground">Processing...</span>
         </div>
       </div>
@@ -180,7 +180,7 @@ function VideoThumbnailContent({
             <Play className="h-5 w-5 text-muted-foreground ml-0.5" fill="currentColor" />
           </div>
         ) : (
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <LoaderCircle className="h-5 w-5 animate-spin text-muted-foreground" />
         )}
       </div>
     )
@@ -356,7 +356,7 @@ export function PendingAttachmentChip({ attachment, state, progress, canRetry }:
       </TooltipProvider>
     )
   }
-  const ICONS = { uploading: Loader2, scanning: Loader2, failed: File, blocked: ShieldAlert }
+  const ICONS = { uploading: LoaderCircle, scanning: LoaderCircle, failed: File, blocked: ShieldAlert }
   const Icon = ICONS[state]
   const showProgress = state === "uploading" && typeof progress === "number" && progress < 1
   return (
@@ -383,7 +383,7 @@ function PendingImagePlaceholder({ attachment, state, progress, single }: Pendin
       style={imageTileStyle(attachment.width, attachment.height, single)}
     >
       <div className="flex flex-col items-center gap-1 px-2 text-center">
-        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        <LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground" />
         <span className="text-[11px] text-muted-foreground">{state === "scanning" ? "Scanning…" : "Uploading…"}</span>
       </div>
       {state === "uploading" && typeof progress === "number" && progress < 1 && (
@@ -414,7 +414,7 @@ function FileAttachment({ attachment, workspaceId, isHighlighted }: AttachmentIt
       onClick={handleDownload}
       disabled={isDownloading}
     >
-      {isDownloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}
+      {isDownloading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}
       <span className="max-w-[150px] truncate">{attachment.filename}</span>
       <span className="text-muted-foreground">{formatFileSize(attachment.sizeBytes)}</span>
       <Download className="h-3 w-3 opacity-50" />

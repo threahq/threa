@@ -6,6 +6,7 @@ import threaPlugin, {
   dotenvRestrictedImportPattern,
   exemptionBlock,
   floatingUiRestrictedImportPattern,
+  lucideRestrictedImportPattern,
   primitiveRestrictedImportPattern,
   scrollPositioningEffectExemptions,
 } from "../../eslint/threa-plugin.js"
@@ -26,6 +27,7 @@ const STORAGE_GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch"]
 const GLOBAL_OBJECTS = ["window", "globalThis", "self"]
 
 const COMPONENTS = ["src/components/**/*.{ts,tsx}", "src/pages/**/*.{ts,tsx}"]
+const ICON_DICTIONARY = "src/components/icons.ts"
 const COMPONENT_TESTS = ["src/components/**/*.{test,spec}.{ts,tsx}", "src/pages/**/*.{test,spec}.{ts,tsx}"]
 const TABS_OWNERS = ["src/components/layout/page-header-tabs.tsx", "src/components/quick-switcher/mode-tabs.tsx"]
 
@@ -49,7 +51,12 @@ const useMutationRestrictedImportPath = {
 }
 
 function restrictedImportPatterns(...patterns) {
-  return [dotenvRestrictedImportPattern, streamRenameRestrictedImportPattern, ...patterns]
+  return [
+    dotenvRestrictedImportPattern,
+    streamRenameRestrictedImportPattern,
+    lucideRestrictedImportPattern,
+    ...patterns,
+  ]
 }
 
 function restrictedImports(...patterns) {
@@ -197,6 +204,7 @@ export default [
           paths: [useMutationRestrictedImportPath],
           patterns: [
             dotenvRestrictedImportPattern,
+            lucideRestrictedImportPattern,
             primitiveRestrictedImportPattern,
             floatingUiRestrictedImportPattern,
           ],
@@ -246,4 +254,5 @@ export default [
       ],
     },
   },
+  exemptionBlock([ICON_DICTIONARY], ["no-restricted-imports"]),
 ]

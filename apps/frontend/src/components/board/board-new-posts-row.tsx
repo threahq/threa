@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react"
-import { ArrowUp } from "lucide-react"
+import { ArrowUp } from "@/components/icons"
 
 interface BoardNewPostsRowProps {
   count: number

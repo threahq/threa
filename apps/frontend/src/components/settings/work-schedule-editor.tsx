@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { Plus } from "lucide-react"
+import { Plus } from "@/components/icons"
 import {
   type ShiftInterval,
   type TimeFormat,

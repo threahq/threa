@@ -1,5 +1,5 @@
 import { useMemo, useRef, type RefObject } from "react"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { Virtualizer, type CustomItemComponentProps } from "virtua"
 import { indexRows, rowAt } from "./text-rows"
 import { useTextContent } from "./use-text-content"
@@ -15,7 +15,7 @@ export function TextViewer({ url, filename }: TextViewerProps) {
   if (!url || (content === null && !error)) {
     return (
       <div className="absolute inset-0 flex items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-white/50" />
+        <LoaderCircle className="h-6 w-6 animate-spin text-white/50" />
       </div>
     )
   }

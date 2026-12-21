@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react"
-import { Tag } from "lucide-react"
+import { Tag } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { hexToRgba } from "@/lib/labels"
 import { SlotEmoji } from "@/components/workspace-emoji"

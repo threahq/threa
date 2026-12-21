@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ListFilter, X } from "lucide-react"
+import { ListFilter, X } from "@/components/icons"
 import { MAX_SEARCH_REFINE_CHARS } from "@threahq/types"
 import { cn } from "@/lib/utils"
 

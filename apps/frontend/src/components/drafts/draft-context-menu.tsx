@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { EllipsisVertical } from "lucide-react"
+import { OverflowIcon } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ActionDropdownItems } from "@/components/actions/action-dropdown-items"
@@ -22,7 +22,7 @@ export function DraftContextMenu({ context, label }: { context: DraftActionConte
           className="reveal-actions-hover-only hidden h-7 w-7 shrink-0 text-muted-foreground sm:block"
           aria-label={`Draft actions: ${label}`}
         >
-          <EllipsisVertical className="h-4 w-4" />
+          <OverflowIcon className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[200px]">

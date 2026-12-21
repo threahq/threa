@@ -1,4 +1,4 @@
-import { Download } from "lucide-react"
+import { Download } from "@/components/icons"
 import type * as Y from "yjs"
 import { yXmlFragmentToProsemirrorJSON } from "y-prosemirror"
 import { serializeToMarkdown } from "@threahq/prosemirror"

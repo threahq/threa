@@ -1,5 +1,13 @@
 import { useState, type ReactNode } from "react"
-import { Bot, Brain, CircleHelp, Clock, MessageSquareDashed, SquareSlash, TerminalSquare } from "lucide-react"
+import {
+  BotIcon,
+  MemoryIcon,
+  CircleQuestionMark,
+  Clock,
+  MessageSquareDashed,
+  SquareSlash,
+  SquareTerminal,
+} from "@/components/icons"
 import type { StreamEvent } from "@threahq/types"
 import { useStopAgentSession } from "@/hooks"
 import { isContinuation } from "@/lib/message-grouping"
@@ -461,13 +469,13 @@ function BoardEventRowBody({ row, workspaceId, onRedirectSession }: BoardEventRo
 }
 
 const LEDGER_EVENT_ICONS: Record<BoardEventRow["kind"], ReactNode> = {
-  session: <Bot className="size-3" />,
+  session: <BotIcon className="size-3" />,
   command: <SquareSlash className="size-3" />,
-  memo: <Brain className="size-3" />,
+  memo: <MemoryIcon className="size-3" />,
   followUp: <Clock className="size-3" />,
-  delegation: <TerminalSquare className="size-3" />,
-  decision: <CircleHelp className="size-3" />,
-  subagent: <Bot className="size-3" />,
+  delegation: <SquareTerminal className="size-3" />,
+  decision: <CircleQuestionMark className="size-3" />,
+  subagent: <BotIcon className="size-3" />,
   aside: <MessageSquareDashed className="size-3 text-primary" />,
 }
 

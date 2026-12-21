@@ -15,21 +15,21 @@ import {
   BellOff,
   ChevronUp,
   DollarSign,
-  FileText,
-  Hash,
+  ChannelIcon,
   Info,
-  ListChecks,
   LogOut,
   Monitor,
   Moon,
   Plus,
-  Settings,
+  SettingsIcon,
   ShieldCheck,
-  SlidersHorizontal,
+  ViewOptionsIcon,
   Sun,
-  UserRound,
+  UserIcon,
   type LucideIcon,
-} from "lucide-react"
+  ScratchpadIcon,
+  Signpost,
+} from "@/components/icons"
 import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import { useLogout } from "@/components/account-switcher/logout-scope-dialog"
@@ -293,14 +293,14 @@ export const SidebarFooter = memo(function SidebarFooter({
   const createActions = useMemo<SidebarActionItem[]>(() => {
     const actions: SidebarActionItem[] = [
       ...(scratchpadAddMenuActions ?? [
-        { id: "new-scratchpad", label: "New Scratchpad", icon: FileText, onSelect: onCreateScratchpad },
+        { id: "new-scratchpad", label: "New Scratchpad", icon: ScratchpadIcon, onSelect: onCreateScratchpad },
       ]),
     ]
     if (onCreateChannel) {
       actions.push({
         id: "new-channel",
         label: "New Channel",
-        icon: Hash,
+        icon: ChannelIcon,
         onSelect: onCreateChannel,
         separatorBefore: true,
       })
@@ -397,7 +397,7 @@ export const SidebarFooter = memo(function SidebarFooter({
             {
               id: "getting-started",
               label: "Getting started",
-              icon: ListChecks,
+              icon: Signpost,
               onSelect: onShowGettingStarted,
             } satisfies SidebarActionItem,
           ]
@@ -407,7 +407,7 @@ export const SidebarFooter = memo(function SidebarFooter({
             {
               id: "customize-sidebar",
               label: "Customize sidebar",
-              icon: SlidersHorizontal,
+              icon: ViewOptionsIcon,
               onSelect: () => {
                 collapseOnMobile()
                 onEditLayout()
@@ -419,14 +419,14 @@ export const SidebarFooter = memo(function SidebarFooter({
       {
         id: "profile",
         label: "Profile",
-        icon: UserRound,
+        icon: UserIcon,
         onSelect: openProfile,
         separatorBefore: true,
       },
       {
         id: "settings",
         label: "Settings",
-        icon: Settings,
+        icon: SettingsIcon,
         onSelect: handleOpenSettings,
       },
       {

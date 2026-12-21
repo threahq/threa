@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react"
 import {
   FastForward,
-  Loader2,
+  LoaderCircle,
   Maximize,
   Minimize,
   Pause,
@@ -11,7 +11,7 @@ import {
   Volume1,
   Volume2,
   VolumeX,
-} from "lucide-react"
+} from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -195,7 +195,7 @@ export function VideoPoster({ src, alt, loading = false }: { src?: string; alt: 
             <Play className="ml-0.5 h-7 w-7 text-white/60" fill="currentColor" />
           </div>
         )}
-        {loading && <Loader2 className="h-4 w-4 animate-spin text-white/40" />}
+        {loading && <LoaderCircle className="h-4 w-4 animate-spin text-white/40" />}
       </div>
       <div aria-hidden className={controlsStripClass(touch)} />
     </div>
@@ -366,7 +366,7 @@ export function VideoPlayer({
             }}
           >
             {buffering && (
-              <Loader2 className="absolute inset-0 h-full w-full animate-spin text-white/70" strokeWidth={1} />
+              <LoaderCircle className="absolute inset-0 h-full w-full animate-spin text-white/70" strokeWidth={1} />
             )}
             <CenterIcon
               className={cn(touch ? "h-9 w-9" : "h-7 w-7", playback.paused && "ml-0.5")}
@@ -377,7 +377,7 @@ export function VideoPlayer({
         )}
 
         {buffering && (!touch || centerHidden) && (
-          <Loader2 className="pointer-events-none absolute left-1/2 top-1/2 h-9 w-9 -translate-x-1/2 -translate-y-1/2 animate-spin text-white/80" />
+          <LoaderCircle className="pointer-events-none absolute left-1/2 top-1/2 h-9 w-9 -translate-x-1/2 -translate-y-1/2 animate-spin text-white/80" />
         )}
 
         <NudgeIndicator side={-1} chain={playback.nudge} visible={playback.nudgeVisible} />

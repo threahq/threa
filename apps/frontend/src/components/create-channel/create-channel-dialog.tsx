@@ -10,7 +10,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { Hash, Loader2 } from "lucide-react"
+import { ChannelIcon, LoaderCircle } from "@/components/icons"
 import { ChannelSlugInput } from "@/components/stream-settings/channel-slug-input"
 import { VisibilityPicker } from "@/components/ui/visibility-picker"
 import { UserPicker } from "./user-picker"
@@ -29,7 +29,7 @@ function ChannelDialogHeader() {
       <ResponsiveDialogHeader>
         <div className="flex items-center gap-2.5">
           <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10">
-            <Hash className="h-4.5 w-4.5 text-primary" />
+            <ChannelIcon className="h-4.5 w-4.5 text-primary" />
           </div>
           <div>
             <ResponsiveDialogTitle className="text-base">Create a channel</ResponsiveDialogTitle>
@@ -113,7 +113,7 @@ function DialogActions({
       <Button size="sm" onClick={onSubmit} disabled={!canSubmit} className="min-w-[120px]">
         {isPending ? (
           <>
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
             Creating...
           </>
         ) : (

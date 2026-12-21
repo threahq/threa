@@ -1,4 +1,4 @@
-import { PhoneCall } from "lucide-react"
+import { PhoneCall } from "@/components/icons"
 
 export function ActiveElsewhereChip() {
   return (

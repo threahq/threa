@@ -1,5 +1,5 @@
 import { API_VERSIONS, CURRENT_API_VERSION } from "@threahq/types"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 import {
   DropdownMenu,
   DropdownMenuContent,

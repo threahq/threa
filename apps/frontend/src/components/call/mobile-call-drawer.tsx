@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
-import { ChevronUp } from "lucide-react"
+import { ChevronUp } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"

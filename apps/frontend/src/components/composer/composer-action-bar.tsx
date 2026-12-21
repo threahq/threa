@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useRef, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { AtSign, Maximize2, PanelRight, Paperclip, Plus, Slash } from "lucide-react"
+import { AtSign, Maximize2, PanelRight, Paperclip, Plus, Slash } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"

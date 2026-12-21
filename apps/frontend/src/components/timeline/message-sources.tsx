@@ -1,5 +1,5 @@
 import type { SealedSourceItem } from "@threahq/crypto"
-import { ChevronRight, FileText } from "lucide-react"
+import { ChevronRight, FileText } from "@/components/icons"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { RULED_ROWS } from "@/components/ui/ruled-rows"
 import { cn } from "@/lib/utils"

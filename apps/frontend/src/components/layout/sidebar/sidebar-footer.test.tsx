@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { User as UserIcon } from "lucide-react"
+import { UserIcon } from "@/components/icons"
 import { describe, expect, it, beforeEach, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"

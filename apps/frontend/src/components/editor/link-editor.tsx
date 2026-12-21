@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import type { Editor } from "@tiptap/react"
-import { Link2, X } from "lucide-react"
+import { Link2, X } from "@/components/icons"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"

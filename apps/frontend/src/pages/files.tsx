@@ -1,4 +1,4 @@
-import { Paperclip } from "lucide-react"
+import { Paperclip } from "@/components/icons"
 import { useParams } from "react-router-dom"
 import { PagePaneHeader } from "@/components/panes"
 import { ExplorerShell } from "@/components/attachment-explorer/explorer-shell"

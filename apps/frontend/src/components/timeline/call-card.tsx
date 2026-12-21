@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Link2, LogIn, MessageSquareReply, Phone, PhoneForwarded, Video } from "lucide-react"
+import { Link2, LogIn, ReplyIcon, Phone, PhoneForwarded, Video } from "@/components/icons"
 import { toast } from "sonner"
 import type { CallEndedEventPayload, CallStartedEventPayload, StreamEvent, ThreadSummary } from "@threahq/types"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -133,7 +133,7 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
     actions.push({
       id: "thread",
       label: hasThread ? "Open call chat" : "Start call chat",
-      icon: MessageSquareReply,
+      icon: ReplyIcon,
       href: getPanelUrl(replyPanelId),
       quick: true,
     })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useParams } from "react-router-dom"
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react"
-import { Play } from "lucide-react"
+import { Play } from "@/components/icons"
 import { attachmentReferenceLabel } from "@threahq/prosemirror"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"

@@ -60,6 +60,7 @@ export {
   decorativeStyleRestrictedSyntax,
   dotenvRestrictedImportPattern,
   floatingUiRestrictedImportPattern,
+  lucideRestrictedImportPattern,
   primitiveRestrictedImportPattern,
 } from "./patterns.js"
 export { componentApiCallAllowlist } from "./allowlists/no-component-api-calls.js"

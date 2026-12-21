@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode, type KeyboardEvent } from "react"
 import { Input } from "@/components/ui/input"
-import { Search } from "lucide-react"
+import { Search } from "@/components/icons"
 import { cn } from "@/lib/utils"
 
 export interface SearchableListItem {

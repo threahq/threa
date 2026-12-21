@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { Archive, ChevronDown, ChevronRight, Loader2 } from "lucide-react"
+import { Archive, ChevronDown, ChevronRight, LoaderCircle } from "@/components/icons"
 import type { SearchRefinement } from "@threahq/types"
 import { useActors } from "@/hooks/use-actors"
 import { cn } from "@/lib/utils"
@@ -67,7 +67,7 @@ export function SearchGroupedList({
                 <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground/70" aria-hidden="true" />
               )}
               {streamLabels.isResolving(group.streamId) ? (
-                <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-label="Loading stream" />
+                <LoaderCircle className="h-3 w-3 shrink-0 animate-spin" aria-label="Loading stream" />
               ) : (
                 <span className="min-w-0 truncate" data-search-stream-label={group.streamId}>
                   {streamLabels.label(group.streamId)}

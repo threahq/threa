@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, CalendarClock, ChevronDown, ChevronRight } from "lucide-react"
+import { BackIcon, CalendarClock, ChevronDown, ChevronRight } from "@/components/icons"
 import type { ScheduledMessageView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { EmojiText } from "@/components/workspace-emoji"
@@ -391,7 +391,7 @@ function PickingMode({
     <>
       <div className="flex items-center gap-2 px-3 py-2 border-b">
         <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label="Back" onClick={onBack}>
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <BackIcon className="h-3.5 w-3.5" />
         </Button>
         <p className="text-sm font-medium">Schedule send</p>
       </div>

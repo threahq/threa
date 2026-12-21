@@ -27,7 +27,7 @@ import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
 import { resolveStreamName, streamLabel } from "@/lib/streams"
 import { buildIncomingWebhookUrls } from "@/lib/webhook-url"
-import { Check, CircleAlert, Copy, Hash } from "lucide-react"
+import { Check, CircleAlert, Copy, ChannelIcon } from "@/components/icons"
 import {
   SETTING_CONTROL_HEIGHT,
   SettingAddButton,
@@ -150,7 +150,7 @@ function WebhookForm({
           placeholder={unselectableStreamName ?? "Select a stream"}
           searchPlaceholder="Search streams"
           emptyMessage="No matching streams"
-          triggerIcon={Hash}
+          triggerIcon={ChannelIcon}
           aria-labelledby={streamLabelId}
           className={SETTING_CONTROL_HEIGHT}
           renderItem={(stream) => <span className="truncate text-sm">{streamLabel(stream)}</span>}

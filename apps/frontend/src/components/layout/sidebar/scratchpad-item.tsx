@@ -1,5 +1,17 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react"
-import { Archive, Bot, Check, FolderPlus, Link2, ListChecks, Lock, Paperclip, Settings, Tag, Users } from "lucide-react"
+import {
+  Archive,
+  BotIcon,
+  Check,
+  FolderPlus,
+  Link2,
+  AgendaIcon,
+  Lock,
+  Paperclip,
+  SettingsIcon,
+  Tag,
+  Users,
+} from "@/components/icons"
 import { Link, useNavigate } from "react-router-dom"
 import { LabelPicker } from "@/components/labels/label-picker"
 import { SectionPicker } from "./section-picker"
@@ -118,7 +130,7 @@ export function ScratchpadItem({
             {
               id: "settings",
               label: "Settings",
-              icon: Settings,
+              icon: SettingsIcon,
               onSelect: () => openStreamSettings(streamWithPreview.id),
               separatorBefore: clearInbox.length > 0,
             } satisfies SidebarActionItem,
@@ -153,7 +165,7 @@ export function ScratchpadItem({
             {
               id: "view-outcomes",
               label: "Agent agenda…",
-              icon: ListChecks,
+              icon: AgendaIcon,
               onSelect: () => openOutcomes({ streamIds: [streamWithPreview.id] }),
             } satisfies SidebarActionItem,
             {
@@ -217,7 +229,7 @@ export function ScratchpadItem({
   if (streamWithPreview.e2eEnabled) {
     decoration = { icon: Lock, color: "text-muted-foreground", ariaLabel: "Encrypted scratchpad" }
   } else if (streamWithPreview.companionMode === CompanionModes.ON) {
-    decoration = { icon: Bot, color: "text-primary", ariaLabel: "AI companion attached" }
+    decoration = { icon: BotIcon, color: "text-primary", ariaLabel: "AI companion attached" }
   }
 
   const pickRow = useStreamRowPick()

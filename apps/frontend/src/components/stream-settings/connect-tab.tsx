@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react"
-import { Building2 } from "lucide-react"
+import { Building2 } from "@/components/icons"
 import { StreamConnectionErrorCodes, StreamConnectionStates, type Stream, type StreamConnection } from "@threahq/types"
 import { ApiError } from "@/api/client"
 import { CopyableLink } from "@/components/copyable-link"

@@ -11,7 +11,6 @@ import {
   Braces,
   List,
   ListOrdered,
-  ListChecks,
   ChevronDown,
   ListIndentIncrease,
   ListIndentDecrease,
@@ -20,7 +19,8 @@ import {
   Columns3,
   Trash2,
   Sigma,
-} from "lucide-react"
+  ListTodo,
+} from "@/components/icons"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
@@ -272,7 +272,7 @@ export function EditorToolbar({
       />
       <ToolbarButton
         onAction={() => editor.chain().focus().toggleTaskList().run()}
-        icon={ListChecks}
+        icon={ListTodo}
         label="Checklist"
         isActive={editor.isActive("taskList")}
         roomy={isMobileInlineToolbar}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useMatch, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
-import { Phone, PhoneOff, BellOff, Video } from "lucide-react"
+import { Phone, PhoneOff, BellOff, Video } from "@/components/icons"
 import { PrefNotificationLevels, resolveNotificationPause } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { api } from "@/api/client"

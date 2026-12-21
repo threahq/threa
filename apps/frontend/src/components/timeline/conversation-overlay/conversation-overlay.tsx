@@ -11,7 +11,7 @@ import {
   type RefObject,
   type UIEvent,
 } from "react"
-import { Check, ChevronRight, ChevronUp, Layers, Loader2, Plus, Split, X } from "lucide-react"
+import { Check, ChevronRight, ChevronUp, ConversationIcon, LoaderCircle, Plus, Split, X } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -406,7 +406,7 @@ export function ConversationOverlayPanel({
               </>
             ) : (
               <>
-                <Layers className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                <ConversationIcon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
                 {inViewConversations.slice(0, 6).map((conversation) => (
                   <span
                     key={conversation.id}
@@ -763,7 +763,7 @@ const ConversationRow = memo(function ConversationRow({
           </span>
           <MentionIndicator count={mentions} />
           {seek === "pending" ? (
-            <Loader2 aria-label={seekingLabel} className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
+            <LoaderCircle aria-label={seekingLabel} className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
           ) : (
             <span
               aria-hidden={newCount > 0}
@@ -895,7 +895,7 @@ export function ConversationOverlayRow({
                 )}
               >
                 {isPending ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                  <LoaderCircle className="h-3 w-3 animate-spin text-muted-foreground" />
                 ) : (
                   <span
                     aria-hidden
