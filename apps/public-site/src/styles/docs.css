@@ -1895,6 +1895,9 @@ body.docs-resizing .api-op {
     display: grid;
     grid-template-columns: 1fr minmax(0, 560px) 1fr;
   }
+  .docs-nav-left {
+    min-width: max-content;
+  }
   .docs-nav-right {
     justify-self: end;
   }
