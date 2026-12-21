@@ -156,7 +156,7 @@ function renderAvatar(params: {
     )
   }
   return (
-    <Avatar className="h-8 w-8 rounded-control shrink-0">
+    <Avatar kind={isSystem || isBot ? "agent" : "person"} className="h-8 w-8 shrink-0">
       {actorAvatar.avatarUrl && <AvatarImage src={actorAvatar.avatarUrl} alt={actorName} />}
       <AvatarFallback
         className={cn(

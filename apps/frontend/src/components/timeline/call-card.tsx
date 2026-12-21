@@ -57,9 +57,9 @@ function ParticipantAvatars({ userIds, workspaceId }: { userIds: string[]; works
       {shown.map((id) => {
         const info = getActorAvatar(id, "user")
         return (
-          <Avatar key={id} className="h-5 w-5 rounded-full border border-background">
+          <Avatar key={id} kind="person" className="h-5 w-5 border border-background">
             {info.avatarUrl && <AvatarImage src={info.avatarUrl} alt={getActorName(id, "user")} />}
-            <AvatarFallback className="rounded-full text-[8px]">{info.fallback}</AvatarFallback>
+            <AvatarFallback className="text-[8px]">{info.fallback}</AvatarFallback>
           </Avatar>
         )
       })}

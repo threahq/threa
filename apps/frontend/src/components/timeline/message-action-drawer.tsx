@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { AuthorType } from "@threahq/types"
 import { Quote, BackIcon } from "@/components/icons"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import { avatarKindFor } from "@/components/actor-avatar"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { RelativeTime } from "@/components/relative-time"
@@ -423,10 +424,10 @@ function ExpandedQuoteView({
           </div>
 
           <div className="relative flex items-center gap-3 px-4 pt-4 pb-3">
-            <Avatar className="h-9 w-9 rounded-control shrink-0">
+            <Avatar kind={avatarKindFor(actorType)} className="h-9 w-9 shrink-0">
               <AvatarFallback
                 className={cn(
-                  "rounded-control text-[13px] font-semibold",
+                  "text-[13px] font-semibold",
                   isSystem && "bg-blue-500/10 text-blue-500",
                   isBot && "bg-emerald-500/10 text-emerald-600",
                   isPersona && "bg-primary/10 text-primary",

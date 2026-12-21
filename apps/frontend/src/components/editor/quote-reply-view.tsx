@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { useActors } from "@/hooks"
 import { useUserProfile } from "@/components/user-profile"
 import { PersonaAvatar } from "@/components/persona-avatar"
+import { avatarKindFor } from "@/components/actor-avatar"
 import { AvatarFallbackText, EmojiText } from "@/components/workspace-emoji"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import type { QuoteReplyAttrs } from "./quote-reply-extension"
@@ -100,7 +101,7 @@ function QuoteAuthor({
       {isPersona ? (
         <PersonaAvatar slug={slug} avatarUrl={avatarUrl} fallback={fallback} size="sm" className="h-4 w-4 text-[8px]" />
       ) : (
-        <Avatar className="h-4 w-4 rounded-inline shrink-0">
+        <Avatar kind={avatarKindFor(actorType)} className="h-4 w-4 shrink-0">
           {avatarUrl && <AvatarImage src={avatarUrl} alt={authorName} />}
           <AvatarFallback
             className={cn(

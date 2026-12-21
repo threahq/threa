@@ -6,6 +6,7 @@ import { botsApi } from "@/api/bots"
 import { ApiError } from "@/api/client"
 import { buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { avatarShape } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   ResponsiveDialog,
@@ -93,7 +94,7 @@ function BotProfileSkeleton() {
   return (
     <div data-testid="bot-profile-skeleton" className="space-y-4">
       <div className="flex flex-col items-center gap-3 pt-2">
-        <Skeleton className="h-24 w-24 rounded-full" />
+        <Skeleton className="h-24 w-24" style={avatarShape("agent")} />
         <Skeleton className="h-6 w-32" />
         <Skeleton className="h-4 w-20" />
       </div>

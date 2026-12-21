@@ -45,7 +45,7 @@ function MentionItem({ item }: { item: Mentionable }) {
       {item.type === "persona" ? (
         <PersonaAvatar slug={item.slug} avatarUrl={item.avatarUrl} fallback={fallback} size="sm" />
       ) : (
-        <Avatar className="h-7 w-7 shrink-0">
+        <Avatar kind={item.type === "bot" ? "agent" : "person"} className="h-7 w-7 shrink-0">
           <AvatarFallback className={cn("text-xs font-semibold", avatarStyles[item.type])}>
             <AvatarFallbackText>{fallback}</AvatarFallbackText>
           </AvatarFallback>

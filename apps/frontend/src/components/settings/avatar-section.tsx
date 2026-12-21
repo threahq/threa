@@ -57,7 +57,7 @@ export function AvatarSection({ workspaceId, userName, avatarUrl }: AvatarSectio
   return (
     <div className="flex items-center gap-4">
       <div className="relative shrink-0">
-        <Avatar className="h-16 w-16">
+        <Avatar kind="person" className="h-16 w-16">
           {imageUrl && <AvatarImage src={imageUrl} alt="" />}
           <AvatarFallback className="text-lg">{getInitials(userName)}</AvatarFallback>
         </Avatar>

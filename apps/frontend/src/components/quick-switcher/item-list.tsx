@@ -220,9 +220,9 @@ function ItemRow({
     leadingVisual = <SelectionToggle checked={isChecked} large={!!item.avatarUrl} />
   } else if (item.avatarUrl) {
     leadingVisual = (
-      <Avatar className="h-7 w-7 rounded-control">
+      <Avatar kind="person" className="h-7 w-7">
         <AvatarImage src={item.avatarUrl} alt={item.label} />
-        <AvatarFallback className="rounded-control">{iconFallback}</AvatarFallback>
+        <AvatarFallback>{iconFallback}</AvatarFallback>
       </Avatar>
     )
   } else if (Icon) {

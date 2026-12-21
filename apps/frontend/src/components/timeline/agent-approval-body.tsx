@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
 import {
   Archive,
   ArrowDown,
@@ -38,6 +38,7 @@ import { formatShortMonthDay } from "@/lib/dates"
 import { getInitials } from "@/lib/initials"
 import { streamChipParts, streamLabel } from "@/lib/streams"
 import { cn } from "@/lib/utils"
+import { avatarShape } from "@/components/ui/avatar"
 
 const STRONG_MUTED = "text-[hsl(var(--muted-foreground-strong))]"
 const KEPT_SCOPES_SHOWN = 5
@@ -129,6 +130,7 @@ function SubjectPlate({
   const workspace = <WorkspaceChip workspaceId={workspaceId} />
   let tile: ReactNode
   let tileClass = "bg-muted text-foreground"
+  let tileShape: CSSProperties | undefined
   let badge: LucideIcon
   let name: ReactNode
   let sub: ReactNode
@@ -136,6 +138,7 @@ function SubjectPlate({
   switch (subject.kind) {
     case "removeMember":
       tile = getInitials(subject.member.name)
+      tileShape = avatarShape("person")
       badge = Minus
       name = subject.member.name
       sub = <>Remove from {workspace}</>
@@ -152,6 +155,7 @@ function SubjectPlate({
       break
     case "changeMemberRole":
       tile = getInitials(subject.member.name)
+      tileShape = avatarShape("person")
       badge = effect === "gain" ? ArrowUp : ArrowDown
       name = subject.member.name
       sub = (
@@ -164,6 +168,7 @@ function SubjectPlate({
       break
     case "archiveBot":
       tile = <BotIcon className="size-5" aria-hidden="true" />
+      tileShape = avatarShape("agent")
       tileClass = "bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/[0.14] dark:text-emerald-400"
       badge = Archive
       name = subject.bot.name
@@ -195,6 +200,7 @@ function SubjectPlate({
           tileClass,
           !open && "opacity-85"
         )}
+        style={tileShape}
       >
         {tile}
         <span

@@ -267,6 +267,8 @@ yellow, `::highlight(stream-search-active)` orange), wrapped in `@supports`.
   | `rounded-sheet`   | 16px | Dialogs, drawers, sheets, the quick switcher                                                              |
   | `rounded-full`    |      | Avatars of people, dots, pills meant to be round, spinners, thumbs                                        |
 
+  Avatars take their shape from their subject, never from the call site: `Avatar` (`components/ui/avatar.tsx`) requires `kind`, and draws a `person` as a circle and an `agent` (persona, Ariadne, bot, system) as a rounded square whose radius is a quarter of its size, held between `--radius-inline` and `--radius-surface` (8px at 32px). The shape is an inline style, so a `rounded-*` className cannot change it; `avatarKindFor(actorType)` in `actor-avatar.tsx` maps an actor type to a kind, and `avatarShape(kind)` gives the same shape to things drawn over an avatar, such as the batch-selection overlay.
+
   Sides take the same names (`rounded-l-control`). A control nested in a surface with `p-1` lines up because 12 − 4 = 8. `radiusRestrictedSyntax` (`eslint/patterns.js`) fails any other radius class; `radiusGeometryAllowlist` there names the few arbitrary values that are geometry, not a radius choice. Raw `border-radius` in `index.css` uses the `--radius-*` variables except for geometry (scrollbar thumbs, the collaborator cursor flag, pill-shaped touch guides). Nothing with text is fully round: counts are bare numbers, floating notices are small `rounded-surface` cards.
 
 - Layout uses Tailwind spacing (`gap-2`, `px-3`, `py-2`); no custom scale.
@@ -436,7 +438,7 @@ Folder: `apps/frontend/src/components/layout/sidebar/`. Public entry: `sidebar.t
 `stream-item.tsx`. Key facts:
 
 - **`UrgencyStrip`** is a `w-1` (1px-equivalent at 4px Tailwind unit) per-row left bar with `rounded-l-control`, color from `URGENCY_COLORS[urgency]`. Quiet rows render `transparent` (the row still has the strip slot — there is no separate gutter column). Color transitions on a 300ms `transition-colors`.
-- **Avatar slot**: 32×32 rounded-lg. Thread-of-DM rows use a special composition: thread icon as main content with the user avatar as a 14px badge overlay in the top-left.
+- **Avatar slot**: 32×32, shaped by the avatar's subject (§3). Thread-of-DM rows use a special composition: thread icon as main content with the user avatar as a 14px badge overlay in the top-left.
 - **Active row**: `bg-primary/10`.
 - **Unread row**: `bg-primary/5` (hover `bg-primary/10`).
 - **Private channel**: trailing `Lock` icon.
@@ -532,8 +534,8 @@ Defaults to `user` when `actorType` is absent.
 
 Two display modes via `[data-message-display]` (driven by Preferences):
 
-- **Comfortable** (default) — `py-3`, `gap-3`, 32px avatar (rounded-lg).
-- **Compact** — `py-1`, `gap-2`, 24px avatar (rounded-md). See `index.css`.
+- **Comfortable** (default) — `py-3`, `gap-3`, 32px avatar.
+- **Compact** — `py-1`, `gap-2`, 24px avatar. See `index.css`.
 
 ### 8.4 Grouping
 

@@ -114,7 +114,7 @@ function NotificationPreview({
   return (
     <div role="group" aria-label="Notification preview" className="max-w-sm rounded-control bg-muted/60 p-3">
       <div className="flex items-start gap-3">
-        <Avatar className="h-9 w-9">
+        <Avatar kind="person" className="h-9 w-9">
           {avatarSrc && <AvatarImage src={avatarSrc} alt="" />}
           <AvatarFallback>{senderName.slice(0, 1).toUpperCase()}</AvatarFallback>
         </Avatar>

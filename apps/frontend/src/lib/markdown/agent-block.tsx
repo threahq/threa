@@ -34,7 +34,7 @@ export function AgentBlock({ authorId, authorName, children }: AgentBlockProps) 
             className="h-4 w-4 text-[8px]"
           />
         ) : (
-          <Avatar className="h-4 w-4 shrink-0 rounded-inline">
+          <Avatar kind="agent" className="h-4 w-4 shrink-0">
             {avatarUrl && <AvatarImage src={avatarUrl} alt={authorName} />}
             <AvatarFallback className="bg-emerald-500/10 text-[8px] text-emerald-600">
               <AvatarFallbackText>{fallback}</AvatarFallbackText>

@@ -20,7 +20,8 @@ import { Button } from "@/components/ui/button"
 import { MarkdownContent, AttachmentProvider } from "@/components/ui/markdown-content"
 import { MessageContextBadge } from "@/components/composer"
 import { RelativeTime } from "@/components/relative-time"
-import { ActorAvatar } from "@/components/actor-avatar"
+import { ActorAvatar, avatarKindFor } from "@/components/actor-avatar"
+import { avatarShape } from "@/components/ui/avatar"
 import { actorRowTheme } from "@/components/message/actor-row-theme"
 import { ModelBadge } from "@/components/message/model-badge"
 import {
@@ -297,11 +298,12 @@ function BatchSelectionAvatar({
       <div
         aria-hidden={!selected}
         className={cn(
-          "absolute inset-0 place-content-center rounded-control transition-colors duration-150",
+          "absolute inset-0 place-content-center transition-colors duration-150",
           selected
             ? "grid bg-primary text-primary-foreground shadow-sm"
             : "hidden group-hover:grid border-2 border-primary bg-primary/5 text-primary"
         )}
+        style={avatarShape(avatarKindFor(actorType ?? null))}
       >
         <Check className="h-4 w-4" strokeWidth={3} />
       </div>

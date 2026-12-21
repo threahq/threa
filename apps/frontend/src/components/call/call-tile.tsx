@@ -88,7 +88,7 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
       />
       {!hasVideo && (
         <div className={cn("flex h-full w-full items-center justify-center", stage && "bg-call-stage-2")}>
-          <Avatar className="h-12 w-12">
+          <Avatar kind="person" className="h-12 w-12">
             {avatarUrl && <AvatarImage src={avatarUrl} alt={name} />}
             <AvatarFallback>{getInitials(name)}</AvatarFallback>
           </Avatar>

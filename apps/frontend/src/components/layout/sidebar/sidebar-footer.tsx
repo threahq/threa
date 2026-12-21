@@ -104,7 +104,7 @@ function FooterAvatar({
 }) {
   return (
     <span className="relative inline-flex shrink-0">
-      <Avatar className={className}>
+      <Avatar kind="person" className={className}>
         {avatarSrc && <AvatarImage src={avatarSrc} alt={currentUser.name} />}
         <AvatarFallback className="text-[10px]">{getInitials(currentUser.name)}</AvatarFallback>
       </Avatar>

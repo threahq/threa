@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, waitFor } from "@testing-library/react"
 import * as hooks from "@/hooks"
 import { stubImageLoading } from "@/test"
+import { avatarShape } from "@/components/ui/avatar"
 import { ActorAvatar } from "./actor-avatar"
 
 describe("ActorAvatar persona branch", () => {
@@ -46,5 +47,24 @@ describe("ActorAvatar status expiry", () => {
 
     act(() => vi.advanceTimersByTime(60_000))
     expect(queryByRole("img", { name: "🌴", hidden: true })).not.toBeInTheDocument()
+  })
+})
+
+describe("ActorAvatar shape", () => {
+  it.each([
+    ["user", "person"],
+    ["persona", "agent"],
+    ["bot", "agent"],
+    ["system", "agent"],
+  ] as const)("draws a %s as a %s, whatever className the caller passes", (actorType, kind) => {
+    vi.spyOn(hooks, "useActors").mockReturnValue({
+      getActorAvatar: () => ({ fallback: "AB", slug: "ariadne" }),
+    } as unknown as ReturnType<typeof hooks.useActors>)
+
+    const { container } = render(
+      <ActorAvatar actorId="actor_1" actorType={actorType} workspaceId="ws_1" className="rounded-none" />
+    )
+
+    expect((container.firstElementChild as HTMLElement).style.borderRadius).toBe(avatarShape(kind).borderRadius)
   })
 })

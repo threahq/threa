@@ -757,9 +757,9 @@ export function BoardCard({
         className="flex min-w-0 items-center gap-1.5 transition-colors hover:text-foreground"
       >
         {dmAvatarUrl ? (
-          <Avatar className={cn("shrink-0 rounded-control", tileSize)}>
+          <Avatar kind="person" className={cn("shrink-0", tileSize)}>
             <AvatarImage src={dmAvatarUrl} alt={contextLabel} />
-            <AvatarFallback className={cn("rounded-control", tileClassName)}>{glyph}</AvatarFallback>
+            <AvatarFallback className={tileClassName}>{glyph}</AvatarFallback>
           </Avatar>
         ) : (
           <span className={cn("flex shrink-0 items-center justify-center rounded-control", tileSize, tileClassName)}>

@@ -115,11 +115,9 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody className="space-y-4 pb-6">
           <div className="flex flex-col items-center gap-3 pt-2">
-            <Avatar className="h-24 w-24 rounded-sheet">
+            <Avatar kind="person" className="h-24 w-24">
               {avatarUrl && <AvatarImage src={avatarUrl} alt={user.name} />}
-              <AvatarFallback className="text-2xl bg-muted text-foreground rounded-sheet">
-                {getInitials(user.name)}
-              </AvatarFallback>
+              <AvatarFallback className="text-2xl bg-muted text-foreground">{getInitials(user.name)}</AvatarFallback>
             </Avatar>
             <div className="text-center">
               <h2 className="text-xl font-semibold">

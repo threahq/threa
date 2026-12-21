@@ -892,7 +892,7 @@ function GitHubCommentContent({ data }: { data: GitHubCommentPreviewData }) {
 function ActorAvatar({ actor, className }: { actor: GitHubPreviewActor | null; className?: string }) {
   if (!actor) return null
   return (
-    <Avatar className={cn("h-5 w-5 shrink-0", className)}>
+    <Avatar kind="person" className={cn("h-5 w-5 shrink-0", className)}>
       {actor.avatarUrl ? <AvatarImage src={actor.avatarUrl} alt={actor.login} /> : null}
       <AvatarFallback className="text-[10px]">{actor.login.charAt(0).toUpperCase()}</AvatarFallback>
     </Avatar>
@@ -1088,7 +1088,7 @@ function LinearDocumentContent({ data }: { data: LinearDocumentPreviewData }) {
 function LinearActorAvatar({ actor, className }: { actor: LinearActor | null; className?: string }) {
   if (!actor) return null
   return (
-    <Avatar className={cn("h-5 w-5 shrink-0", className)}>
+    <Avatar kind="person" className={cn("h-5 w-5 shrink-0", className)}>
       {actor.avatarUrl ? <AvatarImage src={actor.avatarUrl} alt={actor.displayName} /> : null}
       <AvatarFallback className="text-[10px]">{actor.displayName.charAt(0).toUpperCase()}</AvatarFallback>
     </Avatar>

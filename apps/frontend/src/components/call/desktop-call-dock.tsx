@@ -133,7 +133,7 @@ function RailAvatars({ roster, users, workspaceId }: Pick<DockViewProps, "roster
         const u = users.find((x) => x.id === p.userId)
         const url = u?.avatarUrl && workspaceId ? getAvatarUrl(workspaceId, u.avatarUrl, 64) : undefined
         return (
-          <Avatar key={p.userId} className="h-8 w-8">
+          <Avatar key={p.userId} kind="person" className="h-8 w-8">
             {url && <AvatarImage src={url} alt={u?.name ?? "participant"} />}
             <AvatarFallback className="text-xs">{getInitials(u?.name ?? "?")}</AvatarFallback>
           </Avatar>

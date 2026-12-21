@@ -207,9 +207,9 @@ export function StreamItemAvatar({
     return (
       <div className={cn(tileSize, "flex items-center justify-center flex-shrink-0 relative bg-muted")}>
         <ThreadGlyph className="h-3.5 w-3.5 text-muted-foreground" />
-        <Avatar className="absolute -top-1 -left-1 h-3.5 w-3.5 rounded-full border border-border">
+        <Avatar kind="person" className="absolute -top-1 -left-1 h-3.5 w-3.5 border border-border">
           <AvatarImage src={avatarUrl} alt={avatarAlt ?? "User avatar"} />
-          <AvatarFallback className="rounded-full text-[6px]">
+          <AvatarFallback className="text-[6px]">
             <badge.icon className="h-2 w-2" />
           </AvatarFallback>
         </Avatar>
@@ -222,9 +222,9 @@ export function StreamItemAvatar({
   let content = icon
   if (avatarUrl) {
     content = (
-      <Avatar className={dense ? "h-5 w-5 rounded-inline" : "h-8 w-8 rounded-control"}>
+      <Avatar kind="person" className={dense ? "h-5 w-5" : "h-8 w-8"}>
         <AvatarImage src={avatarUrl} alt={avatarAlt ?? "User avatar"} />
-        <AvatarFallback className={dense ? "rounded-inline" : "rounded-control"}>{icon}</AvatarFallback>
+        <AvatarFallback>{icon}</AvatarFallback>
       </Avatar>
     )
   } else if (badge) {
