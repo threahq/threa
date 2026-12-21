@@ -48,7 +48,6 @@ import {
   PR_STATE_LABELS,
   prStateColor,
   PREVIEW_CARD_WIDTH,
-  PreviewSettingsLink,
   StateLabel,
 } from "./link-preview-primitives"
 import type {
@@ -365,7 +364,6 @@ function PreviewCardHeader({
           </a>
         </div>
       )}
-      <PreviewSettingsLink />
       {onDismiss && (
         <Button
           variant="ghost"

@@ -3,7 +3,6 @@ import { Link } from "react-router-dom"
 import { Settings2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
 import { useComposerActionSide } from "@/hooks/use-composer-action-side"
 import { useSettingHref } from "@/hooks/use-setting-href"
 import { SETTING_NOTE_TEXT } from "@/components/settings/setting-text"
@@ -14,16 +13,6 @@ const SEND_HINT_ACTION = "Change send key"
 
 function useComposerSetting() {
   return useComposerActionSide() === "left" ? "send-side" : "send-key"
-}
-
-export function ComposerSettingsButton() {
-  return (
-    <SettingsGearLink
-      setting={useComposerSetting()}
-      label={LABEL}
-      className="ml-auto size-7 [@media(pointer:coarse)]:ml-auto"
-    />
-  )
 }
 
 export function ComposerSettingsMenuRow({ onNavigate }: { onNavigate: () => void }) {

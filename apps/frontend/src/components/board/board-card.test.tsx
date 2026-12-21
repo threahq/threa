@@ -379,9 +379,6 @@ describe("BoardCard collapse", () => {
     expect(screen.getByText("Rotate the API tokens")).toBeTruthy()
     expect(screen.getByText("1 message")).toBeTruthy()
     expect(screen.getByText("Opening body.")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Collapsed card settings" }).getAttribute("href")).toMatch(
-      /[?&]setting=board-card-collapse-to$/
-    )
 
     await user.click(screen.getByLabelText("Expand conversation"))
     expect(await screen.findByText("Opening body.")).toBeTruthy()
