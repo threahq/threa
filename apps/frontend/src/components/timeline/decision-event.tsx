@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { toast } from "sonner"
-import { Check, Loader2, TimerOff, X } from "lucide-react"
+import { Check, LoaderCircle, TimerOff, X } from "@/components/icons"
 import {
   AgentApprovalOptionIds,
   DECISION_NOTE_MAX_CHARS,
@@ -29,6 +29,7 @@ import { AgentApprovalBody } from "./agent-approval-body"
 import { ThreadSlot } from "./thread-slot"
 import { useHostArchived } from "./host-archived-context"
 import { useThreadAnchor } from "./use-thread-anchor"
+import { surfaceVariants } from "@/components/ui/surface"
 
 interface DecisionEventProps {
   event: StreamEvent
@@ -199,7 +200,8 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
     <div className="px-timeline-gutter py-1.5">
       <div
         className={cn(
-          "overflow-hidden rounded-card border bg-card transition-[box-shadow,border-color] duration-200",
+          surfaceVariants({ kind: "raised" }),
+          "overflow-hidden transition-[box-shadow,border-color] duration-200",
           open
             ? "border-border shadow-[0_1px_2px_hsl(var(--foreground)/0.05),0_8px_24px_-12px_hsl(var(--foreground)/0.14)]"
             : "border-border/70"
@@ -256,7 +258,7 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                 <MarkdownContent
                   content={bodyMarkdown}
                   messageId={event.id}
-                  className="text-[13px] leading-relaxed text-foreground/70 [&_[data-native-context]]:mb-0 [&_[data-native-context]]:rounded-lg [&_[data-native-context]]:border-border/70"
+                  className="text-[13px] leading-relaxed text-foreground/70 [&_[data-native-context]]:mb-0 [&_[data-native-context]]:rounded-surface [&_[data-native-context]]:border-border/70"
                 />
               </div>
             )}
@@ -281,7 +283,7 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                   aria-label={presentation ? APPROVAL_NOTE_LABEL : "Note (optional)"}
                   className={cn(
                     tapTarget,
-                    "h-9 min-h-9 w-full resize-none rounded-button border-border/70 bg-card py-2 text-[13px] sm:h-8 sm:min-h-8 sm:flex-1 sm:py-1.5"
+                    "h-9 min-h-9 w-full resize-none rounded-control border-border/70 bg-card py-2 text-[13px] sm:h-8 sm:min-h-8 sm:flex-1 sm:py-1.5"
                   )}
                 />
               )}
@@ -291,7 +293,6 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                     <Button
                       key={option.id}
                       type="button"
-                      size="sm"
                       variant={open ? buttonVariantFor(toneFor(option)) : "ghost"}
                       aria-busy={pendingOptionId === option.id}
                       aria-disabled={!open}
@@ -300,11 +301,11 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                       className={cn(
                         "text-[13px]",
                         open
-                          ? cn("h-9 flex-1 px-3.5 sm:h-8 sm:flex-none", OPEN_BUTTON_CLASS[toneFor(option)], tapTarget)
+                          ? cn("flex-1 px-3.5 sm:flex-none", OPEN_BUTTON_CLASS[toneFor(option)])
                           : "h-auto cursor-default gap-1.5 px-1 py-0.5 text-foreground hover:bg-transparent hover:text-foreground [&_svg]:size-3.5"
                       )}
                     >
-                      {pendingOptionId === option.id && <Loader2 className="animate-spin" aria-hidden="true" />}
+                      {pendingOptionId === option.id && <LoaderCircle className="animate-spin" aria-hidden="true" />}
                       {!open && !pendingOptionId && <OutcomeIcon className={outcomeIconClass} aria-hidden="true" />}
                       {!open && <span className="sr-only">Chosen:</span>}
                       {!open && " "}

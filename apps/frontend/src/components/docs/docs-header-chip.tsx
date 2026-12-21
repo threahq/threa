@@ -11,7 +11,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { usePanel } from "@/contexts"
 import { formatRelativeTime } from "@/lib/dates"
-import { STREAM_ICONS, streamLabel } from "@/lib/streams"
+import { streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { panelIdsOf } from "@/lib/panel-tabs"
 import { useWorkspaceStreamsSelect, type CachedStream } from "@/stores/workspace-store"
 import { docListHref } from "./doc-list"
@@ -76,12 +77,7 @@ export const DocsHeaderChip = memo(function DocsHeaderChip({ workspaceId, hostId
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 gap-1 px-2"
-          aria-label={docs.length === 1 ? "1 doc" : `${docs.length} docs`}
-        >
+        <Button variant="ghost" className="gap-1 px-2" aria-label={docs.length === 1 ? "1 doc" : `${docs.length} docs`}>
           <DocGlyph className="h-4 w-4" aria-hidden />
           <span className="text-xs tabular-nums">{docs.length}</span>
         </Button>

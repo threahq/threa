@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, Lock, Moon } from "lucide-react"
+import { BotIcon, ChevronDown, Lock, Moon } from "@/components/icons"
 import { CompanionModes, type ToolPrivacyCategory } from "@threahq/types"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { BotAvatar } from "@/components/workspace-settings/bot-avatar"
@@ -56,7 +56,7 @@ export function ScratchpadAgentPill({
     modeLabel = null
     interactiveAria = "End-to-end encrypted. Companion and tool settings."
   } else if (isOn) {
-    leadingVisual = <Bot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    leadingVisual = <BotIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
     modeLabel = "Companion"
     interactiveAria = "Companion is on. Click to change companion mode and tool access."
   } else {

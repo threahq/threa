@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
-import { ChevronsDown, ChevronsUp } from "lucide-react"
+import { ChevronsDown, ChevronsUp } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useLinkPreviewCollapse } from "@/hooks/use-link-preview-collapse"
 

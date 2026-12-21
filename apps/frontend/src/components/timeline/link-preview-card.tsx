@@ -2,7 +2,7 @@ import { useMediaGallery } from "@/contexts"
 import { MetaLine } from "@/components/ui/meta-line"
 import { useState, useCallback, useEffect, useMemo, useId, type ReactNode } from "react"
 import {
-  ExternalLink,
+  OpenExternalIcon,
   X,
   FileText,
   Image as ImageIcon,
@@ -20,7 +20,7 @@ import {
   Play,
   Video as VideoIcon,
   Maximize2,
-} from "lucide-react"
+} from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { MarkdownContent } from "@/components/ui/markdown-content"
@@ -68,6 +68,7 @@ import type {
   LinkPreviewSummary,
   VideoPreview,
 } from "@threahq/types"
+import { surfaceVariants } from "@/components/ui/surface"
 
 function isLinearPreview(
   preview: GitHubPreview | LinearPreview | VideoPreview | null | undefined
@@ -94,7 +95,7 @@ function ContentTypeIcon({ contentType }: { contentType: string }) {
     case "video":
       return <VideoIcon className="h-4 w-4 text-rose-500 shrink-0" />
     default:
-      return <ExternalLink className="h-4 w-4 text-muted-foreground shrink-0" />
+      return <OpenExternalIcon className="h-4 w-4 text-muted-foreground shrink-0" />
   }
 }
 
@@ -289,7 +290,8 @@ function previewPresentation(preview: LinkPreviewSummary): PreviewPresentation {
 
 function previewCardClassName(isHighlighted?: boolean): string {
   return cn(
-    "group/preview reveal-host relative overflow-hidden rounded-lg border bg-card transition-all",
+    surfaceVariants({ kind: "raised" }),
+    "group/preview reveal-host relative overflow-hidden transition-all",
     PREVIEW_CARD_WIDTH,
     "hover:border-primary/50 hover:shadow-sm",
     isHighlighted && "ring-2 ring-primary border-primary shadow-sm"
@@ -365,13 +367,7 @@ function PreviewCardHeader({
         </div>
       )}
       {onDismiss && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-6 shrink-0"
-          onClick={onDismiss}
-          aria-label="Dismiss preview"
-        >
+        <Button variant="ghost" size="icon-xs" className="shrink-0" onClick={onDismiss} aria-label="Dismiss preview">
           <X className="h-3 w-3" />
         </Button>
       )}
@@ -555,7 +551,7 @@ function GitHubTypeIcon({ type, data }: { type: string; data: GitHubPreview["dat
     case "github_comment":
       return <MessageSquare className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
     default:
-      return <ExternalLink className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+      return <OpenExternalIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
   }
 }
 
@@ -611,7 +607,7 @@ function GenericPreviewContent({
           )}
         </div>
         {Boolean(preview.imageUrl) && (
-          <div className="h-[4.5rem] w-28 shrink-0 overflow-hidden rounded-md border bg-muted/40 shadow-sm">
+          <div className="h-[4.5rem] w-28 shrink-0 overflow-hidden rounded-control border bg-muted/40 shadow-sm">
             {imageError ? (
               <div className="flex h-full w-full items-center justify-center text-muted-foreground/40">
                 <ImageIcon className="h-5 w-5" />
@@ -750,7 +746,7 @@ function GitHubFileContent({ preview, data }: { preview: LinkPreviewSummary; dat
 
   if (data.renderMode === "markdown" && data.markdownContent) {
     content = (
-      <div className="mt-2 overflow-hidden rounded-md border bg-muted/20 px-2.5 py-1.5">
+      <div className="mt-2 overflow-hidden rounded-control border bg-muted/20 px-2.5 py-1.5">
         <MarkdownContent
           content={data.markdownContent}
           allowHtml
@@ -760,7 +756,7 @@ function GitHubFileContent({ preview, data }: { preview: LinkPreviewSummary; dat
     )
   } else if (data.lines.length > 0) {
     content = (
-      <pre className="mt-2 overflow-x-auto rounded-md border bg-muted/20 px-2.5 py-1.5 text-xs leading-snug font-mono text-foreground">
+      <pre className="mt-2 overflow-x-auto rounded-control border bg-muted/20 px-2.5 py-1.5 text-xs leading-snug font-mono text-foreground">
         {data.lines.map((line) => line.text).join("\n")}
       </pre>
     )
@@ -812,7 +808,7 @@ function GitHubDiffContent({ data }: { data: GitHubDiffPreviewData }) {
           <p className="mt-1 text-[11px] text-muted-foreground">Renamed from {data.previousPath}</p>
         )}
 
-        <div className="mt-2 overflow-hidden rounded-md border bg-muted/20">
+        <div className="mt-2 overflow-hidden rounded-control border bg-muted/20">
           <div className="overflow-x-auto font-mono text-xs leading-snug text-foreground">
             {data.lines.map((line, index) => (
               <div
@@ -873,7 +869,7 @@ function GitHubCommentContent({ data }: { data: GitHubCommentPreviewData }) {
           {data.body && (
             <div className="mt-2 flex gap-2">
               <div className="w-0.5 shrink-0 rounded-full bg-primary/40" />
-              <div className="min-w-0 flex-1 rounded-r-lg bg-muted/25 py-1 pr-2">
+              <div className="min-w-0 flex-1 rounded-r-control bg-muted/25 py-1 pr-2">
                 <MarkdownContent
                   content={data.body}
                   allowHtml
@@ -892,7 +888,7 @@ function GitHubCommentContent({ data }: { data: GitHubCommentPreviewData }) {
 function ActorAvatar({ actor, className }: { actor: GitHubPreviewActor | null; className?: string }) {
   if (!actor) return null
   return (
-    <Avatar className={cn("h-5 w-5 shrink-0", className)}>
+    <Avatar kind="person" className={cn("h-5 w-5 shrink-0", className)}>
       {actor.avatarUrl ? <AvatarImage src={actor.avatarUrl} alt={actor.login} /> : null}
       <AvatarFallback className="text-[10px]">{actor.login.charAt(0).toUpperCase()}</AvatarFallback>
     </Avatar>
@@ -942,7 +938,7 @@ function LinearTypeIcon({ type }: { type: LinearPreview["type"] }) {
     case "linear_document":
       return <File className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
     default:
-      return <ExternalLink className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+      return <OpenExternalIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
   }
 }
 
@@ -1023,7 +1019,7 @@ function LinearCommentContent({ data }: { data: LinearCommentPreviewData }) {
                 className="w-0.5 shrink-0 rounded-full"
                 style={{ backgroundColor: colorWithAlpha(data.parent.state.color, 0.75) }}
               />
-              <div className="min-w-0 flex-1 rounded-r-lg bg-muted/25 py-1 pr-2">
+              <div className="min-w-0 flex-1 rounded-r-control bg-muted/25 py-1 pr-2">
                 <MarkdownContent
                   content={data.body}
                   className="text-xs leading-relaxed text-foreground/90 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
@@ -1088,7 +1084,7 @@ function LinearDocumentContent({ data }: { data: LinearDocumentPreviewData }) {
 function LinearActorAvatar({ actor, className }: { actor: LinearActor | null; className?: string }) {
   if (!actor) return null
   return (
-    <Avatar className={cn("h-5 w-5 shrink-0", className)}>
+    <Avatar kind="person" className={cn("h-5 w-5 shrink-0", className)}>
       {actor.avatarUrl ? <AvatarImage src={actor.avatarUrl} alt={actor.displayName} /> : null}
       <AvatarFallback className="text-[10px]">{actor.displayName.charAt(0).toUpperCase()}</AvatarFallback>
     </Avatar>
@@ -1113,7 +1109,7 @@ function PreviewFavicon({ src, fallback }: { src: string | null; fallback: React
           src={src}
           alt=""
           loading="lazy"
-          className="absolute inset-0 h-4 w-4 rounded-sm bg-card object-contain"
+          className="absolute inset-0 h-4 w-4 rounded-inline bg-card object-contain"
           onError={() => setFailed(true)}
         />
       )}

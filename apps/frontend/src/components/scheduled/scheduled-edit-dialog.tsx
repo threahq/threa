@@ -1,5 +1,5 @@
 import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Loader2, Send, Trash2 } from "lucide-react"
+import { LoaderCircle, Send, Trash2 } from "@/components/icons"
 import type { Editor } from "@tiptap/react"
 import { DEFAULT_USER_PREFERENCES, type JSONContent, type ScheduledMessageView } from "@threahq/types"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -475,7 +475,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
               {restoredNotice}
               <div
                 data-inline-edit
-                className="flex-1 min-h-0 overflow-y-auto rounded-modal border border-input bg-card focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full [&_.tiptap]:px-3 [&_.tiptap]:py-3"
+                className="flex-1 min-h-0 overflow-y-auto rounded-surface border border-input bg-card focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full [&_.tiptap]:px-3 [&_.tiptap]:py-3"
               >
                 {error ? <div className="p-3 text-sm text-destructive">{error}</div> : editorElement}
               </div>
@@ -547,7 +547,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
             {restoredNotice}
             <div
               data-inline-edit
-              className="rounded-modal border border-input bg-card overflow-hidden focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap]:overflow-y-auto [&_.tiptap]:px-3 [&_.tiptap]:py-3 [&_.tiptap]:min-h-[14rem] [&_.tiptap]:max-h-[24rem]"
+              className="rounded-surface border border-input bg-card overflow-hidden focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap]:overflow-y-auto [&_.tiptap]:px-3 [&_.tiptap]:py-3 [&_.tiptap]:min-h-[14rem] [&_.tiptap]:max-h-[24rem]"
             >
               {error ? <div className="p-3 text-sm text-destructive">{error}</div> : editorElement}
               {fileInput}
@@ -610,7 +610,7 @@ export function ScheduledEditActions({
         type="button"
         variant="ghost"
         size="icon"
-        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+        className="shrink-0 text-muted-foreground hover:text-destructive"
         onPointerDown={(e) => e.preventDefault()}
         onClick={onDelete}
         disabled={busy}
@@ -625,7 +625,7 @@ export function ScheduledEditActions({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0"
+            className="shrink-0"
             onPointerDown={(e) => e.preventDefault()}
             onClick={onSendNow}
             disabled={busy || !canSubmit}
@@ -638,8 +638,7 @@ export function ScheduledEditActions({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
-            className="h-8 px-2.5 text-xs shrink-0"
+            className="px-2.5 text-xs shrink-0"
             onPointerDown={(e) => e.preventDefault()}
             onClick={onSendNow}
             disabled={busy || !canSubmit}
@@ -651,14 +650,13 @@ export function ScheduledEditActions({
       {isPending && (
         <Button
           type="button"
-          size="sm"
-          className="relative h-8 px-3 text-xs shrink-0"
+          className="relative px-3 text-xs shrink-0"
           aria-label={saveWarning ? `${primaryLabel} — ${saveWarning.short}` : undefined}
           onPointerDown={(e) => e.preventDefault()}
           onClick={onSave}
           disabled={busy || !canSubmit}
         >
-          {isSaving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+          {isSaving ? <LoaderCircle className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
           {primaryLabel}
           {saveWarning ? <SendWarningBadge tone={saveWarning.tone} /> : null}
         </Button>

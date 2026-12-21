@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ChevronRight, FolderDown, ImagePlus, MoreHorizontal, Plus, RefreshCw } from "lucide-react"
+import { ChevronRight, FolderDown, ImagePlus, OverflowIcon, Plus, RefreshCw } from "@/components/icons"
 import { toast } from "sonner"
 import {
   CUSTOM_EMOJI_MAX_PER_WORKSPACE,
@@ -239,12 +239,7 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
                   >
                     New emoji
                   </SettingAddButton>
-                  <Button
-                    asChild
-                    variant="outline"
-                    size="sm"
-                    className={cn(SETTING_CONTROL_HEIGHT, INACTIVE_CONTROL_CLASS)}
-                  >
+                  <Button asChild variant="outline" className={cn(SETTING_CONTROL_HEIGHT, INACTIVE_CONTROL_CLASS)}>
                     <Link
                       to={emojiImportSearch(searchParams, NEW_EMOJI_IMPORT)}
                       state={linkHistory.state}
@@ -420,7 +415,7 @@ function EmojiGroup({
         <h4 id={headingId} className="min-w-0 flex-1">
           <CollapsibleTrigger
             className={cn(
-              "group flex min-h-9 w-full items-center gap-1.5 rounded-sm text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11",
+              "group flex min-h-9 w-full items-center gap-1.5 rounded-inline text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11",
               SETTING_MUTED_NOTE_TEXT
             )}
           >
@@ -440,7 +435,7 @@ function EmojiGroup({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-lg"
             className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
             aria-label={`Check ${name} for updates`}
             disabled={checkingUrl !== null}
@@ -459,11 +454,11 @@ function EmojiGroup({
                 ref={actions}
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-lg"
                 className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground")}
                 aria-label={`Actions for ${name}`}
               >
-                <MoreHorizontal aria-hidden />
+                <OverflowIcon aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -676,10 +671,11 @@ function AddEmojiForm({
         )}
       </ResponsiveDialogBody>
       <ResponsiveDialogFooter>
-        <Button type="button" variant="outline" onClick={onDone} disabled={submitting}>
+        <Button size="lg" type="button" variant="outline" onClick={onDone} disabled={submitting}>
           Cancel
         </Button>
         <Button
+          size="lg"
           type="submit"
           className="min-w-24"
           disabled={blocked || submitting}
@@ -711,7 +707,7 @@ function ChooseImagesButton({
         disabled={disabled}
         onClick={onClick}
         className={cn(
-          "group flex w-full items-center gap-3 rounded-lg py-2 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+          "group flex w-full items-center gap-3 rounded-control py-2 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
           focus
         )}
       >
@@ -734,14 +730,14 @@ function ChooseImagesButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "group flex min-h-48 w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-input bg-muted/30 px-6 py-8 transition-colors hover:bg-muted/60",
+        "group flex min-h-48 w-full flex-col items-center justify-center gap-1 rounded-surface border border-dashed border-input bg-muted/30 px-6 py-8 transition-colors hover:bg-muted/60",
         focus,
         dragging && "border-primary bg-primary/5"
       )}
     >
       <span
         aria-hidden
-        className="mb-2 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-105 motion-reduce:transition-none"
+        className="mb-2 flex size-12 items-center justify-center rounded-surface bg-primary/10 text-primary transition-transform group-hover:scale-105 motion-reduce:transition-none"
       >
         <ImagePlus className="size-6" />
       </span>

@@ -1,4 +1,4 @@
-import { Bot, TerminalSquare, Timer, type LucideIcon } from "lucide-react"
+import { BotIcon, SquareTerminal, Timer, type LucideIcon } from "@/components/icons"
 import { usePreferences } from "@/contexts"
 import { useFormattedDate } from "@/hooks"
 import { useStreamName } from "@/hooks/use-stream-name"
@@ -9,8 +9,8 @@ import type { OutcomeItem } from "@/lib/agent-outcomes/items"
 
 const KIND_ICON: Record<OutcomeItem["kind"], LucideIcon> = {
   follow_up: Timer,
-  delegation: TerminalSquare,
-  subagent: Bot,
+  delegation: SquareTerminal,
+  subagent: BotIcon,
 }
 
 interface OutcomesRowProps {
@@ -41,8 +41,8 @@ export function OutcomesRow({ workspaceId, item, isSelected, onSelect }: Outcome
       aria-current={isSelected}
       data-outcome-id={item.id}
       className={cn(
-        "flex w-full items-center gap-3 rounded-item px-3 py-2 text-left transition-colors",
-        isSelected ? "bg-accent" : "hover:bg-muted/60"
+        "flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors",
+        isSelected ? "bg-accent" : "hover:bg-row-hover"
       )}
     >
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

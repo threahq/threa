@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { Loader2, MessageSquare, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff } from "lucide-react"
+import { LoaderCircle, MessageSquare, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { createDraftPanelId } from "@/contexts"
 import { cn } from "@/lib/utils"
@@ -26,7 +26,7 @@ export function MuteButton({ className }: { className?: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className={cn("h-9 w-9", muted && "text-destructive", className)}
+      className={cn(muted && "text-destructive", className)}
       aria-label={muted ? "Unmute" : "Mute"}
       aria-pressed={muted}
       onClick={() => manager.setMuted(!muted)}
@@ -47,7 +47,7 @@ export function CameraButton({ className }: { className?: string }) {
   let icon = <VideoOff className="h-4 w-4" />
   let label = "Turn camera on"
   if (pending) {
-    icon = <Loader2 className="h-4 w-4 animate-spin" />
+    icon = <LoaderCircle className="h-4 w-4 animate-spin" />
     label = "Switching camera…"
   } else if (cameraOn) {
     icon = <Video className="h-4 w-4" />
@@ -57,7 +57,7 @@ export function CameraButton({ className }: { className?: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className={cn("h-9 w-9", className)}
+      className={className}
       aria-label={label}
       aria-pressed={cameraOn}
       aria-busy={pending}
@@ -80,13 +80,13 @@ export function FlipButton({ className }: { className?: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className={cn("h-9 w-9", className)}
+      className={className}
       aria-label={pending ? "Flipping camera…" : "Flip camera"}
       aria-busy={pending}
       disabled={pending}
       onClick={run}
     >
-      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <SwitchCamera className="h-4 w-4" />}
+      {pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <SwitchCamera className="h-4 w-4" />}
     </Button>
   )
 }
@@ -101,7 +101,7 @@ export function ChatButton({ className }: { className?: string }) {
   const panel = threadId ?? createDraftPanelId(streamId, chatAnchorId)
   const search = readablePanelParam(new URLSearchParams({ panel }).toString())
   return (
-    <Button asChild variant="ghost" size="icon" className={cn("h-9 w-9", className)}>
+    <Button asChild variant="ghost" size="icon" className={className}>
       <Link
         to={{ pathname: `/w/${workspaceId}/s/${streamId}`, search }}
         aria-label="Open call chat"
@@ -123,13 +123,13 @@ export function LeaveButton({ className }: { className?: string }) {
     <Button
       variant="destructive"
       size="icon"
-      className={cn("h-9 w-9", className)}
+      className={className}
       aria-label="Leave call"
       aria-busy={pending}
       disabled={pending}
       onClick={run}
     >
-      {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <PhoneOff className="h-4 w-4" />}
+      {pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <PhoneOff className="h-4 w-4" />}
     </Button>
   )
 }

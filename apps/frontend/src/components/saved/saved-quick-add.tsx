@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Plus } from "lucide-react"
+import { Plus } from "@/components/icons"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -45,7 +45,7 @@ export function SavedQuickAdd({ workspaceId }: SavedQuickAddProps) {
         type="submit"
         size="icon"
         variant="ghost"
-        className="h-8 w-8 shrink-0"
+        className="shrink-0"
         disabled={!title.trim() || saveMutation.isPending}
         title="Add to-do"
       >

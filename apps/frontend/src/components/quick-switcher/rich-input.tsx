@@ -222,7 +222,7 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
     editorProps: {
       attributes: {
         class: cn(
-          "flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-none",
+          "flex h-11 w-full rounded-control bg-transparent py-3 text-sm outline-none",
           "overflow-x-auto overflow-y-hidden scrollbar-none",
           "placeholder:text-muted-foreground",
           "disabled:cursor-not-allowed disabled:opacity-50",

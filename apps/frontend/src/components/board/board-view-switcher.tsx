@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { Bookmark, Check, ChevronDown, MoreHorizontal, Pencil, Pin, Plus, Trash2 } from "lucide-react"
+import { Check, ChevronDown, OverflowIcon, EditIcon, Pin, Plus, Trash2, View } from "@/components/icons"
 import { BOARD_LENSES, DEFAULT_BOARD_LENS, type BoardView } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts"
 import { Button } from "@/components/ui/button"
@@ -54,9 +54,8 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
   const trigger = (
     <Button
       variant="ghost"
-      size="sm"
       aria-label={`Board view: ${currentLabel}`}
-      className="h-8 min-w-0 max-w-[12rem] shrink gap-1 bg-muted/60 px-2.5 font-normal [@media(pointer:coarse)]:h-10"
+      className="min-w-0 max-w-[12rem] shrink gap-1 bg-muted/60 px-2.5 font-normal"
     >
       <span className="truncate">{currentLabel}</span>
       <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -105,7 +104,7 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
                 <ViewRow
                   key={view.id}
                   to={savedViewHref(workspaceId, view)}
-                  icon={Bookmark}
+                  icon={View}
                   label={view.name}
                   active={view.id === activeView?.id}
                   isHome={isHome}
@@ -122,7 +121,7 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
                       setRenaming({ id: view.id, name: view.name })
                     }}
                   >
-                    <Pencil className="mr-2 h-4 w-4" />
+                    <EditIcon className="mr-2 h-4 w-4" />
                     Rename
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -145,7 +144,7 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
               close()
               setSaving(true)
             }}
-            className="flex w-full items-center gap-2 rounded-item px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:text-muted-foreground disabled:opacity-60 [@media(pointer:coarse)]:min-h-10"
+            className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:text-muted-foreground disabled:opacity-60 [@media(pointer:coarse)]:min-h-10"
           >
             <Plus className="h-4 w-4 shrink-0" />
             Save current filters as a view
@@ -189,7 +188,7 @@ function ViewRow({
   return (
     <div
       className={cn(
-        "group mx-1 flex items-center rounded-item pr-1 transition-colors",
+        "group mx-1 flex items-center rounded-control pr-1 transition-colors",
         active ? "bg-primary/10" : "hover:bg-muted/50"
       )}
     >
@@ -213,9 +212,9 @@ function ViewRow({
           <button
             type="button"
             aria-label={`Actions for ${label}`}
-            className="shrink-0 rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground data-[state=open]:text-foreground [@media(pointer:coarse)]:p-3"
+            className="shrink-0 rounded-inline p-1.5 text-muted-foreground transition-colors hover:text-foreground data-[state=open]:text-foreground [@media(pointer:coarse)]:p-3"
           >
-            <MoreHorizontal className="h-4 w-4" />
+            <OverflowIcon className="h-4 w-4" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">{children}</DropdownMenuContent>

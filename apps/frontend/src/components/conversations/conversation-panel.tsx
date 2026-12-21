@@ -1,16 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ActiveAgentSession } from "@threahq/types"
 import { useSearchParams } from "react-router-dom"
-import {
-  ChevronDown,
-  Hash,
-  FileEdit,
-  User,
-  MessageSquareText,
-  CircleCheck,
-  MoreHorizontal,
-  type LucideIcon,
-} from "lucide-react"
+import { ChevronDown, ThreadIcon, CircleCheck, OverflowIcon } from "@/components/icons"
+import { streamTypeIcon } from "@/lib/stream-visuals"
 import { SidePanel, SidePanelTitle, SidePanelContent } from "@/components/ui/side-panel"
 import { Button } from "@/components/ui/button"
 import { JumpToLatestControl, UnreadJumpControl } from "@/components/timeline/jump-controls"
@@ -93,12 +85,6 @@ import { usePanelStreamSubscriptions } from "@/hooks/use-panel-stream-subscripti
 import type { BoardViewPost } from "@/hooks/use-stable-board-view"
 import { PaneHeader, usePaneSplitActions, usePaneCovered } from "@/components/panes"
 
-const TYPE_GLYPH: Record<string, LucideIcon> = {
-  channel: Hash,
-  scratchpad: FileEdit,
-  dm: User,
-}
-
 interface ConversationPanelProps {
   workspaceId: string
   className?: string
@@ -151,7 +137,7 @@ function ConversationPanelHeader({
   isHidden,
   runningChipEntries,
 }: ConversationPanelHeaderProps) {
-  const ContextGlyph = (hostStreamType && TYPE_GLYPH[hostStreamType]) || MessageSquareText
+  const ContextGlyph = streamTypeIcon(hostStreamType)
   const effectiveTitle = useConversationTitle(workspaceId, post?.conversation ?? { streamId: "", topicSummary: null })
   const revealed = phase === "ready" && post !== null
   const [menuOpen, setMenuOpen] = useState(false)
@@ -182,7 +168,7 @@ function ConversationPanelHeader({
           onClick={() => setMenuOpen(true)}
           aria-label={`${resolved ? "Resolved — " : ""}${title} — conversation details and actions`}
           aria-haspopup="dialog"
-          className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors active:bg-accent/50"
+          className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 py-1 text-left transition-colors active:bg-accent/50"
         >
           {identity}
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -224,8 +210,8 @@ function ConversationPanelHeader({
             onOpenChange={setMenuOpen}
             leadingActions={splitActions}
             trigger={
-              <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Conversation actions">
-                <MoreHorizontal className="h-4 w-4" />
+              <Button variant="ghost" size="icon" className="shrink-0" aria-label="Conversation actions">
+                <OverflowIcon className="h-4 w-4" />
               </Button>
             }
           />
@@ -349,14 +335,14 @@ export function ConversationPanel({ workspaceId, className }: ConversationPanelP
       <Empty className="min-h-[16rem] border-0">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <MessageSquareText />
+            <ThreadIcon />
           </EmptyMedia>
           <EmptyTitle>Couldn't open this conversation</EmptyTitle>
           <EmptyDescription>
             It may have moved or been merged, you may have lost access, or there was a problem loading it.
           </EmptyDescription>
         </EmptyHeader>
-        <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-2">
+        <Button variant="outline" onClick={() => refetch()} className="mt-2">
           Try again
         </Button>
       </Empty>

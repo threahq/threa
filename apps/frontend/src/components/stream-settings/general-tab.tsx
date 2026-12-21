@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -305,7 +305,7 @@ function StreamPushLine({
       <span className="mt-0.5 block">
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span data-testid="stream-push-summary">{result}</span>
-          <CollapsibleTrigger className="group relative inline-flex items-center gap-0.5 rounded-sm font-medium text-foreground underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-[''] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:after:hidden">
+          <CollapsibleTrigger className="group relative inline-flex items-center gap-0.5 rounded-inline font-medium text-foreground underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-[''] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:after:hidden">
             Why
             <ChevronDown
               aria-hidden
@@ -560,6 +560,7 @@ function ThreadNameRow({ workspaceId, stream }: { workspaceId: string; stream: S
       control={
         canRegenerate && (
           <Button
+            size="lg"
             variant="outline"
             className={SETTING_CONTROL_HEIGHT}
             disabled={regeneration.isPending}
@@ -656,6 +657,7 @@ function ArchiveSection({
         }
         control={
           <Button
+            size="lg"
             variant="outline"
             className={SETTING_CONTROL_HEIGHT}
             onClick={() => setConfirmOpen(true)}

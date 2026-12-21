@@ -1,6 +1,6 @@
 import { startTransition, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Brain, Search, RefreshCw, Check, ChevronsUpDown } from "lucide-react"
+import { MemoryIcon, Search, RefreshCw, Check, ChevronsUpDown } from "@/components/icons"
 import {
   KNOWLEDGE_TYPES,
   MEMO_SCOPES,
@@ -115,7 +115,7 @@ function StreamCombobox({
           role="combobox"
           aria-expanded={open}
           className={cn(
-            "inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors",
+            "inline-flex h-7 items-center gap-1 rounded-control border px-2.5 text-xs transition-colors",
             "border-border/50 bg-background/60 hover:bg-accent/50",
             isActive && "border-primary/40 bg-primary/5"
           )}
@@ -363,7 +363,7 @@ export function MemoryPage() {
       <div className="border-b bg-card/50">
         <PageSearchHeader
           workspaceId={workspaceId}
-          icon={<Brain className="h-5 w-5 shrink-0 text-muted-foreground" />}
+          icon={<MemoryIcon className="h-5 w-5 shrink-0 text-muted-foreground" />}
           field={field}
           actionsWidth={MEMORY_REFRESH_WIDTH}
         >
@@ -373,7 +373,7 @@ export function MemoryPage() {
             onClick={refresh}
             disabled={isRefreshing}
             className={cn(
-              "h-8 w-8 shrink-0 transition-colors",
+              "shrink-0 transition-colors",
               refreshConfirmed ? "text-emerald-500" : "text-muted-foreground"
             )}
           >
@@ -400,7 +400,7 @@ export function MemoryPage() {
           >
             <SelectTrigger
               className={cn(
-                "h-7 w-auto gap-1.5 rounded-md border-border/50 bg-background/60 px-2.5 text-xs",
+                "h-7 w-auto gap-1.5 rounded-control border-border/50 bg-background/60 px-2.5 text-xs",
                 selectedMemoType && "border-primary/40 bg-primary/5"
               )}
             >
@@ -424,7 +424,7 @@ export function MemoryPage() {
           >
             <SelectTrigger
               className={cn(
-                "h-7 w-auto gap-1.5 rounded-md border-border/50 bg-background/60 px-2.5 text-xs",
+                "h-7 w-auto gap-1.5 rounded-control border-border/50 bg-background/60 px-2.5 text-xs",
                 selectedKnowledgeType && "border-primary/40 bg-primary/5"
               )}
             >
@@ -443,7 +443,7 @@ export function MemoryPage() {
           <Select value={selectedStatus} onValueChange={(value) => setFilter({ status: value as MemoStatus })}>
             <SelectTrigger
               className={cn(
-                "h-7 w-auto gap-1.5 rounded-md border-border/50 bg-background/60 px-2.5 text-xs",
+                "h-7 w-auto gap-1.5 rounded-control border-border/50 bg-background/60 px-2.5 text-xs",
                 selectedStatus !== "active" && "border-primary/40 bg-primary/5"
               )}
             >
@@ -464,7 +464,7 @@ export function MemoryPage() {
           >
             <SelectTrigger
               className={cn(
-                "h-7 w-auto gap-1.5 rounded-md border-border/50 bg-background/60 px-2.5 text-xs",
+                "h-7 w-auto gap-1.5 rounded-control border-border/50 bg-background/60 px-2.5 text-xs",
                 selectedScope && "border-primary/40 bg-primary/5"
               )}
             >
@@ -481,7 +481,7 @@ export function MemoryPage() {
               variant="ghost"
               size="sm"
               onClick={clearFilters}
-              className="h-7 shrink-0 px-2 text-[11px] text-muted-foreground"
+              className="shrink-0 px-2 text-[11px] text-muted-foreground"
             >
               Clear filters
             </Button>
@@ -500,10 +500,10 @@ export function MemoryPage() {
           <div className="min-w-0 divide-y divide-border px-4 py-1 [overflow-wrap:anywhere]">
             {searchResponse.isLoading && (
               <>
-                <Skeleton className="my-2 h-20 rounded-md" />
-                <Skeleton className="my-2 h-20 rounded-md" />
-                <Skeleton className="my-2 h-20 rounded-md" />
-                <Skeleton className="my-2 h-20 rounded-md" />
+                <Skeleton className="my-2 h-20 rounded-control" />
+                <Skeleton className="my-2 h-20 rounded-control" />
+                <Skeleton className="my-2 h-20 rounded-control" />
+                <Skeleton className="my-2 h-20 rounded-control" />
               </>
             )}
 

@@ -1,5 +1,4 @@
-import type { LucideIcon } from "lucide-react"
-import { LayoutGrid, User } from "lucide-react"
+import { type LucideIcon, BoardIcon, UserIcon } from "@/components/icons"
 import { type BoardLens } from "@threahq/types"
 
 export interface BoardLensDef {
@@ -10,11 +9,11 @@ export interface BoardLensDef {
 }
 
 export const BOARD_LENS_DEFS: Record<BoardLens, BoardLensDef> = {
-  all: { value: "all", label: "All", description: "Everything, newest activity first.", icon: LayoutGrid },
+  all: { value: "all", label: "All", description: "Everything, newest activity first.", icon: BoardIcon },
   mine: {
     value: "mine",
     label: "Mine",
     description: "Conversations you're in or mentioned in.",
-    icon: User,
+    icon: UserIcon,
   },
 }

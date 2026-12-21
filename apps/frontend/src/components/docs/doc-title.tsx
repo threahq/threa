@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { RefreshCw } from "lucide-react"
+import { RefreshCw } from "@/components/icons"
 import { toast } from "sonner"
 import { StreamTypes } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -81,7 +81,7 @@ export function DocTitle({ workspaceId, docId, canWrite, onSubmit, className }: 
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-lg"
               aria-label="Regenerate title"
               className="-my-0.5 ml-auto"
               disabled={regeneration.isPending}

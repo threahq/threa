@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { AtSign, Bell } from "lucide-react"
+import { AtSign, Bell } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { AvatarFallbackText, WorkspaceEmoji } from "@/components/workspace-emoji"
 import { buildConversationPanelPath } from "@/lib/stream-links"
@@ -63,20 +63,12 @@ export function ActivityItem({
         if (isUnread) onMarkAsRead(activity.id)
       }}
       className={cn(
-        "group flex items-stretch rounded-lg transition-colors",
+        "group flex items-stretch rounded-control transition-colors",
         isUnread && "bg-muted/40 hover:bg-muted/70",
-        !isUnread && !isSelf && "hover:bg-muted/50",
-        isSelf && "opacity-75 hover:bg-muted/40 hover:opacity-100"
+        !isUnread && !isSelf && "hover:bg-row-hover",
+        isSelf && "opacity-75 hover:bg-row-hover hover:opacity-100"
       )}
     >
-      <span
-        aria-hidden
-        className="w-1 shrink-0 rounded-l-lg transition-colors"
-        style={{
-          backgroundColor: isUnread || wasReadThisVisit ? URGENCY_COLORS[urgency] : URGENCY_COLORS.quiet,
-          opacity: !isUnread && wasReadThisVisit ? 0.3 : 1,
-        }}
-      />
       <div className="flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 sm:px-4 sm:py-3">
         <div className="relative shrink-0">
           {renderAvatar({ isReminder, isPersona, isSystem, isBot, actorAvatar, actorName })}
@@ -156,7 +148,7 @@ function renderAvatar(params: {
     )
   }
   return (
-    <Avatar className="h-8 w-8 rounded-[8px] shrink-0">
+    <Avatar kind={isSystem || isBot ? "agent" : "person"} className="h-8 w-8 shrink-0">
       {actorAvatar.avatarUrl && <AvatarImage src={actorAvatar.avatarUrl} alt={actorName} />}
       <AvatarFallback
         className={cn(

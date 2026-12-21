@@ -13,9 +13,9 @@ import {
   ClockArrowDown,
   ClockArrowUp,
   List,
-  Settings2,
+  SettingsIcon,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import { Link } from "react-router-dom"
 import type { SidebarSectionFilter, SidebarSectionOrder } from "@threahq/types"
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer"
@@ -140,7 +140,7 @@ function MenuSettingsItem({ link }: { link: SectionSettingsLink }) {
       <DropdownMenuSeparator />
       <DropdownMenuItem asChild>
         <Link to={href}>
-          <Settings2 className="text-muted-foreground" aria-hidden />
+          <SettingsIcon className="text-muted-foreground" aria-hidden />
           <span>{link.label}</span>
         </Link>
       </DropdownMenuItem>
@@ -214,7 +214,7 @@ function DrawerGroup({ title, rows }: { title: string; rows: ViewRow[] }) {
           aria-pressed={row.checked}
           aria-label={rowName(row)}
           onClick={row.onSelect}
-          className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors active:bg-muted/80"
+          className="flex h-12 w-full items-center gap-3 rounded-control px-3 text-left text-sm transition-colors active:bg-muted/80"
         >
           <row.icon className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden />
           <span className="flex-1">{row.label}</span>
@@ -233,9 +233,9 @@ function DrawerSettingsRow({ link, onNavigate }: { link: SectionSettingsLink; on
       <Link
         to={href}
         onClick={onNavigate}
-        className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors active:bg-muted/80"
+        className="flex h-12 w-full items-center gap-3 rounded-control px-3 text-left text-sm transition-colors active:bg-muted/80"
       >
-        <Settings2 className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden />
+        <SettingsIcon className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden />
         <span className="flex-1">{link.label}</span>
       </Link>
     </div>

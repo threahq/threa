@@ -36,7 +36,7 @@ export function UnsharedReferencePrompt({ workspaceId, messageId, flavor, classN
         type="button"
         variant="outline"
         size="sm"
-        className="h-7 shrink-0 px-2.5"
+        className="shrink-0 px-2.5"
         disabled={share.isPending}
         onClick={() => share.mutate(messageId)}
       >

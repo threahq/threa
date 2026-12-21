@@ -257,6 +257,7 @@ html[data-input="mouse"] .message-hover-wash:hover {
 
     --destructive: 8 70% 55%;
     --destructive-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
 
     --border: 227 4% 89%;
     --input: 227 4% 89%;
@@ -267,7 +268,10 @@ html[data-input="mouse"] .message-hover-wash:hover {
 
     --muted-foreground-strong: 222 2% 38%;
 
-    --radius: 0.5rem;
+    --radius-inline: 4px;
+    --radius-control: 8px;
+    --radius-surface: 12px;
+    --radius-sheet: 16px;
 
     --timeline-gutter: 0.75rem;
 
@@ -285,8 +289,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --chart-3: 222 3% 55%;
     --chart-4: 222 3% 70%;
     --chart-5: 222 3% 82%;
-
-    --activity-people: 200 60% 50%;
 
     --conversation-1: 217 60% 47%;
     --conversation-2: 152 45% 36%;
@@ -336,6 +338,7 @@ html[data-input="mouse"] .message-hover-wash:hover {
 
     --destructive: 5 65% 48%;
     --destructive-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
 
     --border: 222 3% 18%;
     --input: 222 3% 18%;
@@ -359,8 +362,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --chart-3: 227 3% 52%;
     --chart-4: 227 3% 38%;
     --chart-5: 227 3% 28%;
-
-    --activity-people: 200 60% 50%;
 
     --conversation-1: 217 65% 64%;
     --conversation-2: 152 40% 54%;
@@ -484,7 +485,7 @@ html[data-input="mouse"] .message-hover-wash:hover {
     height: 20px;
     padding: 0 4px;
     background: hsl(var(--muted));
-    border-radius: 4px;
+    border-radius: var(--radius-inline);
     font-size: 11px;
     font-family: "Commit Mono", ui-monospace, monospace;
   }
@@ -798,7 +799,7 @@ html[data-input="mouse"] .message-hover-wash:hover {
   text-underline-offset: 3px;
   text-decoration-thickness: 1.5px;
   cursor: help;
-  border-radius: 2px;
+  border-radius: var(--radius-inline);
   transition: background-color 120ms ease;
 }
 .dictation-chunk:hover {
@@ -874,7 +875,7 @@ html[data-input="mouse"]
     [data-type="in-app-link"],
     [data-type="giphy-embed"]
   ).ProseMirror-selectednode {
-  border-radius: 0.375rem;
+  border-radius: var(--radius-control);
   outline: 2px solid hsl(var(--primary));
   outline-offset: 1px;
   box-shadow:
@@ -888,7 +889,7 @@ html[data-input="mouse"]
 
 .ProseMirror .composer-pill-in-selection,
 .ProseMirror .composer-pill-in-selection:is(.media-break-before, .media-break-after) > [data-node-view-wrapper] {
-  border-radius: 0.375rem;
+  border-radius: var(--radius-control);
   box-shadow: inset 0 0 0 100vmax hsl(var(--primary) / 0.32);
 }
 
@@ -914,14 +915,14 @@ html[data-input="mouse"]
 
 .ProseMirror .composer-pill-highlighted,
 .ProseMirror .composer-pill-highlighted:is(.media-break-before, .media-break-after) > [data-node-view-wrapper] {
-  border-radius: 0.375rem;
+  border-radius: var(--radius-control);
   box-shadow:
     inset 0 0 0 100vmax hsl(var(--primary) / 0.18),
     0 0 0 2px hsl(var(--primary) / 0.55);
 }
 
 .ProseMirror .composer-pill-dragging {
-  border-radius: 0.375rem;
+  border-radius: var(--radius-control);
   opacity: 0.42;
   filter: grayscale(1) saturate(0.2);
   outline: 1px dashed hsl(var(--muted-foreground) / 0.5);
@@ -929,7 +930,7 @@ html[data-input="mouse"]
 }
 
 .ProseMirror .composer-pill-dragging:is(.media-break-before, .media-break-after) > [data-node-view-wrapper] {
-  border-radius: 0.375rem;
+  border-radius: var(--radius-control);
   outline: 1px dashed hsl(var(--muted-foreground) / 0.5);
   outline-offset: 2px;
 }
@@ -949,7 +950,7 @@ html[data-input="mouse"]
   white-space: nowrap;
   background: hsl(var(--popover) / 0.96);
   border: 1px solid hsl(var(--primary) / 0.42);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   box-shadow: 0 6px 18px hsl(var(--foreground) / 0.16);
   pointer-events: none;
   transform: translate(-50%, -100%);
@@ -1130,11 +1131,11 @@ html[data-input="mouse"]
 }
 
 .ProseMirror code {
-  @apply bg-muted rounded px-1 py-0.5 text-sm font-mono;
+  @apply bg-muted rounded-inline px-1 py-0.5 text-sm font-mono;
 }
 
 .ProseMirror pre {
-  @apply bg-muted rounded-md p-4 my-2 font-mono text-sm overflow-x-auto;
+  @apply bg-muted rounded-surface p-4 my-2 font-mono text-sm overflow-x-auto;
 }
 
 .ProseMirror pre code {
@@ -1170,7 +1171,7 @@ html[data-input="mouse"]
 }
 
 .ProseMirror ul[data-type="taskList"] > li > label > input[type="checkbox"] {
-  @apply mt-0.5 h-4 w-4 rounded accent-primary;
+  @apply mt-0.5 h-4 w-4 rounded-inline accent-primary;
 }
 
 .ProseMirror ul[data-type="taskList"] > li > div {
@@ -1312,7 +1313,7 @@ html[data-input="mouse"]
 
 .math-node .math-drawn {
   cursor: pointer;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-inline);
   padding: 0 0.125rem;
 }
 
@@ -1323,7 +1324,7 @@ html[data-input="mouse"]
 }
 
 .node-math.ProseMirror-selectednode {
-  border-radius: 0.375rem;
+  border-radius: var(--radius-control);
   outline: 2px solid hsl(var(--primary));
   outline-offset: 1px;
   box-shadow: 0 0 0 4px hsl(var(--primary) / 0.22);
@@ -1339,7 +1340,7 @@ html[data-input="mouse"]
 }
 
 .math-card {
-  @apply bg-muted rounded;
+  @apply bg-muted rounded-inline;
   display: inline-block;
   vertical-align: middle;
   margin: 0 0.125rem;
@@ -1370,7 +1371,7 @@ html[data-input="mouse"]
 }
 
 .math-node-display .math-card {
-  @apply rounded-md my-2 mx-0;
+  @apply rounded-surface my-2 mx-0;
   display: block;
 }
 
@@ -1407,7 +1408,7 @@ html[data-input="mouse"]
   min-width: 8rem;
   max-width: min(calc(100vw - 2rem), 32rem);
   padding: 0.5rem 0.5rem 0.5rem 0.875rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-surface);
 }
 
 .math-preview-drawn {
@@ -1447,7 +1448,7 @@ html[data-input="mouse"]
   font-size: 0.75rem;
   font-weight: 500;
   color: hsl(var(--muted-foreground));
-  border-radius: 0.5rem;
+  border-radius: var(--radius-control);
   transition:
     background-color 120ms,
     color 120ms;
@@ -1571,7 +1572,6 @@ html[data-input="mouse"]
 [data-message-display="compact"] .message-avatar {
   width: 1.5rem;
   height: 1.5rem;
-  border-radius: 0.375rem;
 }
 
 [data-message-display="compact"] .message-avatar-spacer {

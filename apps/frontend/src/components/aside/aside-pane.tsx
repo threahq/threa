@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { X } from "lucide-react"
+import { X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
@@ -46,8 +46,8 @@ export function AsidePane({ workspaceId, asideId, hostStreamId, originScope, aut
           <span className="flex-1" />
           <Button
             variant="ghost"
-            size="icon"
-            className="h-7 w-7 text-muted-foreground"
+            size="icon-sm"
+            className="text-muted-foreground"
             aria-label="Close aside"
             onClick={closeAside}
           >

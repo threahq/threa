@@ -2,17 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import {
-  ArrowUpRight,
-  Bookmark,
+  OpenInAppIcon,
+  SavedIcon,
   BookmarkCheck,
   Check,
-  EllipsisVertical,
+  OverflowIcon,
   EyeOff,
-  Hash,
+  ChannelIcon,
   Link2,
   ListFilter,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import type { SearchRefinement } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import {
@@ -27,6 +27,7 @@ import { useLongPress } from "@/hooks/use-long-press"
 import { useSaveMessage, useSavedForMessage } from "@/hooks/use-saved"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { cn } from "@/lib/utils"
+import { surfaceVariants } from "@/components/ui/surface"
 
 const COPIED_FEEDBACK_MS = 1500
 const SYNTHETIC_CLICK_SUPPRESS_MS = 700
@@ -154,11 +155,11 @@ export function SearchRowMenu({
           <DropdownMenuTrigger asChild>
             <Button
               variant="outline"
-              size="icon"
+              size="icon-xs"
               aria-label="Row actions"
-              className="h-6 w-6 shrink-0 bg-card text-muted-foreground shadow-sm hover:border-primary/30"
+              className="shrink-0 bg-card text-muted-foreground shadow-sm hover:border-primary/30"
             >
-              <EllipsisVertical className="h-3.5 w-3.5" />
+              <OverflowIcon className="h-3.5 w-3.5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-[200px]" onCloseAutoFocus={(e) => e.preventDefault()}>
@@ -172,7 +173,12 @@ export function SearchRowMenu({
           <DrawerContent className="max-h-[85dvh]">
             <DrawerTitle className="sr-only">Row actions</DrawerTitle>
             <div className="px-4 pb-2 pt-1">
-              <p className="truncate rounded-xl bg-muted/60 px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
+              <p
+                className={cn(
+                  surfaceVariants({ kind: "sunken" }),
+                  "truncate px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground"
+                )}
+              >
                 {target.title}
               </p>
             </div>
@@ -223,7 +229,7 @@ function RowMenuDropdownItems({ target, onClose }: { target: SearchRowMenuTarget
 }
 
 const DRAWER_ITEM_CLASS =
-  "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-[15px] text-foreground transition-colors active:bg-muted disabled:opacity-50"
+  "flex w-full items-center gap-3 rounded-control px-3 py-3 text-left text-[15px] text-foreground transition-colors active:bg-muted disabled:opacity-50"
 
 function RowMenuDrawerItems({ target, onClose }: { target: SearchRowMenuTarget; onClose: () => void }) {
   const items = useRowMenuItems(target)
@@ -281,11 +287,11 @@ function useRowMenuItems(target: SearchRowMenuTarget): RowMenuItem[] {
     )
   }
 
-  const items: RowMenuItem[] = [{ id: "open", label: target.openLabel, icon: ArrowUpRight, href: openHref }]
+  const items: RowMenuItem[] = [{ id: "open", label: target.openLabel, icon: OpenInAppIcon, href: openHref }]
 
   const streamHref = `/w/${workspaceId}/s/${target.streamId}`
   if (streamHref !== openHref) {
-    items.push({ id: "stream", label: `Show in ${target.streamLabel}`, icon: Hash, href: streamHref })
+    items.push({ id: "stream", label: `Show in ${target.streamLabel}`, icon: ChannelIcon, href: streamHref })
   }
   items.push({ id: "copy", label: "Copy link", icon: copied ? Check : Link2, onSelect: copyLink, keepOpen: true })
 
@@ -294,7 +300,7 @@ function useRowMenuItems(target: SearchRowMenuTarget): RowMenuItem[] {
     actions.push({
       id: "save",
       label: saved ? "Saved" : "Save for later",
-      icon: saved ? BookmarkCheck : Bookmark,
+      icon: saved ? BookmarkCheck : SavedIcon,
       disabled: Boolean(saved),
       onSelect: () =>
         saveMessage.mutate(

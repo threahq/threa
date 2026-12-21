@@ -1,4 +1,4 @@
-import { SmilePlus } from "lucide-react"
+import { SmilePlus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { EmojiEntry } from "@threahq/types"
 import { EmojiGlyph } from "@/components/workspace-emoji"

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react"
-import { ChevronDown, ChevronUp, Loader2 } from "lucide-react"
+import { ChevronDown, ChevronUp, LoaderCircle } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useStableCallback } from "@/hooks/use-stable-callback"
 import { useViewportFrames, type TimelineStripSource } from "./conversation-strip"
@@ -133,7 +133,7 @@ export function PartStepper({
 }) {
   const { position, canStep, count, announcement, step } = stepper
   const button =
-    "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+    "flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
   return (
     <div
       role="group"
@@ -161,7 +161,7 @@ export function PartStepper({
           data-testid="part-position"
           className="flex min-w-[3.2rem] items-center justify-center gap-1 text-center text-[11px] tabular-nums text-foreground"
         >
-          {jump === "pending" && <Loader2 aria-hidden className="h-3 w-3 animate-spin text-muted-foreground" />}
+          {jump === "pending" && <LoaderCircle aria-hidden className="h-3 w-3 animate-spin text-muted-foreground" />}
           <span className="sr-only">{partLabel(position, count)}</span>
           <span aria-hidden>{position < 0 ? `${count} parts` : `${position + 1} of ${count}`}</span>
         </span>

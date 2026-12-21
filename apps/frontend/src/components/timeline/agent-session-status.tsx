@@ -221,10 +221,10 @@ export function buildSessionStatusConfig(
         title: "Interrupted, retrying…",
         subtitle: parts,
         icon: <RunStateIcon state="running" />,
-        borderColor: "hsl(38 92% 50% / 0.3)",
-        bgColor: "hsl(38 92% 50% / 0.05)",
-        hoverBgColor: "hsl(38 92% 50% / 0.08)",
-        titleColor: "hsl(38 92% 50%)",
+        borderColor: "hsl(var(--warning) / 0.3)",
+        bgColor: "hsl(var(--warning) / 0.05)",
+        hoverBgColor: "hsl(var(--warning) / 0.08)",
+        titleColor: "hsl(var(--warning))",
         timestamp: interruptedPayload?.interruptedAt ?? startedPayload?.startedAt ?? null,
       }
     }

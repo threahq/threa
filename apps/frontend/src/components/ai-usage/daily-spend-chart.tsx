@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
-import { CalendarRange } from "lucide-react"
+import { CalendarRange } from "@/components/icons"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AI_USAGE_CATEGORIES, type AIUsageByDay } from "@threahq/types"

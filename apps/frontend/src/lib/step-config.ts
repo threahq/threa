@@ -12,12 +12,12 @@ import {
   CircleDot,
   MessageSquare,
   Wrench,
-  AlertTriangle,
+  TriangleAlert,
   Hourglass,
-  Brain,
+  MemoryIcon,
   Zap,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 
 export interface StepDisplayConfig {
   label: string
@@ -144,7 +144,7 @@ export const STEP_DISPLAY_CONFIG: Record<AgentStepType, StepDisplayConfig> = {
   tool_error: {
     label: "Error",
     inlineLabel: "Encountered an error...",
-    icon: AlertTriangle,
+    icon: TriangleAlert,
     hue: 0,
     saturation: 72,
     lightness: 51,
@@ -168,7 +168,7 @@ export const STEP_DISPLAY_CONFIG: Record<AgentStepType, StepDisplayConfig> = {
   turn_digest: {
     label: "Memory",
     inlineLabel: "Saving memory...",
-    icon: Brain,
+    icon: MemoryIcon,
     hue: 305,
     saturation: 55,
     lightness: 48,

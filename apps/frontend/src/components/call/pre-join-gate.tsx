@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useCallLaunch } from "./call-launch-context"
@@ -61,9 +61,9 @@ export function PreJoinGate({ onDark = false }: { onDark?: boolean } = {}) {
   if (state.status === "requesting") {
     return (
       <div {...{ [CALL_SURFACE_PROTECTED_ATTR]: "" }} className="flex flex-col items-center gap-3 py-6 text-center">
-        <Loader2 className={cn("h-6 w-6 animate-spin", subtle)} aria-hidden />
+        <LoaderCircle className={cn("h-6 w-6 animate-spin", subtle)} aria-hidden />
         <p className={cn("text-sm", subtle)}>Joining…</p>
-        <Button variant="ghost" size="sm" className={cancelClass} onClick={cancel}>
+        <Button variant="ghost" className={cancelClass} onClick={cancel}>
           Cancel
         </Button>
       </div>
@@ -76,12 +76,10 @@ export function PreJoinGate({ onDark = false }: { onDark?: boolean } = {}) {
         <p className="text-sm font-medium">Couldn't start the call</p>
         <p className={cn("text-xs", subtle)}>The call service didn't respond. Try again in a moment.</p>
         <div className="flex gap-2">
-          <Button variant="ghost" size="sm" className={cancelClass} onClick={cancel}>
+          <Button variant="ghost" className={cancelClass} onClick={cancel}>
             Cancel
           </Button>
-          <Button size="sm" onClick={retry}>
-            Try again
-          </Button>
+          <Button onClick={retry}>Try again</Button>
         </div>
       </div>
     )
@@ -93,12 +91,10 @@ export function PreJoinGate({ onDark = false }: { onDark?: boolean } = {}) {
         <p className="text-sm font-medium">You&rsquo;re in this call on another device</p>
         <p className={cn("text-xs", subtle)}>Joining here will move the call to this device.</p>
         <div className="flex gap-2">
-          <Button variant="ghost" size="sm" className={cancelClass} onClick={cancel}>
+          <Button variant="ghost" className={cancelClass} onClick={cancel}>
             Cancel
           </Button>
-          <Button size="sm" onClick={takeOver}>
-            Join on this device
-          </Button>
+          <Button onClick={takeOver}>Join on this device</Button>
         </div>
       </div>
     )
@@ -115,12 +111,10 @@ export function PreJoinGate({ onDark = false }: { onDark?: boolean } = {}) {
         <p className="text-sm font-medium">{copy.title}</p>
         <p className={cn("text-xs", subtle)}>{copy.body}</p>
         <div className="flex gap-2">
-          <Button variant="ghost" size="sm" className={cancelClass} onClick={cancel}>
+          <Button variant="ghost" className={cancelClass} onClick={cancel}>
             Cancel
           </Button>
-          <Button size="sm" onClick={retry}>
-            {copy.retry}
-          </Button>
+          <Button onClick={retry}>{copy.retry}</Button>
         </div>
       </div>
     )

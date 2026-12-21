@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { MicOff } from "lucide-react"
+import { MicOff } from "@/components/icons"
 import { getAvatarUrl } from "@threahq/types"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { getInitials } from "@/lib/initials"
@@ -59,7 +59,7 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-md",
+        "relative overflow-hidden rounded-surface",
         fill ? "h-full w-full" : "aspect-video",
         stage ? "bg-call-stage" : "bg-muted",
         reconnecting && "opacity-50"
@@ -72,7 +72,7 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
           ref={speakingRef}
           aria-hidden
           className={cn(
-            "pointer-events-none absolute inset-0 rounded-md ring-2",
+            "pointer-events-none absolute inset-0 rounded-control ring-2",
             stage ? "ring-white" : "ring-primary"
           )}
           style={{ opacity: "var(--speaking-level, 0)" }}
@@ -88,7 +88,7 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
       />
       {!hasVideo && (
         <div className={cn("flex h-full w-full items-center justify-center", stage && "bg-call-stage-2")}>
-          <Avatar className="h-12 w-12">
+          <Avatar kind="person" className="h-12 w-12">
             {avatarUrl && <AvatarImage src={avatarUrl} alt={name} />}
             <AvatarFallback>{getInitials(name)}</AvatarFallback>
           </Avatar>

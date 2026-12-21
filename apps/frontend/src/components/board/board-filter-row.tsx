@@ -1,6 +1,6 @@
 import { useMemo, useState, type ComponentPropsWithoutRef, type ReactNode } from "react"
 import { Link, useLocation, useSearchParams } from "react-router-dom"
-import { Archive, Check, ChevronDown, Pencil, X } from "lucide-react"
+import { Archive, Check, ChevronDown, EditIcon, X } from "@/components/icons"
 import type { BoardScopeStreamType } from "@threahq/types"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useBoardSelection } from "@/hooks/use-board-selection"
@@ -44,7 +44,7 @@ import {
 } from "@/components/board/board-filter-params"
 
 const SENTENCE_VALUE_CLASS =
-  "inline-flex min-h-8 items-center gap-0.5 rounded-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-10"
+  "inline-flex min-h-8 items-center gap-0.5 rounded-inline font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-10"
 
 function SentenceValue({ children, ...props }: ComponentPropsWithoutRef<"button">) {
   return (
@@ -246,7 +246,7 @@ function BoardFilterMenu({ workspaceId, filterCount }: { workspaceId: string; fi
       )}
       <div className="py-1">
         <MenuToggle
-          icon={Pencil}
+          icon={EditIcon}
           label="With drafts"
           active={draftsOn}
           onToggle={() => setParamLists([[BOARD_DRAFTS_PARAM, draftsOn ? [] : [BOARD_DRAFTS_ON]]])}
@@ -287,7 +287,7 @@ function MenuToggle({
       type="button"
       onClick={onToggle}
       aria-pressed={active}
-      className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-item px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted [@media(pointer:coarse)]:min-h-10"
+      className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted [@media(pointer:coarse)]:min-h-10"
     >
       <Icon className="h-3.5 w-3.5 text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{label}</span>

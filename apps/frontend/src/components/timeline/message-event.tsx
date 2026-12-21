@@ -20,7 +20,8 @@ import { Button } from "@/components/ui/button"
 import { MarkdownContent, AttachmentProvider } from "@/components/ui/markdown-content"
 import { MessageContextBadge } from "@/components/composer"
 import { RelativeTime } from "@/components/relative-time"
-import { ActorAvatar } from "@/components/actor-avatar"
+import { ActorAvatar, avatarKindFor } from "@/components/actor-avatar"
+import { avatarShape } from "@/components/ui/avatar"
 import { actorRowTheme } from "@/components/message/actor-row-theme"
 import { ModelBadge } from "@/components/message/model-badge"
 import {
@@ -57,7 +58,7 @@ import {
   findVisibleZoneEditor,
   useThreadDraft,
 } from "@/hooks"
-import { Quote, MessageSquareReply, Check, Layers, CircleAlert } from "lucide-react"
+import { Quote, ReplyIcon, Check, ConversationIcon, CircleAlert } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
 import { EmojiText, WorkspaceEmoji } from "@/components/workspace-emoji"
@@ -254,7 +255,7 @@ function ConversationProvenanceChip({ revival, workspaceId }: { revival: Convers
         "text-muted-foreground transition-colors hover:text-foreground"
       )}
     >
-      <Layers className="h-3 w-3 shrink-0 text-muted-foreground/60 transition-colors group-hover/prov:text-foreground/70" />
+      <ConversationIcon className="h-3 w-3 shrink-0 text-muted-foreground/60 transition-colors group-hover/prov:text-foreground/70" />
       <span className="min-w-0 truncate">
         continues <span className="font-medium text-foreground/80 group-hover/prov:underline">{topic}</span>
       </span>
@@ -297,11 +298,12 @@ function BatchSelectionAvatar({
       <div
         aria-hidden={!selected}
         className={cn(
-          "absolute inset-0 place-content-center rounded-[8px] transition-colors duration-150",
+          "absolute inset-0 place-content-center transition-colors duration-150",
           selected
             ? "grid bg-primary text-primary-foreground shadow-sm"
             : "hidden group-hover:grid border-2 border-primary bg-primary/5 text-primary"
         )}
+        style={avatarShape(avatarKindFor(actorType ?? null))}
       >
         <Check className="h-4 w-4" strokeWidth={3} />
       </div>
@@ -656,7 +658,7 @@ function MessageLayout({
               isEditing && "!opacity-0 !pointer-events-none"
             )}
           >
-            <div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
+            <div className="flex items-center gap-0.5 rounded-control border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
               {hoverActions}
             </div>
           </div>
@@ -694,8 +696,8 @@ const QuoteReplyButton = memo(function QuoteReplyButton({ onQuoteReply }: { onQu
       trigger={
         <Button
           variant="ghost"
-          size="icon"
-          className="h-6 w-6 text-muted-foreground shrink-0 hover:text-foreground"
+          size="icon-xs"
+          className="text-muted-foreground shrink-0 hover:text-foreground"
           aria-label="Quote reply"
           onClick={onQuoteReply}
         >
@@ -729,22 +731,22 @@ const ReplyInThreadButton = memo(function ReplyInThreadButton({
         disabled ? (
           <Button
             variant="ghost"
-            size="icon"
-            className="h-6 w-6 text-muted-foreground shrink-0"
+            size="icon-xs"
+            className="text-muted-foreground shrink-0"
             aria-label="Reply in thread"
             disabled
           >
-            <MessageSquareReply className="h-3.5 w-3.5" />
+            <ReplyIcon className="h-3.5 w-3.5" />
           </Button>
         ) : (
           <Button
             asChild
             variant="ghost"
-            size="icon"
-            className="h-6 w-6 text-muted-foreground shrink-0 hover:text-foreground"
+            size="icon-xs"
+            className="text-muted-foreground shrink-0 hover:text-foreground"
           >
             <ReplyInThreadLink panelId={panelId} aria-label="Reply in thread">
-              <MessageSquareReply className="h-3.5 w-3.5" />
+              <ReplyIcon className="h-3.5 w-3.5" />
             </ReplyInThreadLink>
           </Button>
         )
@@ -1556,13 +1558,13 @@ function PendingMessageEvent({
         }
         hoverActions={
           <>
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void markEditing(event.id)}>
+            <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={() => void markEditing(event.id)}>
               Edit
             </Button>
             <Button
               variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs text-muted-foreground"
+              size="xs"
+              className="px-2 text-xs text-muted-foreground"
               onClick={() => void deleteMessage(workspaceId, event.id)}
             >
               Delete
@@ -1624,16 +1626,16 @@ function FailedMessageEvent({
         }
         actions={
           <div className="flex gap-1 mt-1 hidden sm:flex">
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void retryMessage(event.id)}>
+            <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={() => void retryMessage(event.id)}>
               Retry
             </Button>
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void markEditing(event.id)}>
+            <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={() => void markEditing(event.id)}>
               Edit
             </Button>
             <Button
               variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs text-muted-foreground"
+              size="xs"
+              className="px-2 text-xs text-muted-foreground"
               onClick={() => void deleteMessage(workspaceId, event.id)}
             >
               Delete
@@ -1746,7 +1748,7 @@ function DecryptingPlaceholder({ groupContinuation }: { groupContinuation: boole
         <div className="h-8 w-8 shrink-0 rounded-full bg-muted/40" />
       )}
       <div className="flex-1 self-center">
-        <div className="h-3 max-w-[14rem] rounded bg-muted/30" />
+        <div className="h-3 max-w-[14rem] rounded-inline bg-muted/30" />
       </div>
     </div>
   )

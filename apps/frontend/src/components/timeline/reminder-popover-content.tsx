@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Bell, BellOff, Archive, Check, Clock, Trash2, Undo2 } from "lucide-react"
+import { Bell, BellOff, Archive, Check, Clock, Trash2, Undo2 } from "@/components/icons"
 import { toast } from "sonner"
 import type { SavedMessageView, SavedStatus } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -12,6 +12,7 @@ import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { CustomDurationPicker } from "@/components/scheduling/custom-duration-picker"
 import { DateTimeField } from "@/components/forms/date-time-field"
 import { deviceTimezone, parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
+import { Meta } from "@/components/ui/meta"
 
 interface ReminderPopoverContentProps {
   workspaceId: string
@@ -116,10 +117,9 @@ export function ReminderPopoverContent({
       </div>
 
       <div className="p-1">
-        <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted-foreground">
-          <Clock className="h-3 w-3" />
+        <Meta icon={Clock} className="flex px-2 py-1">
           Remind me
-        </div>
+        </Meta>
         {REMINDER_PRESETS.map((preset) => (
           <PopoverMenuButton
             key={preset.label}
@@ -160,7 +160,6 @@ export function ReminderPopoverContent({
             />
             <div className="flex justify-end">
               <Button
-                size="sm"
                 onClick={handleCustom}
                 disabled={!customDate || !customTime || saveMutation.isPending || updateMutation.isPending}
               >
@@ -235,7 +234,6 @@ function PopoverMenuButton({ children, onClick, className, menu }: PopoverMenuBu
   return (
     <Button
       variant="ghost"
-      size="sm"
       onClick={onClick}
       className={cn("w-full justify-start gap-2 h-auto px-2 py-1.5 text-sm font-normal", className)}
     >

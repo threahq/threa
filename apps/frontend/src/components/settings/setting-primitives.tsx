@@ -16,17 +16,17 @@ import {
   ChevronRight,
   Info,
   Keyboard,
-  Loader2,
+  LoaderCircle,
   Lock,
   Monitor,
   MonitorSmartphone,
   Plus,
   Smartphone,
   TriangleAlert,
-  User,
+  UserIcon,
   X,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
@@ -53,7 +53,12 @@ import {
 } from "./settings-registry"
 import { useCommittedInteger, type CommittedInteger, type SaveState } from "./committed-field"
 import { SettingChangedMark, SettingTwinLink } from "./setting-relations"
-import { SETTING_MUTED_NOTE_TEXT, SETTING_NOTE_TEXT, SETTING_SECTION_HEADING_TEXT } from "./setting-text"
+import {
+  SETTING_ICON_BUTTON,
+  SETTING_MUTED_NOTE_TEXT,
+  SETTING_NOTE_TEXT,
+  SETTING_SECTION_HEADING_TEXT,
+} from "./setting-text"
 import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function settingIds(anchor: string) {
@@ -195,14 +200,7 @@ export function SettingControlSkeleton({ className }: { className?: string }) {
 export const SettingAddButton = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<typeof Button>>(
   function SettingAddButton({ children, className, ...props }, ref) {
     return (
-      <Button
-        ref={ref}
-        type="button"
-        variant="outline"
-        size="sm"
-        className={cn(SETTING_CONTROL_HEIGHT, className)}
-        {...props}
-      >
+      <Button ref={ref} type="button" variant="outline" className={cn(SETTING_CONTROL_HEIGHT, className)} {...props}>
         <Plus className="mr-1 h-3.5 w-3.5" aria-hidden />
         {children}
       </Button>
@@ -271,7 +269,7 @@ export function SettingValue({
       onClick={() => setWhole((shown) => !shown)}
       className={cn(
         frame,
-        "rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+        "rounded-inline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
       )}
     >
       {content}
@@ -294,10 +292,7 @@ export const SettingRemoveButton = forwardRef<
       variant="ghost"
       size="icon"
       aria-label={label}
-      className={cn(
-        "size-11 shrink-0 text-muted-foreground hover:text-foreground sm:size-9 [@media(pointer:coarse)]:size-11",
-        className
-      )}
+      className={cn(SETTING_ICON_BUTTON, "text-muted-foreground hover:text-foreground", className)}
       {...props}
     >
       <X aria-hidden />
@@ -335,7 +330,7 @@ export function SettingStateAction({
   let control: ReactNode
   if ("href" in action) {
     control = (
-      <Button variant="outline" size="sm" className={actionClass} asChild>
+      <Button variant="outline" className={actionClass} asChild>
         <Link to={action.href} reloadDocument={action.reloadDocument} aria-describedby={describedBy}>
           {action.children}
         </Link>
@@ -344,14 +339,7 @@ export function SettingStateAction({
   } else {
     const { className: _className, "aria-describedby": _describedBy, ...button } = action
     control = (
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-describedby={describedBy}
-        className={actionClass}
-        {...button}
-      />
+      <Button type="button" variant="outline" aria-describedby={describedBy} className={actionClass} {...button} />
     )
   }
   return (
@@ -365,7 +353,7 @@ export function SettingStateAction({
 }
 
 export function OnlyYouBadge() {
-  return <SettingBadge icon={User}>Only you</SettingBadge>
+  return <SettingBadge icon={UserIcon}>Only you</SettingBadge>
 }
 
 export function SettingsSection({
@@ -386,7 +374,7 @@ export function SettingsSection({
           id={headingId}
           tabIndex={-1}
           className={cn(
-            "flex min-h-6 items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "flex min-h-6 items-center rounded-inline outline-none focus-visible:ring-2 focus-visible:ring-ring",
             SETTING_SECTION_HEADING_TEXT
           )}
         >
@@ -544,7 +532,7 @@ export const landingTargetProps = {
 } as const
 
 export const LANDING_TARGET_CLASS =
-  "relative isolate scroll-mt-6 outline-none before:pointer-events-none before:absolute before:inset-y-0 before:-inset-x-3 before:-z-10 before:rounded-xl before:transition-colors before:duration-700 data-[highlighted=true]:before:bg-primary/10 data-[landed=true]:before:ring-2 data-[landed=true]:before:ring-inset data-[landed=true]:before:ring-ring motion-reduce:before:transition-none"
+  "relative isolate scroll-mt-6 outline-none before:pointer-events-none before:absolute before:inset-y-0 before:-inset-x-3 before:-z-10 before:rounded-surface before:transition-colors before:duration-700 data-[highlighted=true]:before:bg-primary/10 data-[landed=true]:before:ring-2 data-[landed=true]:before:ring-inset data-[landed=true]:before:ring-ring motion-reduce:before:transition-none"
 
 interface SettingRowLayoutProps {
   control?: ReactNode
@@ -742,7 +730,7 @@ export function SettingLinkRow(props: SettingLinkRowProps) {
     />
   )
   const layout = cn(
-    "flex min-h-11 items-center gap-3 rounded-md text-left",
+    "flex min-h-11 items-center gap-3 rounded-control text-left",
     compact ? "px-2 py-1.5" : "-mx-2 px-2 py-3"
   )
   const row = href ? (
@@ -800,13 +788,13 @@ export function SegmentedControl<T extends string>({
       {...props}
       onValueChange={onValueChange}
       orientation="horizontal"
-      className={cn("flex flex-wrap gap-0.5 rounded-lg bg-muted p-0.5", className)}
+      className={cn("flex flex-wrap gap-0.5 rounded-control bg-muted p-0.5", className)}
     >
       {options.map((option) => (
         <UnstyledRadioGroupItem
           key={option.value}
           value={option.value}
-          className="min-h-11 flex-1 basis-auto whitespace-nowrap rounded-md border border-transparent px-2 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-foreground/40 data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-sm motion-reduce:transition-none sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11"
+          className="min-h-11 flex-1 basis-auto whitespace-nowrap rounded-control border border-transparent px-2 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-foreground/40 data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-sm motion-reduce:transition-none sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11"
         >
           {option.label}
         </UnstyledRadioGroupItem>
@@ -831,11 +819,11 @@ function ChoiceOptionRow({
   onPick?: () => void
 }) {
   return (
-    <div className="relative grid min-h-11 content-center gap-0.5 rounded-md border border-transparent px-3 py-2.5 transition-colors hover:bg-muted/60 has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5 has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring has-[[role=radio]:disabled]:opacity-60 motion-reduce:transition-none">
+    <div className="relative grid min-h-11 content-center gap-0.5 rounded-control border border-transparent px-3 py-2.5 transition-colors hover:bg-row-hover has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5 has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring has-[[role=radio]:disabled]:opacity-60 motion-reduce:transition-none">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <label
           htmlFor={id}
-          className="flex cursor-pointer items-center gap-3 after:absolute after:inset-0 after:rounded-md has-[:disabled]:cursor-not-allowed"
+          className="flex cursor-pointer items-center gap-3 after:absolute after:inset-0 after:rounded-control has-[:disabled]:cursor-not-allowed"
         >
           <RadioGroupItem
             id={id}
@@ -1083,7 +1071,7 @@ export function FieldAddon({
     <span
       className={cn(
         "inline-flex shrink-0 items-center border border-input bg-muted px-3 text-sm text-foreground/70",
-        side === "start" ? "rounded-l-md border-r-0" : "rounded-r-md border-l-0",
+        side === "start" ? "rounded-l-control border-r-0" : "rounded-r-control border-l-0",
         className
       )}
       {...props}
@@ -1302,7 +1290,7 @@ export const SettingsDisclosureTrigger = forwardRef<
     <CollapsibleTrigger
       ref={ref}
       aria-disabled={inactive ? true : undefined}
-      className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent motion-reduce:transition-none"
+      className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-control px-2 py-3 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent motion-reduce:transition-none"
     >
       <SettingValueRowBody
         text={
@@ -1375,7 +1363,7 @@ export function SaveIndicator({ state }: { state: SaveState }) {
     <span role="status" className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
       {state.kind === "saving" && (
         <>
-          <Loader2 aria-hidden className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
+          <LoaderCircle aria-hidden className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
           <span className="sr-only">Saving</span>
         </>
       )}

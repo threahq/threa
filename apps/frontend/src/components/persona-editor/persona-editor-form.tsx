@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 import { DEFAULT_SUBAGENT_MODELS, type AgentToolName, type PersonaConfigResponse } from "@threahq/types"
 import { ApiError } from "@/api/client"
 import type { PersonaCustomConflict, PersonaOverrideConflict } from "@/api"
@@ -22,6 +22,7 @@ import { PersonaEditorFooter } from "./persona-editor-footer"
 import { BREVITY_PRESET_OPTIONS, TONE_PRESET_OPTIONS } from "./persona-style-presets"
 import { FieldRow } from "./field-row"
 import { ToolChecklist } from "./tool-checklist"
+import { Surface } from "@/components/ui/surface"
 
 const PRESET_DEFAULT = "__default__"
 const ESCALATION_NONE = "__none__"
@@ -259,9 +260,9 @@ export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateC
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div className="max-h-96 overflow-y-auto rounded-lg border border-input bg-muted/40 p-3">
+          <Surface kind="sunken" className="max-h-96 overflow-y-auto p-3">
             <MarkdownContent content={defaults.systemPrompt} className="text-xs" />
-          </div>
+          </Surface>
         </CollapsibleContent>
       </Collapsible>
 

@@ -5,7 +5,7 @@ import type { SettingId } from "@/components/settings/settings-registry"
 import { useSettingsLinkHistory, type SettingsLinkHistory } from "@/components/settings/settings-link-history"
 
 const SETTINGS_LINK_CLASS =
-  "relative rounded-sm font-medium text-foreground underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-[''] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:after:hidden [@media(pointer:coarse)]:after:block"
+  "relative rounded-inline font-medium text-foreground underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-[''] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:after:hidden [@media(pointer:coarse)]:after:block"
 
 export function SettingsLink(
   props: { children: ReactNode; leavesWindow?: boolean } & ({ setting: SettingId } | { to: string })

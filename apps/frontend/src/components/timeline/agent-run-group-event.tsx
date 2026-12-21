@@ -1,6 +1,6 @@
 import { useId } from "react"
 import { Link } from "react-router-dom"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight } from "@/components/icons"
 import { useTrace } from "@/contexts"
 import { RelativeTime } from "@/components/relative-time"
 import { formatDuration } from "@/lib/dates"
@@ -67,7 +67,7 @@ export function AgentRunGroupEvent({ sessions, unreadCount }: AgentRunGroupEvent
   return (
     <div className="py-3">
       <div
-        className="overflow-hidden rounded-[10px] text-[13px]"
+        className="overflow-hidden rounded-surface text-[13px]"
         style={{ background: lead.config.bgColor, border: `1px solid ${lead.config.borderColor}` }}
       >
         <button

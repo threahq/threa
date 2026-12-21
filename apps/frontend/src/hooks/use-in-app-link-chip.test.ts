@@ -1,7 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderHook, waitFor } from "@testing-library/react"
-import { MessageSquare } from "lucide-react"
+import { MessageSquare } from "@/components/icons"
 import { createElement, type ReactNode } from "react"
 import type { MessageLinkPreviewData } from "@threahq/types"
 import { AuthContext } from "@/auth/context"

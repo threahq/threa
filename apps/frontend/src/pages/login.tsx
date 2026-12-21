@@ -36,7 +36,7 @@ export function LoginPage() {
             <p role="status" className="text-sm text-muted-foreground">
               Threa may be temporarily unavailable. Try again in a few minutes.
             </p>
-            <Button variant="outline" disabled={retrying} onClick={() => void retrySession()}>
+            <Button size="lg" variant="outline" disabled={retrying} onClick={() => void retrySession()}>
               {retrying ? "Trying again…" : "Try again"}
             </Button>
           </div>

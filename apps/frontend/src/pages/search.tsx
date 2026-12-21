@@ -1,7 +1,7 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { SearchRefinement } from "@threahq/types"
 import type { SearchResultItem } from "@/api"
-import { Brain, Search as SearchIcon } from "lucide-react"
+import { MemoryIcon, Search as SearchIcon } from "@/components/icons"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -121,7 +121,7 @@ export function SearchPage() {
   const field = (
     <>
       <div className="min-w-0 flex-1">
-        <div className="flex max-w-xl items-center gap-2 rounded-md border border-border/50 bg-background/80 px-3 transition-all focus-within:border-primary/40">
+        <div className="flex max-w-xl items-center gap-2 rounded-control border border-border/50 bg-background/80 px-3 transition-all focus-within:border-primary/40">
           <SearchIcon className="h-4 w-4 shrink-0 text-muted-foreground/50" />
           <RichInput
             ref={inputRef}
@@ -179,9 +179,9 @@ export function SearchPage() {
           {hasQuery && !displayError && (
             <div className="ml-auto flex items-center gap-1">
               {searchText.trim().length > 0 && (
-                <Button variant="ghost" size="sm" className="h-9" asChild>
+                <Button variant="ghost" asChild>
                   <Link to={exploreHref}>
-                    <Brain className="h-3.5 w-3.5" />
+                    <MemoryIcon className="h-3.5 w-3.5" />
                     Search memory
                   </Link>
                 </Button>
@@ -222,19 +222,19 @@ export function SearchPage() {
               </div>
               <p className="text-sm font-medium text-muted-foreground/70">Search every message in this workspace</p>
               <p className="mt-1 max-w-[18rem] text-xs text-muted-foreground/50">
-                Narrow results with <code className="rounded bg-muted px-1">from:@user</code>,{" "}
-                <code className="rounded bg-muted px-1">in:#channel</code> or{" "}
-                <code className="rounded bg-muted px-1">before:2026-01-01</code>
+                Narrow results with <code className="rounded-inline bg-muted px-1">from:@user</code>,{" "}
+                <code className="rounded-inline bg-muted px-1">in:#channel</code> or{" "}
+                <code className="rounded-inline bg-muted px-1">before:2026-01-01</code>
               </p>
             </div>
           )}
 
           {hasQuery && isLoading && !hasResults && (
             <div className="flex flex-col gap-2 py-1">
-              <Skeleton className="h-14 rounded-md" />
-              <Skeleton className="h-14 rounded-md" />
-              <Skeleton className="h-14 rounded-md" />
-              <Skeleton className="h-14 rounded-md" />
+              <Skeleton className="h-14 rounded-control" />
+              <Skeleton className="h-14 rounded-control" />
+              <Skeleton className="h-14 rounded-control" />
+              <Skeleton className="h-14 rounded-control" />
             </div>
           )}
 

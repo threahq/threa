@@ -11,7 +11,7 @@ import {
   type Announcements,
   type CollisionDetection,
 } from "@dnd-kit/core"
-import { FileIcon, ImageIcon } from "lucide-react"
+import { File, Image } from "@/components/icons"
 import type { Transaction } from "@tiptap/pm/state"
 import type { EditorView } from "@tiptap/pm/view"
 import type { Editor } from "@tiptap/react"
@@ -220,7 +220,7 @@ function ComposerPillDragPreview({ host }: { host: ComposerPillDragHost }) {
       style={{ transform: `translate3d(${offset.x}px, calc(${offset.y}px - 50%), 0)` }}
     >
       <AttachmentPill
-        icon={attrs.mimeType.startsWith("image/") ? ImageIcon : FileIcon}
+        icon={attrs.mimeType.startsWith("image/") ? Image : File}
         label={attrs.filename}
         secondary={attrs.sizeBytes == null ? undefined : formatFileSize(attrs.sizeBytes)}
         labelMaxWidth="max-w-[120px]"

@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button"
 import { streamsApi } from "@/api"
 import { useComposerHeightPublish } from "@/hooks"
 import { StreamTypes, type StreamMember } from "@threahq/types"
-import { getStreamTypeLabel, STREAM_ICONS } from "@/lib/streams"
+import { getStreamTypeLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 
 interface JoinChannelBarProps {
   workspaceId: string
@@ -50,7 +51,7 @@ export function JoinChannelBar({
           {streamName}
         </span>
       </div>
-      <Button onClick={handleJoin} disabled={isJoining} size="sm">
+      <Button onClick={handleJoin} disabled={isJoining}>
         {isJoining ? "Joining..." : `Join ${noun}`}
       </Button>
       {error && <p className="text-xs text-destructive">{error}</p>}

@@ -1,17 +1,19 @@
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react"
-import { X, Quote, Lock } from "lucide-react"
+import { X, Quote, Lock } from "@/components/icons"
 import { useParams } from "react-router-dom"
 import { stripMarkdownToInline, truncateInline } from "@/lib/markdown/strip"
 import { cn } from "@/lib/utils"
 import { useActors } from "@/hooks"
 import { useUserProfile } from "@/components/user-profile"
 import { PersonaAvatar } from "@/components/persona-avatar"
+import { avatarKindFor } from "@/components/actor-avatar"
 import { AvatarFallbackText, EmojiText } from "@/components/workspace-emoji"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import type { QuoteReplyAttrs } from "./quote-reply-extension"
 import { useReferenceExposed } from "./reference-audience-context"
 import { AUDIENCE_TONE } from "./reference-audience-tone"
 import type { AuthorType } from "@threahq/types"
+import { surfaceVariants } from "@/components/ui/surface"
 
 export function QuoteReplyView({ node, deleteNode, selected }: NodeViewProps) {
   const attrs = node.attrs as QuoteReplyAttrs
@@ -40,9 +42,10 @@ export function QuoteReplyView({ node, deleteNode, selected }: NodeViewProps) {
   return (
     <NodeViewWrapper
       className={cn(
-        "my-1 flex items-start gap-2 rounded-md border border-border/50 bg-muted/30 px-3 py-2 text-sm select-none",
+        surfaceVariants({ kind: "sunken", radius: "control" }),
+        "my-1 flex items-start gap-2 px-3 py-2 text-sm select-none",
         "group/quote-reply reveal-host",
-        exposed && tone.surface,
+        exposed && cn("border", tone.surface),
         selected && "ring-2 ring-primary/30"
       )}
       data-type="quote-reply"
@@ -62,7 +65,7 @@ export function QuoteReplyView({ node, deleteNode, selected }: NodeViewProps) {
       <button
         type="button"
         onClick={deleteNode}
-        className="shrink-0 rounded-sm p-0.5 text-muted-foreground reveal-actions hover:text-foreground"
+        className="shrink-0 rounded-inline p-0.5 text-muted-foreground reveal-actions hover:text-foreground"
         aria-label="Remove quote"
       >
         <X className="h-3.5 w-3.5" />
@@ -100,7 +103,7 @@ function QuoteAuthor({
       {isPersona ? (
         <PersonaAvatar slug={slug} avatarUrl={avatarUrl} fallback={fallback} size="sm" className="h-4 w-4 text-[8px]" />
       ) : (
-        <Avatar className="h-4 w-4 rounded-[4px] shrink-0">
+        <Avatar kind={avatarKindFor(actorType)} className="h-4 w-4 shrink-0">
           {avatarUrl && <AvatarImage src={avatarUrl} alt={authorName} />}
           <AvatarFallback
             className={cn(

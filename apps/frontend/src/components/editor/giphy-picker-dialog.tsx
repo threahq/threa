@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { Search, Loader2, Film, SearchX, ImageOff } from "lucide-react"
+import { Search, LoaderCircle, Film, SearchX, ImageOff } from "@/components/icons"
 import type { GiphyGif } from "@threahq/types"
 import { giphyApi } from "@/api"
 import {
@@ -134,7 +134,7 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
     body = (
       <div className="columns-2 gap-2 sm:columns-3" aria-busy="true" aria-label="Loading GIFs">
         {SKELETON_RATIOS.map((ratio, i) => (
-          <Skeleton key={i} className="mb-2 w-full rounded-item" style={{ aspectRatio: String(ratio) }} />
+          <Skeleton key={i} className="mb-2 w-full rounded-control" style={{ aspectRatio: String(ratio) }} />
         ))}
       </div>
     )
@@ -164,7 +164,7 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
               type="button"
               onClick={() => handleSelect(gif)}
               className={cn(
-                "group mb-2 block w-full overflow-hidden rounded-item border border-border/60 bg-muted/40",
+                "group mb-2 block w-full overflow-hidden rounded-control border border-border/60 bg-muted/40",
                 "transition-[border-color,box-shadow] hover:border-primary hover:shadow-sm",
                 "focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
               )}
@@ -184,10 +184,10 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
         </div>
         {nextOffset !== null && (
           <div className="mt-3 flex justify-center">
-            <Button type="button" variant="outline" size="sm" onClick={handleLoadMore} disabled={loadingMore}>
+            <Button type="button" variant="outline" onClick={handleLoadMore} disabled={loadingMore}>
               {loadingMore ? (
                 <>
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  <LoaderCircle className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                   Loading…
                 </>
               ) : (

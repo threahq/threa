@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react"
-import { AlertTriangle, ChevronLeft, Minimize2, Pin } from "lucide-react"
+import { TriangleAlert, ChevronLeft, Minimize2, Pin } from "@/components/icons"
 import { getAvatarUrl } from "@threahq/types"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { cn } from "@/lib/utils"
@@ -32,6 +32,7 @@ import { IosLockNotice } from "./ios-lock-notice"
 import { CallJoiningBody } from "./pre-join-gate"
 import { DesktopCallSurfacePicker } from "./desktop-call-surface-picker"
 import { useCallCaptureError, useCallConnectedAt, useCallRoster, useCallSurfaceMode } from "./call-store-hooks"
+import { Dot } from "@/components/ui/dot"
 
 const REDUCED_MOTION =
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -72,7 +73,7 @@ function MinimizeButton() {
       type="button"
       aria-label="Minimize call"
       onClick={() => setCallSurfaceMode("min")}
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
     >
       <Minimize2 className="h-4 w-4" />
     </button>
@@ -86,7 +87,7 @@ function PinButton() {
       aria-label="Keep call open"
       title="Keep call open"
       onClick={() => setCallSurfaceMode("standard")}
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
     >
       <Pin className="h-4 w-4" />
     </button>
@@ -133,7 +134,7 @@ function RailAvatars({ roster, users, workspaceId }: Pick<DockViewProps, "roster
         const u = users.find((x) => x.id === p.userId)
         const url = u?.avatarUrl && workspaceId ? getAvatarUrl(workspaceId, u.avatarUrl, 64) : undefined
         return (
-          <Avatar key={p.userId} className="h-8 w-8">
+          <Avatar key={p.userId} kind="person" className="h-8 w-8">
             {url && <AvatarImage src={url} alt={u?.name ?? "participant"} />}
             <AvatarFallback className="text-xs">{getInitials(u?.name ?? "?")}</AvatarFallback>
           </Avatar>
@@ -150,7 +151,7 @@ function SideRailView({ roster, users, workspaceId, connectedAt, captureError }:
         type="button"
         aria-label="Expand call"
         onClick={() => setCallSurfaceMode("compact")}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -161,10 +162,10 @@ function SideRailView({ roster, users, workspaceId, connectedAt, captureError }:
           data-testid="call-capture-error"
           aria-label="Microphone or camera problem — expand the call to see details"
         >
-          <AlertTriangle className="h-4 w-4" aria-hidden />
+          <TriangleAlert className="h-4 w-4" aria-hidden />
         </span>
       ) : (
-        <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
+        <Dot kind="live" />
       )}
       <RailAvatars roster={roster} users={users} workspaceId={workspaceId} />
       <div className="mt-auto flex flex-col items-center gap-1">
@@ -449,7 +450,7 @@ export function DesktopCallDock({
             data-testid="call-dock-fullscreen-cue"
             className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center border-2 border-dashed border-primary bg-primary/10"
           >
-            <span className="rounded-md bg-background/80 px-3 py-1.5 text-sm font-medium">
+            <span className="rounded-control bg-background/80 px-3 py-1.5 text-sm font-medium">
               Release to go fullscreen
             </span>
           </div>

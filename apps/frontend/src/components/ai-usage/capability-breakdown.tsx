@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { ChevronRight, Layers } from "lucide-react"
+import { ChevronRight, ChartPie } from "@/components/icons"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { AI_USAGE_CATEGORIES, type AIUsageByFunction, type AIUsageByModel, type AIUsageCategory } from "@threahq/types"
@@ -52,7 +52,7 @@ function CategoryRow({
         type="button"
         onClick={onToggle}
         aria-expanded={isExpanded}
-        className="-mx-2 flex w-[calc(100%+1rem)] items-baseline gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+        className="-mx-2 flex w-[calc(100%+1rem)] items-baseline gap-2 rounded-control px-2 py-2 text-left text-sm transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
       >
         <ChevronRight
           className={cn(
@@ -61,7 +61,7 @@ function CategoryRow({
           )}
         />
         <span
-          className="h-2 w-2 flex-none translate-y-[5px] rounded-sm"
+          className="h-2 w-2 flex-none translate-y-[5px] rounded-inline"
           style={{ background: categoryColor[group.category] }}
           aria-hidden
         />
@@ -143,7 +143,7 @@ export function CapabilityBreakdown({
       <div className="space-y-5">
         {groups.length === 0 ? (
           <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">
-            <Layers className="h-6 w-6 text-muted-foreground/60" />
+            <ChartPie className="h-6 w-6 text-muted-foreground/60" />
             <div className="text-sm text-muted-foreground">No AI usage recorded yet this cycle</div>
           </div>
         ) : (
@@ -162,7 +162,7 @@ export function CapabilityBreakdown({
                 {groups.map((group) => (
                   <span key={group.category} className="inline-flex items-center gap-1.5">
                     <span
-                      className="h-2 w-2 rounded-sm"
+                      className="h-2 w-2 rounded-inline"
                       style={{ background: categoryColor[group.category] }}
                       aria-hidden
                     />

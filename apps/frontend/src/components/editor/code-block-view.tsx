@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react"
 import type { Editor } from "@tiptap/core"
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from "@tiptap/react"
-import { Check, ChevronDown, Code } from "lucide-react"
+import { Check, ChevronDown, Code } from "@/components/icons"
 import { CODE_LANGUAGES_BY_LABEL, formatCodeLanguage, normalizeCodeLanguage } from "@threahq/types"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { cn } from "@/lib/utils"
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 type CodeLanguageOption = (typeof CODE_LANGUAGES_BY_LABEL)[number]
 
 const CHIP_CLASS =
-  "inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium leading-none text-muted-foreground"
+  "inline-flex items-center gap-1 rounded-inline px-1 py-0.5 text-[11px] font-medium leading-none text-muted-foreground"
 
 function useEditorEditable(editor: Editor): boolean {
   const subscribe = useCallback(

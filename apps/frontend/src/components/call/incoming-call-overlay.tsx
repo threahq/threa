@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useMatch, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
-import { Phone, PhoneOff, BellOff, Video } from "lucide-react"
+import { Phone, PhoneOff, BellOff, Video } from "@/components/icons"
 import { PrefNotificationLevels, resolveNotificationPause } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { api } from "@/api/client"
@@ -202,7 +202,7 @@ export function IncomingCallOverlay({ workspaceId }: { workspaceId: string }) {
         <div
           key={call.attemptId}
           role="alert"
-          className="pointer-events-auto flex items-center gap-3 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg"
+          className="pointer-events-auto flex items-center gap-3 rounded-surface border bg-popover p-3 text-popover-foreground shadow-lg"
         >
           <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
             {call.mode === "video" ? <Video className="size-4" /> : <Phone className="size-4" />}
@@ -212,13 +212,13 @@ export function IncomingCallOverlay({ workspaceId }: { workspaceId: string }) {
             <p className="text-xs text-muted-foreground">{call.mode === "video" ? "Video call" : "Voice call"}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1" inert={yieldStacking}>
-            <Button size="icon" variant="ghost" aria-label="Silence ring" onClick={() => muteRing(call.attemptId)}>
+            <Button size="icon-lg" variant="ghost" aria-label="Silence ring" onClick={() => muteRing(call.attemptId)}>
               <BellOff className="size-4" />
             </Button>
-            <Button size="icon" variant="destructive" aria-label="Decline call" onClick={() => decline(call)}>
+            <Button size="icon-lg" variant="destructive" aria-label="Decline call" onClick={() => decline(call)}>
               <PhoneOff className="size-4" />
             </Button>
-            <Button size="icon" aria-label="Accept call" onClick={() => accept(call)}>
+            <Button size="icon-lg" aria-label="Accept call" onClick={() => accept(call)}>
               <Phone className="size-4" />
             </Button>
           </div>

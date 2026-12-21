@@ -88,7 +88,7 @@ export function InviteDialog({ workspaceId, open, onOpenChange, onSuccess }: Inv
             )}
 
             <ResponsiveDialogFooter>
-              <Button onClick={handleClose} className="w-full sm:w-auto">
+              <Button size="lg" onClick={handleClose} className="w-full sm:w-auto">
                 Done
               </Button>
             </ResponsiveDialogFooter>
@@ -123,10 +123,14 @@ export function InviteDialog({ workspaceId, open, onOpenChange, onSuccess }: Inv
             </div>
 
             <ResponsiveDialogFooter>
-              <Button variant="outline" onClick={handleClose}>
+              <Button size="lg" variant="outline" onClick={handleClose}>
                 Cancel
               </Button>
-              <Button onClick={() => sendMutation.mutate()} disabled={sendMutation.isPending || !emailsText.trim()}>
+              <Button
+                size="lg"
+                onClick={() => sendMutation.mutate()}
+                disabled={sendMutation.isPending || !emailsText.trim()}
+              >
                 {sendMutation.isPending ? "Sending..." : "Send Invitations"}
               </Button>
             </ResponsiveDialogFooter>

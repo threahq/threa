@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { LayoutGrid, PenLine } from "lucide-react"
+import { BoardIcon, ComposeIcon } from "@/components/icons"
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { PagePaneHeader } from "@/components/panes"
 import { usePreferencesOptional } from "@/contexts"
@@ -53,7 +53,7 @@ export function BoardPage() {
 
 const NEW_POST_BUTTON_CLASS = cn(
   "group absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-5 z-20",
-  "flex h-14 min-w-[56px] items-center justify-end overflow-hidden rounded-2xl pl-0 pr-[18px]",
+  "flex h-14 min-w-[56px] items-center justify-end overflow-hidden rounded-surface pl-0 pr-[18px]",
   "transition-[padding,gap,background-color] duration-200 ease-out",
   "sm:hover:gap-2 sm:hover:pl-[18px]",
   "bg-gold text-gold-foreground hover:bg-gold/90",
@@ -68,7 +68,7 @@ const NEW_POST_BUTTON_CONTENT = (
     <span className="hidden max-w-0 whitespace-nowrap text-[13px] font-medium opacity-0 transition-[max-width,opacity] duration-200 group-hover:max-w-[96px] group-hover:opacity-100 sm:block">
       New message
     </span>
-    <PenLine className="h-5 w-5 shrink-0" />
+    <ComposeIcon className="h-5 w-5 shrink-0" />
   </>
 )
 
@@ -126,7 +126,7 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
     <div className="flex h-full flex-col">
       <PagePaneHeader
         workspaceId={workspaceId}
-        icon={<LayoutGrid className="h-5 w-5 shrink-0 text-muted-foreground" />}
+        icon={<BoardIcon className="h-5 w-5 shrink-0 text-muted-foreground" />}
         title="Board"
         titleAccessory={<BoardViewSwitcher workspaceId={workspaceId} />}
       />

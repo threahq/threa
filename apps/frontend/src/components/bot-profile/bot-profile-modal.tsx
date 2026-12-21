@@ -1,11 +1,12 @@
 import { Link, useLocation, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { Eye, ListChecks, Settings } from "lucide-react"
+import { Eye, SettingsIcon, Shapes } from "@/components/icons"
 import type { BotProfile, BotProfileStream, BotRuntimeKind, BotRuntimeStatus } from "@threahq/types"
 import { botsApi } from "@/api/bots"
 import { ApiError } from "@/api/client"
 import { buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { avatarShape } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   ResponsiveDialog,
@@ -93,7 +94,7 @@ function BotProfileSkeleton() {
   return (
     <div data-testid="bot-profile-skeleton" className="space-y-4">
       <div className="flex flex-col items-center gap-3 pt-2">
-        <Skeleton className="h-24 w-24 rounded-full" />
+        <Skeleton className="h-24 w-24" style={avatarShape("agent")} />
         <Skeleton className="h-6 w-32" />
         <Skeleton className="h-4 w-20" />
       </div>
@@ -167,7 +168,7 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
         )}
         {bot.traits.length > 0 && (
           <div className="flex items-center gap-2.5">
-            <ListChecks className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Traits" />
+            <Shapes className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Traits" />
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               {bot.traits.map((trait) => (
                 <span key={trait}>{BOT_TRAIT_LABELS[trait]}</span>
@@ -210,9 +211,9 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
           <Link
             to={{ pathname: location.pathname, search: `?${manageParams.toString()}` }}
             onClick={onClose}
-            className={buttonVariants({ variant: "outline", className: "w-full" })}
+            className={buttonVariants({ variant: "outline", size: "lg", className: "w-full" })}
           >
-            <Settings className="h-4 w-4 mr-2" />
+            <SettingsIcon className="h-4 w-4 mr-2" />
             Manage
           </Link>
         </>

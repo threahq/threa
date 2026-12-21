@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
-import { LayoutGrid, MessageSquareText } from "lucide-react"
+import { BoardIcon, ThreadIcon } from "@/components/icons"
 import type { SidebarActionItem } from "@/components/layout/sidebar/sidebar-actions"
 import { afterOverlayHistory } from "@/components/ui/history-back-close"
 import { DEEP_LINK_PARAM } from "@/contexts/panel-context"
@@ -7,7 +7,7 @@ import { STREAM_VIEWS, withStreamView, type StreamView } from "@/lib/board/strea
 import { cn } from "@/lib/utils"
 
 const VIEW_LABELS: Record<StreamView, string> = { timeline: "Timeline", board: "Board" }
-const VIEW_ICONS = { timeline: MessageSquareText, board: LayoutGrid } as const
+const VIEW_ICONS = { timeline: ThreadIcon, board: BoardIcon } as const
 
 export function useStreamViewHref(streamId: string, ownsDeepLink: boolean): (view: StreamView) => string {
   const { pathname } = useLocation()
@@ -57,7 +57,7 @@ export function StreamViewSwitch({
     <div
       role="group"
       aria-label="Stream view"
-      className={cn("flex shrink-0 gap-0.5 rounded-md bg-muted p-0.5", inSheet ? "w-full" : "items-center")}
+      className={cn("flex shrink-0 gap-0.5 rounded-control bg-muted p-0.5", inSheet ? "w-full" : "items-center")}
     >
       {STREAM_VIEWS.map((option) => {
         const to = hrefOf(option)
@@ -75,7 +75,7 @@ export function StreamViewSwitch({
               afterOverlayHistory(() => navigate(to, { replace: true }))
             }}
             className={cn(
-              "inline-flex items-center justify-center rounded-[0.3125rem] px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
+              "inline-flex items-center justify-center rounded-control px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
               "aria-[current=true]:bg-background aria-[current=true]:text-foreground aria-[current=true]:shadow-sm",
               inSheet ? "h-10 flex-1 text-sm" : "h-7 [@media(pointer:coarse)]:h-10"
             )}

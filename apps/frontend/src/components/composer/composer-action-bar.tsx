@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useRef, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { AtSign, Maximize2, PanelRight, Paperclip, Plus, Slash } from "lucide-react"
+import { AtSign, Maximize2, PanelRight, Paperclip, Plus, Slash } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -183,9 +183,9 @@ export function ComposerActionBar({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-sm"
                 aria-label="More actions"
-                className="h-7 w-7 shrink-0 border border-input data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
+                className="shrink-0 border border-input data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
                 disabled={disabled}
               >
                 <Plus className="h-4 w-4" />
@@ -239,9 +239,9 @@ export function ComposerActionBar({
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   className={cn(
-                    "absolute top-0 h-7 w-7 bg-card opacity-0 pointer-events-none",
+                    "absolute top-0 bg-card opacity-0 pointer-events-none",
                     "group-hover/expand:opacity-100 group-hover/expand:pointer-events-auto",
                     "group-has-[:focus-visible]/expand:opacity-100 group-has-[:focus-visible]/expand:pointer-events-auto",
                     "[@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto",
@@ -266,10 +266,10 @@ export function ComposerActionBar({
               {expandAction.href !== undefined && !disabled ? (
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   aria-label={expandAction.ariaLabel ?? expandAction.label}
                   className={cn(
-                    "h-7 w-7 shrink-0",
+                    "shrink-0",
                     expandAction.sideHref !== undefined &&
                       (mirrored
                         ? "group-hover/expand:rounded-r-none group-has-[:focus-visible]/expand:rounded-r-none [@media(hover:none)]:rounded-r-none"
@@ -283,9 +283,9 @@ export function ComposerActionBar({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   aria-label={expandAction.ariaLabel ?? expandAction.label}
-                  className="h-7 w-7 shrink-0"
+                  className="shrink-0"
                   onClick={expandAction.onSelect}
                   disabled={disabled}
                 >
@@ -305,10 +305,10 @@ export function ComposerActionBar({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             aria-label="Formatting"
             aria-pressed={formatOpen}
-            className={cn("h-7 w-7 shrink-0", formatOpen && "bg-accent text-accent-foreground")}
+            className={cn("shrink-0", formatOpen && "bg-accent text-accent-foreground")}
             onClick={onToggleFormat}
             disabled={disabled}
           >
@@ -326,9 +326,9 @@ export function ComposerActionBar({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label={action.ariaLabel ?? action.label}
-              className="h-7 w-7 shrink-0"
+              className="shrink-0"
               onClick={action.onSelect}
               disabled={disabled}
             >

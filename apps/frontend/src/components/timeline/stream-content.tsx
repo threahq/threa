@@ -4,7 +4,7 @@ import { memo, useMemo, useEffect, useLayoutEffect, useCallback, useRef, useStat
 import { createPortal } from "react-dom"
 import { useLocation, useNavigationType, useParams, useSearchParams } from "react-router-dom"
 import { type VirtualizerHandle } from "virtua"
-import { X, Move, Loader2, Check, Plus } from "lucide-react"
+import { X, Move, LoaderCircle, Check, Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { isServerStreamId } from "@/lib/stream-ids"
 import { resolveSubagentThreadRun, type SubagentThreadRun } from "@/lib/subagent-display"
@@ -2417,7 +2417,7 @@ export function StreamContent({
                   {dragGhost &&
                     createPortal(
                       <div
-                        className="pointer-events-none fixed z-50 max-w-[280px] rounded-md border bg-popover/95 px-3 py-2 text-sm shadow-lg"
+                        className="pointer-events-none fixed z-50 max-w-[280px] rounded-control border bg-popover/95 px-3 py-2 text-sm shadow-lg"
                         style={{ left: dragGhost.x + 12, top: dragGhost.y + 12 }}
                       >
                         <div className="font-medium">{selectedMessageIds.size} selected</div>
@@ -2947,7 +2947,7 @@ function MoveStatusRow({ phase }: { phase: MovePhase }) {
     >
       {phase === "validating" && (
         <>
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground/80" aria-hidden />
+          <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground/80" aria-hidden />
           <span className="text-muted-foreground">Verifying…</span>
         </>
       )}
@@ -2968,7 +2968,7 @@ function MoveStatusRow({ phase }: { phase: MovePhase }) {
       )}
       {phase === "moving" && (
         <>
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" aria-hidden />
+          <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" aria-hidden />
           <span className="text-foreground">Moving…</span>
         </>
       )}
@@ -3009,7 +3009,7 @@ function BatchSelectionBar({ count, onCancel }: { count: number; onCancel: () =>
         <span className="truncate">{hint}</span>
       </div>
 
-      <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={onCancel} aria-label="Cancel selection">
+      <Button variant="ghost" size="icon-sm" className="shrink-0" onClick={onCancel} aria-label="Cancel selection">
         <X className="h-3.5 w-3.5" />
       </Button>
     </div>
@@ -3068,12 +3068,12 @@ function SplitSelectionBar({
           <DropdownMenuTrigger asChild>
             <Button
               size="sm"
-              className="h-7 gap-1.5"
+              className="gap-1.5"
               disabled={disabled}
               aria-label="Move selected messages to a conversation"
             >
               {busy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden />
               ) : (
                 <Move className="h-3.5 w-3.5" aria-hidden />
               )}
@@ -3110,14 +3110,7 @@ function SplitSelectionBar({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          disabled={busy}
-          onClick={onCancel}
-          aria-label="Cancel selection"
-        >
+        <Button variant="ghost" size="icon-sm" disabled={busy} onClick={onCancel} aria-label="Cancel selection">
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { Lock, LockOpen, ShieldPlus, Wrench } from "lucide-react"
+import { Lock, LockOpen, ShieldPlus, Wrench } from "@/components/icons"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,7 @@ import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { useStreamFromStore } from "@/stores/stream-store"
 import { useE2eSession } from "@/stores/e2e-session-store"
 import { useE2eUnlockOptional, type E2eUnlockContextValue } from "./e2e-unlock-provider"
+import { Notice } from "@/components/ui/notice"
 
 type EncryptionAction =
   | { kind: "setup"; unlock: E2eUnlockContextValue }
@@ -138,7 +139,7 @@ export function StreamHeaderEncryptionAction({
 
   if (action?.kind === "setup") {
     return (
-      <Button size="sm" variant="outline" className="h-7 shrink-0 gap-1 px-2" onClick={() => action.unlock.openSetup()}>
+      <Button size="sm" variant="outline" className="shrink-0 gap-1 px-2" onClick={() => action.unlock.openSetup()}>
         <ShieldPlus className="h-3.5 w-3.5" />
         Set up encryption
       </Button>
@@ -149,7 +150,7 @@ export function StreamHeaderEncryptionAction({
       <Button
         size="sm"
         variant="outline"
-        className="h-7 shrink-0 gap-1 px-2"
+        className="shrink-0 gap-1 px-2"
         disabled={action.pending}
         onClick={() => action.unlock.openUnlock()}
       >
@@ -172,7 +173,7 @@ function StreamHeaderRepairAction({ workspaceId, streamId }: { workspaceId: stri
     <Button
       size="sm"
       variant="outline"
-      className="h-7 shrink-0 gap-1 px-2"
+      className="shrink-0 gap-1 px-2"
       disabled={repair.pending}
       onClick={() => repair.repair()}
     >
@@ -213,12 +214,7 @@ export function ComposerEncryptionNotice({
       }
       action={
         isSetup ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 shrink-0 gap-1 px-2"
-            onClick={() => action.unlock.openSetup()}
-          >
+          <Button size="sm" variant="outline" className="shrink-0 gap-1 px-2" onClick={() => action.unlock.openSetup()}>
             <ShieldPlus className="h-3.5 w-3.5" />
             Set up
           </Button>
@@ -226,7 +222,7 @@ export function ComposerEncryptionNotice({
           <Button
             size="sm"
             variant="outline"
-            className="h-7 shrink-0 gap-1 px-2"
+            className="shrink-0 gap-1 px-2"
             disabled={action.pending}
             onClick={() => action.unlock.openUnlock()}
           >
@@ -258,7 +254,7 @@ function ComposerRepairNotice({
         <Button
           size="sm"
           variant="outline"
-          className="h-7 shrink-0 gap-1 px-2"
+          className="shrink-0 gap-1 px-2"
           disabled={repair.pending}
           onClick={() => repair.repair()}
         >
@@ -280,14 +276,11 @@ function EncryptionNoticeShell({
   className?: string
 }) {
   return (
-    <div
-      className={cn("mb-2 flex items-center justify-between gap-3 rounded-md bg-muted/60 px-3 py-2 text-xs", className)}
-    >
-      <span className="flex items-center gap-1.5 text-muted-foreground">
-        <Lock className="h-3.5 w-3.5 shrink-0" />
-        {message}
-      </span>
-      {action}
-    </div>
+    <Notice tone="neutral" icon={Lock} className={cn("mb-2 items-center", className)}>
+      <div className="flex items-center justify-between gap-3">
+        <span>{message}</span>
+        <span className="text-foreground">{action}</span>
+      </div>
+    </Notice>
   )
 }

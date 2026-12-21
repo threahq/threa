@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
-import { Download, FileLock2, Loader2 } from "lucide-react"
+import { Download, FileLock, LoaderCircle } from "@/components/icons"
 import { isAudioAttachment, type AttachmentSummary } from "@threahq/types"
 import { type AttachmentRef } from "@/lib/crypto/attachment-crypto"
 import { MetaLine } from "@/components/ui/meta-line"
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { subscribeUploads, getUploadsVersion } from "@/lib/uploads/upload-manager"
 import { resolveUploadChip, PendingAttachmentChip } from "./attachment-list"
 import { PillProgressBar } from "@/components/composer/attachment-pill"
+import { Surface } from "@/components/ui/surface"
 
 const PREFIX = "🔒 "
 
@@ -25,15 +26,15 @@ function E2ePendingImageBox({
   filename: string
 }) {
   return (
-    <div className="relative flex h-40 w-full max-w-sm items-center justify-center overflow-hidden rounded-lg border bg-muted/40">
+    <Surface kind="raised" className="relative flex h-40 w-full max-w-sm items-center justify-center overflow-hidden">
       <div className="flex flex-col items-center gap-1 px-2 text-center">
-        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        <LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground" />
         <span className="text-[11px] text-muted-foreground">{state === "scanning" ? "Scanning…" : "Uploading…"}</span>
       </div>
       {state === "uploading" && typeof progress === "number" && progress < 1 && (
         <PillProgressBar progress={progress} label={filename} />
       )}
-    </div>
+    </Surface>
   )
 }
 
@@ -50,16 +51,16 @@ function E2eImageAttachment({ workspaceId, attachmentRef }: { workspaceId: strin
     return <E2eFileAttachment workspaceId={workspaceId} attachmentRef={attachmentRef} />
   if (decrypted.status === "pending") {
     return (
-      <div className="flex h-40 w-full max-w-sm items-center justify-center rounded-lg border bg-muted/40">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Decrypting attachment" />
-      </div>
+      <Surface kind="raised" className="flex h-40 w-full max-w-sm items-center justify-center">
+        <LoaderCircle className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Decrypting attachment" />
+      </Surface>
     )
   }
   return (
     <img
       src={decrypted.url}
       alt={attachmentRef.filename}
-      className="max-h-80 max-w-sm rounded-lg border object-contain"
+      className="max-h-80 max-w-sm rounded-surface border object-contain"
       title={`${PREFIX}${attachmentRef.filename}`}
     />
   )
@@ -112,8 +113,8 @@ function E2eFileAttachment({ workspaceId, attachmentRef }: { workspaceId: string
   }
 
   return (
-    <div className="flex max-w-sm items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-      <FileLock2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    <Surface kind="raised" className="flex max-w-sm items-center gap-2 px-3 py-2 text-sm">
+      <FileLock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{attachmentRef.filename}</p>
         <MetaLine
@@ -121,11 +122,11 @@ function E2eFileAttachment({ workspaceId, attachmentRef }: { workspaceId: string
           parts={[formatSize(attachmentRef.sizeBytes), "encrypted"]}
         />
       </div>
-      <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2" disabled={busy} onClick={handleDownload}>
-        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+      <Button variant="outline" size="sm" className="shrink-0 gap-1 px-2" disabled={busy} onClick={handleDownload}>
+        {busy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
         {busy ? "Decrypting…" : "Download"}
       </Button>
-    </div>
+    </Surface>
   )
 }
 

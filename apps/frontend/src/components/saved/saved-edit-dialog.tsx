@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Loader2, ListTodo, StickyNote } from "lucide-react"
+import { LoaderCircle, ListTodo, QuickNoteIcon } from "@/components/icons"
 import { toast } from "sonner"
 import type { SavedMessageView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -45,7 +45,7 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
 
   const trimmedTitle = title.trim()
   const canSave = !isStandalone || trimmedTitle.length > 0
-  const HeaderIcon = isStandalone ? ListTodo : StickyNote
+  const HeaderIcon = isStandalone ? ListTodo : QuickNoteIcon
 
   const handleSave = () => {
     if (!canSave || updateMutation.isPending) return
@@ -76,7 +76,7 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
         <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4">
           <ResponsiveDialogHeader>
             <div className="flex items-center gap-2.5">
-              <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10">
+              <div className="flex items-center justify-center h-9 w-9 rounded-control bg-primary/10">
                 <HeaderIcon className="h-4.5 w-4.5 text-primary" />
               </div>
               <div>
@@ -138,13 +138,13 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
         </div>
 
         <div className="border-t border-border px-4 sm:px-6 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] flex items-center justify-end gap-2 bg-muted/30">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button size="sm" onClick={handleSave} disabled={!canSave || updateMutation.isPending} className="min-w-20">
+          <Button onClick={handleSave} disabled={!canSave || updateMutation.isPending} className="min-w-20">
             {updateMutation.isPending ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
                 Saving…
               </>
             ) : (
@@ -169,7 +169,7 @@ function SourceMessagePreview({ workspaceId, saved }: SourceMessagePreviewProps)
   const authorName = saved.message ? getActorName(saved.message.authorId, saved.message.authorType) : null
 
   return (
-    <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2.5">
+    <div className="rounded-control border border-border/60 bg-muted/30 px-3 py-2.5">
       <div className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
         {authorName && <span className="font-medium text-foreground/80">{authorName}</span>}
         <span className="truncate">in {streamLabel}</span>

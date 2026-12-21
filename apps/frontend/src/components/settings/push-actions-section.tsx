@@ -1,4 +1,4 @@
-import { Smile } from "lucide-react"
+import { Smile } from "@/components/icons"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { ReactionEmojiPicker } from "@/components/timeline/reaction-emoji-picker"
@@ -112,9 +112,9 @@ function NotificationPreview({
   })
 
   return (
-    <div role="group" aria-label="Notification preview" className="max-w-sm rounded-md bg-muted/60 p-3">
+    <div role="group" aria-label="Notification preview" className="max-w-sm rounded-control bg-muted/60 p-3">
       <div className="flex items-start gap-3">
-        <Avatar className="h-9 w-9">
+        <Avatar kind="person" className="h-9 w-9">
           {avatarSrc && <AvatarImage src={avatarSrc} alt="" />}
           <AvatarFallback>{senderName.slice(0, 1).toUpperCase()}</AvatarFallback>
         </Avatar>
@@ -218,7 +218,7 @@ export function PushActionsSection({
                     type="button"
                     aria-label="Pick the quick reaction"
                     aria-describedby="push-quick-reaction-label"
-                    className="flex size-11 items-center justify-center rounded-md border border-input text-lg hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:size-9 [@media(pointer:coarse)]:size-11"
+                    className="flex size-11 items-center justify-center rounded-control border border-input text-lg hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 sm:size-9 [@media(pointer:coarse)]:size-11"
                   >
                     {quickReaction || <Smile aria-hidden className="h-4 w-4 text-muted-foreground" />}
                   </button>

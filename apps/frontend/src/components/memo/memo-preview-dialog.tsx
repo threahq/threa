@@ -1,4 +1,4 @@
-import { BookOpen, ExternalLink } from "lucide-react"
+import { BookOpen, OpenInAppIcon } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import {
@@ -56,10 +56,10 @@ export function MemoPreviewDialog({ open, onOpenChange, workspaceId, memoId, fal
         </ResponsiveDialogBody>
 
         <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
-          <Button asChild variant="outline" size="sm" className="gap-1.5">
+          <Button asChild variant="outline" className="gap-1.5">
             <Link to={`/w/${workspaceId}/memory?memo=${memoId}`} onClick={() => onOpenChange(false)}>
               Open in memory
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <OpenInAppIcon className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </Button>
         </ResponsiveDialogFooter>

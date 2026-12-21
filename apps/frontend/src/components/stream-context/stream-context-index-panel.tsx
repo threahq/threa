@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
 import type { ContextCategory, StreamMember } from "@threahq/types"
 import type { VirtualizerHandle } from "virtua"
-import { ChevronDown, ChevronRight, Search, WifiOff, X } from "lucide-react"
+import { ChevronDown, ChevronRight, Search, WifiOff, X } from "@/components/icons"
 import { streamContextApi } from "@/api"
 import { useIsOnline } from "@/components/layout/connection-status"
 import { extractSearchTerms } from "@/components/search/highlight"
@@ -46,6 +46,7 @@ import {
 } from "./stream-context-chrome"
 import { StreamContextDerivedPanel } from "./stream-context-derived-panel"
 import { useRevealReady } from "@/contexts"
+import { Notice } from "@/components/ui/notice"
 
 const SUPPORTED_FILTERS = ["from", "before", "after"] as const
 type SupportedFilter = (typeof SUPPORTED_FILTERS)[number]
@@ -269,10 +270,9 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
 
   const offlineBoundary = !isOnline && (hasNextPage || feed.isError || feed.mode === null)
   const boundaryNode = offlineBoundary ? (
-    <div className="mt-2 flex items-center gap-2 rounded-md bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">
-      <WifiOff className="size-3.5 shrink-0" />
-      <span>Offline — showing what's cached on this device. Older items load when you reconnect.</span>
-    </div>
+    <Notice tone="neutral" icon={WifiOff} className="mt-2">
+      Offline — showing what's cached on this device. Older items load when you reconnect.
+    </Notice>
   ) : null
 
   let body: React.ReactNode
@@ -346,7 +346,7 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
               type="button"
               aria-label="Clear search"
               onClick={() => setQuery("")}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-inline p-0.5 text-muted-foreground hover:text-foreground"
             >
               <X className="size-3.5" />
             </button>
@@ -480,7 +480,7 @@ function ContextRowWithOccurrences({
             type="button"
             aria-expanded={expanded}
             onClick={() => setExpanded((prev) => !prev)}
-            className="flex items-center gap-0.5 rounded hover:text-foreground"
+            className="flex items-center gap-0.5 rounded-inline hover:text-foreground"
           >
             {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
             Shared {row.occurrenceCount} times
@@ -569,8 +569,8 @@ function OccurrenceList({
               onJump(target, occurrence.streamId)
             }}
             className={cn(
-              "flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-[11px] text-muted-foreground",
-              occurrence.sourceMessageId ? "hover:bg-accent/50 hover:text-foreground" : "opacity-60"
+              "flex w-full items-center gap-2 rounded-inline px-1 py-0.5 text-left text-[11px] text-muted-foreground",
+              occurrence.sourceMessageId ? "hover:bg-row-hover hover:text-foreground" : "opacity-60"
             )}
           >
             <span className="shrink-0 tabular-nums">

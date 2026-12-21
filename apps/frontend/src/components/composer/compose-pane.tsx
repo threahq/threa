@@ -1,6 +1,6 @@
 import { useContext, useMemo, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { ArrowDownToLine, ArrowRight } from "lucide-react"
+import { ArrowDownToLine, ArrowRight } from "@/components/icons"
 import { usePanel, usePaneFocusLanding, createComposePanelId, parseComposeDraft } from "@/contexts"
 import { AsideCoversPanesContext } from "@/components/aside/aside-presentation"
 import { PaneFocusContext, useComposeSlot, type ComposeSlot } from "@/components/panes"
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { EmojiText } from "@/components/workspace-emoji"
 import { useStableCallback } from "@/hooks/use-stable-callback"
+import { cn } from "@/lib/utils"
+import { COMPOSER_FRAME } from "./collapsed-composer-bar"
 import { collapsedComposerPreview } from "@/lib/drafts/collapsed-composer-preview"
 import { panelIdsOf } from "@/lib/panel-tabs"
 import type { JSONContent } from "@threahq/types"
@@ -90,11 +92,11 @@ export function ComposingInPaneBar({
 }) {
   const preview = useMemo(() => collapsedComposerPreview(draft), [draft])
   return (
-    <div className="flex h-10 items-center gap-1 rounded-xl border border-input bg-card/75 pr-1 backdrop-blur-md">
+    <div className={cn(COMPOSER_FRAME, "flex h-10 items-center gap-1 pr-1")}>
       <button
         type="button"
         aria-label="Go to draft"
-        className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-l-xl pl-3 text-left text-sm text-muted-foreground hover:text-foreground"
+        className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-l-surface pl-3 text-left text-sm text-muted-foreground hover:text-foreground"
         onClick={onGoTo}
       >
         <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
@@ -109,7 +111,7 @@ export function ComposingInPaneBar({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0"
+            className="shrink-0"
             aria-label="Write here"
             onClick={onWriteHere}
           >

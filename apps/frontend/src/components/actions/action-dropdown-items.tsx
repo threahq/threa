@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,

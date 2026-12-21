@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { CircleDot, Eye, EyeOff, FolderInput, GripVertical, Plus, RotateCcw, X } from "lucide-react"
+import { CircleDot, Eye, EyeOff, FolderInput, GripVertical, Plus, RotateCcw, X } from "@/components/icons"
 import {
   DndContext,
   DragOverlay,
@@ -223,7 +223,6 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
               <EditorGroupHeading>Preset</EditorGroupHeading>
               <Button
                 variant="ghost"
-                size="sm"
                 disabled={!isCustomized}
                 onClick={() => setBasePreset(config.basePreset)}
                 className="h-auto gap-1 px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
@@ -232,7 +231,7 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
                 Reset preset
               </Button>
             </div>
-            <div role="group" aria-label="Preset" className="inline-flex gap-1 rounded-md bg-muted p-0.5">
+            <div role="group" aria-label="Preset" className="inline-flex gap-1 rounded-control bg-muted p-0.5">
               {SIDEBAR_BASE_PRESETS.map((preset) => (
                 <button
                   key={preset}
@@ -240,7 +239,7 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
                   aria-pressed={activePreset === preset}
                   onClick={() => setBasePreset(preset)}
                   className={cn(
-                    "rounded px-3 py-1 text-xs font-medium transition-all",
+                    "rounded-control px-3 py-1 text-xs font-medium transition-all",
                     activePreset === preset ? "bg-card text-primary" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -287,7 +286,7 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
         </ResponsiveDialogBody>
 
         <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Done
           </Button>
         </ResponsiveDialogFooter>
@@ -328,7 +327,7 @@ function SectionsList({
       <p
         ref={setNodeRef}
         className={cn(
-          "relative rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground",
+          "relative rounded-surface border border-dashed py-6 text-center text-sm text-muted-foreground",
           isOver && "border-muted-foreground/60 bg-muted-foreground/5"
         )}
       >
@@ -339,7 +338,7 @@ function SectionsList({
   }
 
   return (
-    <div ref={setNodeRef} className={cn("rounded-lg", isOver && "ring-2 ring-muted-foreground/40")}>
+    <div ref={setNodeRef} className={cn("rounded-surface", isOver && "ring-2 ring-muted-foreground/40")}>
       <SortableContext items={sectionIds} strategy={verticalListSortingStrategy}>
         <ul className="space-y-1">
           {sections.map((section) => (
@@ -389,7 +388,7 @@ function SortableSectionRow({
       <InsertionMarker rowId={section.id} />
       <div
         className={cn(
-          "flex items-center gap-2 rounded-md border bg-card px-2 py-1.5",
+          "flex items-center gap-2 rounded-control border bg-card px-2 py-1.5",
           isQuickLinks && "rounded-b-none border-b-0"
         )}
       >
@@ -401,7 +400,7 @@ function SortableSectionRow({
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${name}`}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -443,7 +442,7 @@ function QuickLinksSectionBody({
   }
 
   return (
-    <div className="rounded-b-md border border-t-0 bg-card/50 py-1.5 pl-3 pr-2">
+    <div className="rounded-b-control border border-t-0 bg-card/50 py-1.5 pl-3 pr-2">
       <DndContext
         sensors={sensors}
         collisionDetection={insertionCollision(keys, QUICK_LINKS_DROPPABLE_ID)}
@@ -490,7 +489,7 @@ function SortableQuickLinkRow({
     <li
       ref={setNodeRef}
       className={cn(
-        "relative flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/40",
+        "relative flex items-center gap-2 rounded-control px-2 py-1.5 hover:bg-row-hover",
         isDragging && "opacity-40"
       )}
     >
@@ -565,7 +564,7 @@ function DragHandle({
   return (
     <button
       type="button"
-      className="flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+      className="flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
       aria-label={label}
       data-vaul-no-drag
       {...attributes}
@@ -655,7 +654,7 @@ function CustomSectionNameInput({
         }}
         maxLength={MAX_CUSTOM_SECTION_NAME_LENGTH}
         aria-label="Section name"
-        className="min-w-0 flex-1 rounded bg-transparent px-0.5 text-sm font-medium outline-none focus:ring-1 focus:ring-ring"
+        className="min-w-0 flex-1 rounded-control bg-transparent px-0.5 text-sm font-medium outline-none focus:ring-1 focus:ring-ring"
       />
     </span>
   )
@@ -687,9 +686,9 @@ function CustomSectionCreator({ onCreate }: { onCreate: (name: string) => void }
           maxLength={MAX_CUSTOM_SECTION_NAME_LENGTH}
           placeholder="Section name…"
           aria-label="New custom section name"
-          className="min-w-0 flex-1 rounded-md border bg-card px-2.5 py-1.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+          className="min-w-0 flex-1 rounded-control border bg-card px-2.5 py-1.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
         />
-        <Button type="button" size="sm" variant="outline" onClick={submit} disabled={!name.trim()} className="shrink-0">
+        <Button type="button" variant="outline" onClick={submit} disabled={!name.trim()} className="shrink-0">
           <Plus className="mr-1 h-3.5 w-3.5" />
           Add section
         </Button>
@@ -748,7 +747,7 @@ function AddTrayChip({
         aria-label={`Add ${name}`}
         data-vaul-no-drag
         className={cn(
-          "flex cursor-pointer touch-none items-center gap-1 rounded-md border border-dashed bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-solid hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing active:bg-muted active:text-foreground",
+          "flex cursor-pointer touch-none items-center gap-1 rounded-control border border-dashed bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-solid hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing active:bg-muted active:text-foreground",
           isDragging && "opacity-50"
         )}
         {...attributes}
@@ -768,7 +767,7 @@ function EditorDragOverlay() {
         <div
           data-testid="sidebar-drag-preview"
           aria-hidden
-          className="flex w-fit max-w-full items-center gap-2 rounded-md border bg-card px-2 py-1.5 text-sm font-medium shadow-md"
+          className="flex w-fit max-w-full items-center gap-2 rounded-control border bg-card px-2 py-1.5 text-sm font-medium shadow-md"
         >
           <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="truncate">{active.data.current?.label}</span>

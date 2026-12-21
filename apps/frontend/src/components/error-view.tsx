@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
-import type { LucideIcon } from "lucide-react"
-import { AlertTriangle } from "lucide-react"
+import { type LucideIcon, TriangleAlert } from "@/components/icons"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from "@/components/ui/empty"
 
 interface ErrorViewProps {
@@ -12,7 +11,7 @@ interface ErrorViewProps {
 }
 
 export function ErrorView({
-  icon: Icon = AlertTriangle,
+  icon: Icon = TriangleAlert,
   title = "Something Went Wrong",
   description = "We couldn't load this content. Please refresh the page or try again later.",
   children,

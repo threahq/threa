@@ -28,7 +28,7 @@ import {
   RevealParticipant,
   useRevealReady,
 } from "@/contexts"
-import { Minimize2 } from "lucide-react"
+import { Minimize2 } from "@/components/icons"
 import {
   Pane,
   PaneDropIndicator,
@@ -456,7 +456,8 @@ export function PanelTabStack({
                 inert={floating && member === -1}
                 className={cn(
                   "bg-background",
-                  member !== -1 && "fixed inset-y-5 z-[47] rounded-[10px] border shadow-[0_24px_60px_rgba(0,0,0,0.28)]",
+                  member !== -1 &&
+                    "fixed inset-y-5 z-[47] rounded-surface border shadow-[0_24px_60px_rgba(0,0,0,0.28)]",
                   floating && member === -1 && "isolate"
                 )}
                 style={member === -1 ? undefined : floatingSlot(member, members.length)}
@@ -491,7 +492,7 @@ export function PanelTabStack({
           style={{ gridArea: ghost.area }}
           className="grid min-h-0 min-w-0 place-items-center bg-background bg-[repeating-linear-gradient(135deg,transparent_0_10px,hsl(0_0%_50%/0.05)_10px_20px)] text-sm text-muted-foreground"
         >
-          <div className="flex max-w-[80%] items-center gap-2 rounded-lg border border-dashed px-3 py-2">
+          <div className="flex max-w-[80%] items-center gap-2 rounded-surface border border-dashed px-3 py-2">
             <span className="truncate">
               <PanelTabTitle workspaceId={workspaceId} panelId={ghost.id} />
             </span>

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
-import { MoreHorizontal } from "lucide-react"
+import { OverflowIcon } from "@/components/icons"
 import {
   ADMIN_API_KEY_MAX_EXPIRY_DAYS,
   adminApiKeyExpiryViolation,
@@ -174,11 +174,11 @@ export function ApiKeysPanel({
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-lg"
                     className={SETTING_ICON_BUTTON}
                     aria-label={`Actions for ${key.name}`}
                   >
-                    <MoreHorizontal aria-hidden />
+                    <OverflowIcon aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -386,10 +386,11 @@ function ApiKeyScopesForm({
       </ApiKeyDialogBody>
       <ResponsiveDialogFooter className={API_KEY_DIALOG_FOOTER_CLASS}>
         <PermissionCount kind={kind} scopes={scopes} />
-        <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
+        <Button size="lg" variant="outline" onClick={onClose} disabled={mutation.isPending}>
           Cancel
         </Button>
         <Button
+          size="lg"
           onClick={() => mutation.mutate()}
           disabled={eligibleCount(kind, scopes) === 0 || expiryViolation !== null || mutation.isPending}
         >

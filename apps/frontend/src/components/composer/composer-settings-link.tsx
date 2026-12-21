@@ -1,6 +1,6 @@
 import { memo } from "react"
 import { Link } from "react-router-dom"
-import { Settings2 } from "lucide-react"
+import { SettingsIcon } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useComposerActionSide } from "@/hooks/use-composer-action-side"
@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils"
 const LABEL = "Composer settings"
 const SEND_HINT_ACTION = "Change send key"
 
+export const FOOT_MENU_ROW = "h-11 w-full justify-start gap-2 px-2 text-sm sm:h-9"
+
 function useComposerSetting() {
   return useComposerActionSide() === "left" ? "send-side" : "send-key"
 }
@@ -19,9 +21,9 @@ export function ComposerSettingsMenuRow({ onNavigate }: { onNavigate: () => void
   const href = useSettingHref(useComposerSetting())
   if (!href) return null
   return (
-    <Button asChild variant="ghost" size="sm" className="h-11 w-full justify-start gap-2 px-2 text-sm sm:h-9">
+    <Button asChild variant="ghost" className={FOOT_MENU_ROW}>
       <Link to={href} onPointerDown={(e) => e.preventDefault()} onClick={onNavigate}>
-        <Settings2 className="h-4 w-4" aria-hidden />
+        <SettingsIcon className="h-4 w-4" aria-hidden />
         {LABEL}
       </Link>
     </Button>
@@ -43,7 +45,7 @@ export const ComposerSendHint = memo(function ComposerSendHint({ hint }: { hint:
           className={cn(
             HINT_CLASS,
             COARSE_TARGET,
-            "rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            "rounded-inline underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           )}
         >
           {hint}

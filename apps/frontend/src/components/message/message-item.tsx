@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
-import { Quote, Check, FolderInput } from "lucide-react"
+import { Quote, Check, FolderInput } from "@/components/icons"
 import {
   isAsideHostType,
   LabelableResourceTypes,
@@ -62,7 +62,8 @@ import { useLongPress } from "@/hooks/use-long-press"
 import { useSwipeAction } from "@/hooks/use-swipe-action"
 import { SwipeReveal } from "./swipe-reveal"
 import { useStreamFromStore } from "@/stores/stream-store"
-import { STREAM_ICONS, streamFallbackLabel } from "@/lib/streams"
+import { streamFallbackLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 
 function viewInStreamLabel(type: StreamType | undefined): string {
@@ -332,14 +333,14 @@ export function MessageItem({
 
   const overflowMenu = (
     <div className={messageRowToolbarClassName(continuation)}>
-      <div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
+      <div className="flex items-center gap-0.5 rounded-control border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
         {onKeepInConversation && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
                 aria-label="Keep here"
                 onClick={onKeepInConversation}
               >
@@ -354,8 +355,8 @@ export function MessageItem({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
                 aria-label="Not this topic…"
                 onClick={onNotThisTopic}
               >
@@ -377,8 +378,8 @@ export function MessageItem({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
                 aria-label="Quote reply"
                 onClick={triggerQuote}
               >

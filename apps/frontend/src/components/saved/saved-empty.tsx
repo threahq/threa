@@ -1,4 +1,4 @@
-import { Bookmark } from "lucide-react"
+import { SavedIcon } from "@/components/icons"
 import type { SavedStatus } from "@threahq/types"
 
 const MESSAGES: Record<SavedStatus, { title: string; body: string }> = {
@@ -21,7 +21,7 @@ export function SavedEmpty({ status }: { status: SavedStatus }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 px-8 text-center">
       <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
-        <Bookmark className="w-6 h-6 text-muted-foreground" />
+        <SavedIcon className="w-6 h-6 text-muted-foreground" />
       </div>
       <h2 className="text-lg font-semibold mb-1">{msg.title}</h2>
       <p className="text-sm text-muted-foreground max-w-md">{msg.body}</p>

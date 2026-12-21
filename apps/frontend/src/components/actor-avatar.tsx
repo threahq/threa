@@ -1,7 +1,7 @@
 import { memo } from "react"
 import type { AuthorType } from "@threahq/types"
-import { Moon } from "lucide-react"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Moon } from "@/components/icons"
+import { Avatar, AvatarFallback, AvatarImage, type AvatarKind } from "@/components/ui/avatar"
 import { PersonaAvatar } from "@/components/persona-avatar"
 import { useActors } from "@/hooks"
 import { useRerenderAt } from "@/hooks/use-rerender-at"
@@ -12,10 +12,14 @@ import { AvatarFallbackText, WorkspaceEmoji } from "@/components/workspace-emoji
 type ActorAvatarSize = "xs" | "sm" | "md" | "lg"
 
 const SIZE_CLASSES: Record<ActorAvatarSize, string> = {
-  xs: "h-5 w-5 rounded-[5px]",
-  sm: "h-7 w-7 rounded-[6px]",
-  md: "h-8 w-8 rounded-[8px]",
-  lg: "h-9 w-9 rounded-[10px]",
+  xs: "h-5 w-5",
+  sm: "h-7 w-7",
+  md: "h-8 w-8",
+  lg: "h-9 w-9",
+}
+
+export function avatarKindFor(actorType: string | null): AvatarKind {
+  return actorType === null || actorType === "user" ? "person" : "agent"
 }
 
 const FALLBACK_TEXT_CLASSES: Record<ActorAvatarSize, string> = {
@@ -76,7 +80,7 @@ export const ActorAvatar = memo(function ActorAvatar({
   const showDnd = showStatus && !statusEmoji && Boolean(info.dnd)
 
   const avatar = (
-    <Avatar className={cn(SIZE_CLASSES[size], "shrink-0", className)}>
+    <Avatar kind={avatarKindFor(actorType)} className={cn(SIZE_CLASSES[size], "shrink-0", className)}>
       {info.avatarUrl && <AvatarImage src={info.avatarUrl} alt={alt} />}
       <AvatarFallback className={cn(fallbackTint, FALLBACK_TEXT_CLASSES[size])}>
         <AvatarFallbackText>{info.fallback}</AvatarFallbackText>

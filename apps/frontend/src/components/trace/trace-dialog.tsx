@@ -14,7 +14,7 @@ import { findVisibleZoneEditor, focusAtEnd, useAbortSession, useStopAgentSession
 import { useAgentTrace } from "@/hooks/use-agent-trace"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { TraceStepList } from "./trace-step-list"
-import { X } from "lucide-react"
+import { X } from "@/components/icons"
 import { formatDuration } from "@/lib/dates"
 import { MetaLine } from "@/components/ui/meta-line"
 import type { AgentSession, AgentSessionRerunContext, AgentSessionStatus } from "@threahq/types"
@@ -202,7 +202,7 @@ function TraceHeader({
             </SelectContent>
           </Select>
         )}
-        <ResponsiveDialogClose className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors">
+        <ResponsiveDialogClose className="w-8 h-8 rounded-control flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors">
           <X className="w-5 h-5" />
           <span className="sr-only">Close</span>
         </ResponsiveDialogClose>

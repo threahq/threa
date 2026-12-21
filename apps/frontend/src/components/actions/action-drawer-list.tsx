@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 import { Separator } from "@/components/ui/separator"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
@@ -94,7 +94,7 @@ function DrawerActionPrimary<Context>({
 
   if (href) {
     return (
-      <Link to={href} className={cn(baseClassName, "rounded-lg w-full", className)} onClick={onClose}>
+      <Link to={href} className={cn(baseClassName, "rounded-control w-full", className)} onClick={onClose}>
         {iconEl}
         <span>{resolveActionLabel(action, context)}</span>
       </Link>
@@ -104,7 +104,11 @@ function DrawerActionPrimary<Context>({
   return (
     <button
       type="button"
-      className={cn(baseClassName, "w-full rounded-lg disabled:opacity-50 disabled:active:bg-transparent", className)}
+      className={cn(
+        baseClassName,
+        "w-full rounded-control disabled:opacity-50 disabled:active:bg-transparent",
+        className
+      )}
       disabled={disabled}
       onClick={() => onAction(action)}
     >
@@ -127,21 +131,21 @@ function DrawerActionSplitRow<Context>({
 }) {
   const primary = members[0]
   return (
-    <div className="flex items-stretch w-full rounded-lg overflow-hidden">
+    <div className="flex items-stretch w-full rounded-control overflow-hidden">
       <div className="flex-1 min-w-0">
         <DrawerActionPrimary
           action={primary}
           context={context}
           onClose={onClose}
           onAction={onAction}
-          className="rounded-none rounded-l-lg"
+          className="rounded-none rounded-l-control"
         />
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className="flex items-center justify-center w-10 shrink-0 border-l border-border/50 text-muted-foreground active:bg-muted/80 transition-colors rounded-r-lg"
+            className="flex items-center justify-center w-10 shrink-0 border-l border-border/50 text-muted-foreground active:bg-muted/80 transition-colors rounded-r-control"
             aria-label={`Other ${primary.groupId ?? "options"}`}
           >
             <ChevronDown className="h-4 w-4" />

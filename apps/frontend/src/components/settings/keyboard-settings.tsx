@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { CircleAlert, RotateCcw, Search } from "lucide-react"
+import { CircleAlert, RotateCcw, Search } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
@@ -54,6 +54,7 @@ import {
   settingDef,
   type SettingsSectionId,
 } from "./settings-registry"
+import { SETTING_ICON_BUTTON } from "./setting-text"
 import { FOCUS_FALLBACK, FOCUS_ITEM, FOCUS_SCOPE, useFocusAfterRemoval } from "./use-focus-after-removal"
 
 const SEND_SIDE_LABELS: Record<ComposerActionSide, string> = { right: "Right", left: "Left" }
@@ -359,12 +360,7 @@ export function KeyboardSettings({
           section="shortcuts"
           aside={
             changedCount > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn("gap-1.5 px-2", SETTING_CONTROL_HEIGHT)}
-                onClick={resetAll}
-              >
+              <Button variant="ghost" className={cn("gap-1.5 px-2", SETTING_CONTROL_HEIGHT)} onClick={resetAll}>
                 <RotateCcw aria-hidden />
                 Reset to defaults
               </Button>
@@ -438,7 +434,7 @@ function ShortcutRow({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-11 shrink-0 text-muted-foreground sm:size-9 [@media(pointer:coarse)]:size-11"
+                    className={cn(SETTING_ICON_BUTTON, "text-muted-foreground")}
                     onClick={() => onReset(action.id)}
                     aria-label={`Reset ${action.label} to default`}
                   >
@@ -466,7 +462,7 @@ function ShortcutRow({
             onClick={() => (capturing ? onCancel(action.id, true) : onStartCapture(action.id))}
             onBlur={() => capturing && onCancel(action.id, false)}
             className={cn(
-              "flex min-w-0 flex-1 items-center rounded-md border px-3 text-left text-sm sm:w-40 sm:flex-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              "flex min-w-0 flex-1 items-center rounded-control border px-3 text-left text-sm sm:w-40 sm:flex-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               SETTING_CONTROL_HEIGHT,
               capturing
                 ? "border-primary bg-primary/10 font-mono font-semibold text-primary motion-safe:animate-pulse"
@@ -532,10 +528,10 @@ function ConflictChoice({
         is already used by {owners}. Moving it leaves {owners} without a shortcut.
       </p>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" size="sm" className={SETTING_CONTROL_HEIGHT} onClick={onKeep}>
+        <Button variant="ghost" className={SETTING_CONTROL_HEIGHT} onClick={onKeep}>
           {conflictIds.length === 1 ? `Keep for ${owners}` : "Keep as is"}
         </Button>
-        <Button ref={moveRef} size="sm" className={SETTING_CONTROL_HEIGHT} onClick={onMove}>
+        <Button ref={moveRef} className={SETTING_CONTROL_HEIGHT} onClick={onMove}>
           Move to {action.label}
         </Button>
       </div>

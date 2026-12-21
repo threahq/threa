@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
-import { ChevronUp } from "lucide-react"
+import { ChevronUp } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"
@@ -22,13 +22,14 @@ import { IosLockNotice } from "./ios-lock-notice"
 import { LayoutToggle } from "./layout-toggle"
 import { useCallCaptureError, useCallConnectedAt, useCallRoster, useCallSurfaceMode } from "./call-store-hooks"
 import { DRAWER_MIN_HEIGHT, nearestMode } from "./mobile-call-drawer-snap"
+import { Dot } from "@/components/ui/dot"
 
 const REDUCED_MOTION =
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
 const FRAME_CLASS: Record<CallSurfaceMode, string> = {
-  min: cn("mt-1.5 w-fit rounded-xl", ISLAND_SURFACE),
-  compact: cn("mt-1.5 w-fit rounded-xl", ISLAND_SURFACE),
+  min: cn("mt-1.5 w-fit rounded-surface", ISLAND_SURFACE),
+  compact: cn("mt-1.5 w-fit rounded-surface", ISLAND_SURFACE),
   standard: "w-full border-b bg-background text-foreground shadow-lg",
   full: "w-full bg-background text-foreground",
 }
@@ -104,7 +105,7 @@ function TabView({
           aria-label="Microphone or camera problem — expand the call to see details"
         />
       ) : (
-        <span className="h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
+        <Dot kind="live" />
       )}
       <CallTimer connectedAt={connectedAt} />
     </button>
@@ -115,7 +116,7 @@ function BarView({ connectedAt }: ViewProps) {
   const darkBtn = "hover:bg-white/10 hover:text-white"
   return (
     <div className="flex items-center gap-1 px-2">
-      <span className="ml-2 mr-0.5 h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
+      <Dot kind="live" className="ml-2 mr-0.5" />
       <CallTimer connectedAt={connectedAt} className="mr-1 text-white" />
       <MuteButton className={darkBtn} />
       <CameraButton className={darkBtn} />
@@ -139,7 +140,7 @@ function TinyGalleryView({ workspaceId, connectedAt, currentUserId, roster, spea
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-hidden">
         {tiles.map((p) => (
-          <div key={p.userId} className={cn("min-h-0", p === peer && "rounded-md ring-2 ring-primary")}>
+          <div key={p.userId} className={cn("min-h-0", p === peer && "rounded-control ring-2 ring-primary")}>
             <CallTile participant={p} workspaceId={workspaceId} isSelf={p.userId === currentUserId} stage />
           </div>
         ))}
@@ -162,7 +163,7 @@ function FullscreenView({ workspaceId, connectedAt, currentUserId, roster, title
           type="button"
           aria-label="Collapse call"
           onClick={() => setCallSurfaceMode("standard")}
-          className="flex h-9 w-9 items-center justify-center rounded-md text-white/80 hover:bg-white/10 hover:text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-control text-white/80 hover:bg-white/10 hover:text-white"
         >
           <ChevronUp className="h-5 w-5" />
         </button>

@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 import {
-  Loader2,
+  LoaderCircle,
   FileText,
   Image as ImageIcon,
   File as FileIcon,
   Film,
   Globe,
-  AlertCircle,
+  CircleAlert,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   Pause,
   X,
-} from "lucide-react"
+} from "@/components/icons"
 import { AttachmentPill, type AttachmentPillStatus } from "@/components/composer/attachment-pill"
 import { MetaLine } from "@/components/ui/meta-line"
 import { Button } from "@/components/ui/button"
@@ -227,8 +227,8 @@ function ChipView({
   else if (isPaused) tooltip = RESUME_TOOLTIP
 
   let Icon = iconForType(source.type)
-  if (isUploading || source.decrypting) Icon = Loader2
-  else if (isError) Icon = AlertCircle
+  if (isUploading || source.decrypting) Icon = LoaderCircle
+  else if (isError) Icon = CircleAlert
   else if (isPaused) Icon = Pause
 
   const canPreview = source.full !== null && !isError && !isPaused
@@ -305,8 +305,8 @@ function AttachmentListDrawer({
             const isError = attachment.status === "error"
             const isPaused = attachment.status === "paused"
             let Icon = iconForType(source.type)
-            if (isUploading || source.decrypting) Icon = Loader2
-            else if (isError) Icon = AlertCircle
+            if (isUploading || source.decrypting) Icon = LoaderCircle
+            else if (isError) Icon = CircleAlert
             else if (isPaused) Icon = Pause
             let statusText: ReactNode = formatFileSize(attachment.sizeBytes)
             if (isUploading) statusText = `Uploading — ${Math.round((attachment.progress ?? 0) * 100)}%`
@@ -315,11 +315,16 @@ function AttachmentListDrawer({
             const canPreview = source.full !== null && !isError && !isPaused
             const leading =
               source.thumb && !isError ? (
-                <img src={source.thumb} alt="" className="h-8 w-8 shrink-0 rounded-md object-cover" draggable={false} />
+                <img
+                  src={source.thumb}
+                  alt=""
+                  className="h-8 w-8 shrink-0 rounded-control object-cover"
+                  draggable={false}
+                />
               ) : (
                 <span
                   className={cn(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted/60 text-muted-foreground",
+                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-muted/60 text-muted-foreground",
                     isError && "bg-destructive/10 text-destructive"
                   )}
                 >
@@ -339,7 +344,7 @@ function AttachmentListDrawer({
                 {canPreview ? (
                   <button
                     type="button"
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-md active:bg-muted"
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-control active:bg-muted"
                     onClick={() => onOpenPreview(key)}
                     aria-label={`Preview ${attachment.filename}`}
                   >
@@ -388,7 +393,6 @@ function AttachmentListDrawer({
           <div className="flex gap-2 px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
             <Button
               variant="outline"
-              size="sm"
               className="flex-1"
               onClick={() => {
                 for (const a of failed) onRemove(a.id)
@@ -398,7 +402,6 @@ function AttachmentListDrawer({
             </Button>
             {retryable.length > 0 && (
               <Button
-                size="sm"
                 className="flex-1"
                 onClick={() => {
                   for (const a of retryable) void retryUpload(a.id)

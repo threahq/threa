@@ -1,5 +1,6 @@
 import { GiphyImage } from "@/components/giphy/giphy-image"
 import { cn } from "@/lib/utils"
+import { surfaceVariants } from "@/components/ui/surface"
 
 interface GiphyEmbedBlockProps {
   giphyUrl: string
@@ -12,7 +13,8 @@ export function GiphyEmbedBlock({ giphyUrl, title, width, height }: GiphyEmbedBl
   return (
     <div
       className={cn(
-        "group inline-block rounded-card border border-border bg-card p-1",
+        surfaceVariants({ kind: "raised" }),
+        "group inline-block p-1",
         "transition-[border-color,background-color,box-shadow] hover:border-primary/40 hover:bg-primary/[0.04] hover:shadow-sm"
       )}
       data-type="giphy-embed"

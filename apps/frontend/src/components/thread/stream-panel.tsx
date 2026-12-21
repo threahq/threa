@@ -2,7 +2,7 @@ import { useSearchParams } from "react-router-dom"
 import { useContext, useMemo, useCallback, useEffect, useState, useRef } from "react"
 import { createPortal } from "react-dom"
 import { useQuery } from "@tanstack/react-query"
-import { MessageSquare } from "lucide-react"
+import { MessageSquare } from "@/components/icons"
 import { SidePanel, SidePanelTitle, SidePanelContent } from "@/components/ui/side-panel"
 import {
   useStreamBootstrap,

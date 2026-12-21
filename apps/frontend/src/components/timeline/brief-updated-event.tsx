@@ -1,4 +1,4 @@
-import { BookText } from "lucide-react"
+import { BookText } from "@/components/icons"
 import type { BriefUpdatedEventPayload, StreamEvent } from "@threahq/types"
 import { useActors } from "@/hooks"
 import { useStreamSettings } from "@/components/stream-settings/use-stream-settings"

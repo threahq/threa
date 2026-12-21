@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { Filter as FilterIcon, Hash, User as UserIcon, Calendar, FileType, FileText } from "lucide-react"
+import { Funnel as FilterIcon, ChannelIcon, UserIcon, Calendar, FileType, FileText } from "@/components/icons"
 import { StreamTypes, type AttachmentCategory } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -19,7 +19,8 @@ import { useWorkspaceStreams, useWorkspaceUnreadState, useWorkspaceUsers } from 
 import { useActivityCounts, useUnreadCounts } from "@/hooks"
 import { calculateUrgency } from "@/components/layout/sidebar/utils"
 import { compareStreamEntries, scoreStreamMatch } from "@/lib/stream-sort"
-import { streamLabel, STREAM_ICONS } from "@/lib/streams"
+import { streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { CATEGORY_OPTIONS } from "./category"
 import type { ExplorerFilters } from "./use-explorer-url-state"
 
@@ -132,7 +133,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
       {selectedStreams.map(({ id, stream }) => (
         <FilterChip
           key={id}
-          icon={stream ? STREAM_ICONS[stream.type] : Hash}
+          icon={stream ? STREAM_ICONS[stream.type] : ChannelIcon}
           label={stream ? labelForStream(stream) : "stream"}
           labelMaxWidth="max-w-[140px]"
           removeLabel="Remove stream filter"
@@ -193,8 +194,8 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
 
       <Popover>
         <PopoverTrigger asChild>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
-            <Hash className="h-3 w-3" />
+          <Button size="sm" variant="outline" className="gap-1 text-xs">
+            <ChannelIcon className="h-3 w-3" />
             Stream
           </Button>
         </PopoverTrigger>
@@ -221,7 +222,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
                     key={stream.id}
                     type="button"
                     onClick={() => toggleStream(stream.id)}
-                    className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-item px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
+                    className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
                   >
                     <Checkbox checked={checked} tabIndex={-1} aria-hidden className="pointer-events-none" />
                     <Icon className="h-3.5 w-3.5 text-muted-foreground" />
@@ -233,7 +234,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
           </div>
           {filters.streamIds.length > 0 ? (
             <div className="flex justify-end border-t p-2">
-              <Button size="sm" variant="ghost" onClick={() => onUpdate({ streamIds: [] })}>
+              <Button variant="ghost" onClick={() => onUpdate({ streamIds: [] })}>
                 Clear streams
               </Button>
             </div>
@@ -243,7 +244,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
+          <Button size="sm" variant="outline" className="gap-1 text-xs">
             <FilterIcon className="h-3 w-3" />
             Add filter
           </Button>
@@ -275,7 +276,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
 
       <Popover>
         <PopoverTrigger asChild>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
+          <Button size="sm" variant="outline" className="gap-1 text-xs">
             <FileText className="h-3 w-3" />
             Filename
           </Button>
@@ -293,19 +294,17 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
             }}
           />
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setNameDraft("")}>
+            <Button variant="ghost" onClick={() => setNameDraft("")}>
               Clear
             </Button>
-            <Button size="sm" onClick={() => onUpdate({ nameSubstring: nameDraft.trim() || null })}>
-              Apply
-            </Button>
+            <Button onClick={() => onUpdate({ nameSubstring: nameDraft.trim() || null })}>Apply</Button>
           </div>
         </PopoverContent>
       </Popover>
 
       <Popover>
         <PopoverTrigger asChild>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs">
+          <Button size="sm" variant="outline" className="gap-1 text-xs">
             <Calendar className="h-3 w-3" />
             Date
           </Button>
@@ -340,7 +339,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 text-xs"
+          className="text-xs"
           onClick={includeParent}
           title={`Include the parent channel ${labelForStream(parentStream)}`}
         >

@@ -1,4 +1,4 @@
-import { Share2 } from "lucide-react"
+import { Share2 } from "@/components/icons"
 import { useParams } from "react-router-dom"
 import type { ContentRange } from "@threahq/types"
 import { useSharedMessageSource } from "@/hooks/use-shared-message-source"
@@ -7,6 +7,8 @@ import { UnsharedReferencePrompt } from "@/components/shared-messages/unshared-r
 import { useUnsharedReference } from "@/hooks/use-unshared-references"
 import { buildConversationPanelPath } from "@/lib/stream-links"
 import { useMarkdownBlockContext } from "./markdown-block-context"
+import { cn } from "@/lib/utils"
+import { surfaceVariants } from "@/components/ui/surface"
 
 interface SharedMessagePointerBlockProps {
   streamId: string
@@ -34,7 +36,7 @@ export function SharedMessagePointerBlock({
 
   const card = (
     <div
-      className="my-1 flex items-start gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm"
+      className={cn(surfaceVariants({ kind: "raised" }), "my-1 flex items-start gap-2 px-3 py-2 text-sm")}
       data-type="shared-message"
     >
       <Share2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />

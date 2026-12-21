@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
-import { Check, ChevronDown, Compass, MessagesSquare, MoreHorizontal } from "lucide-react"
+import { Check, ChevronDown, Compass, OverflowIcon, ThreadIcon } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils"
 import { EmojiText, SlotEmoji } from "@/components/workspace-emoji"
 import { useContextMenuHoldGuard } from "@/hooks/use-context-menu-hold-guard"
 import { streamThreadsHref } from "@/components/stream-directory/directory"
+import { Surface } from "@/components/ui/surface"
 
 export interface SidebarActionItem {
   id: string
@@ -76,7 +77,7 @@ export function streamThreadsAction(workspaceId: string, streamId: string, onSel
   return {
     id: "stream-threads",
     label: "Threads",
-    icon: MessagesSquare,
+    icon: ThreadIcon,
     href: streamThreadsHref(workspaceId, streamId),
     onSelect,
   }
@@ -271,15 +272,15 @@ export function SidebarActionMenu({
   const defaultTrigger = (
     <Button
       variant="ghost"
-      size="icon"
-      className="reveal-actions-hover-only absolute right-1 top-1 flex h-6 w-6"
+      size="icon-xs"
+      className="reveal-actions-hover-only absolute right-1 top-1 flex"
       aria-label={ariaLabel}
       onClick={(e: MouseEvent<HTMLButtonElement>) => {
         e.preventDefault()
         e.stopPropagation()
       }}
     >
-      <MoreHorizontal className="h-3.5 w-3.5" />
+      <OverflowIcon className="h-3.5 w-3.5" />
     </Button>
   )
 
@@ -433,7 +434,7 @@ export function SidebarActionDrawer({
     header ??
     (preview ? (
       <div className="px-4 pt-1 pb-3">
-        <div className="rounded-xl bg-muted/60 px-3.5 py-2.5">
+        <Surface kind="sunken" className="px-3.5 py-2.5">
           {(preview.authorName || preview.createdAt) && (
             <div className="mb-1 flex items-center gap-2 text-[13px] text-muted-foreground">
               {preview.authorName && <span className="truncate">{preview.authorName}</span>}
@@ -443,7 +444,7 @@ export function SidebarActionDrawer({
           <p className="line-clamp-3 text-sm leading-snug text-foreground/80">
             <EmojiText>{preview.content}</EmojiText>
           </p>
-        </div>
+        </Surface>
       </div>
     ) : null)
 
@@ -505,15 +506,15 @@ function SidebarActionDrawerGroup({ members, onClose }: { members: SidebarAction
   return (
     <div>
       {primary.separatorBefore && <Divider />}
-      <div className="flex items-stretch overflow-hidden rounded-lg">
+      <div className="flex items-stretch overflow-hidden rounded-control">
         <div className="min-w-0 flex-1">
-          <SidebarActionDrawerRow action={primary} onClose={onClose} className="rounded-none rounded-l-lg" />
+          <SidebarActionDrawerRow action={primary} onClose={onClose} className="rounded-none rounded-l-control" />
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex w-10 shrink-0 items-center justify-center rounded-r-lg border-l border-border/50 text-muted-foreground transition-colors active:bg-muted/80"
+              className="flex w-10 shrink-0 items-center justify-center rounded-r-control border-l border-border/50 text-muted-foreground transition-colors active:bg-muted/80"
               aria-label={`${primary.label} options`}
             >
               <ChevronDown className="h-4 w-4" />
@@ -541,7 +542,7 @@ function SidebarActionDrawerRow({
 }) {
   const isDestructive = action.variant === "destructive"
   const className = cn(
-    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
+    "flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm transition-colors",
     isDestructive ? "text-destructive active:bg-destructive/10" : "active:bg-muted/80",
     rowClassName
   )

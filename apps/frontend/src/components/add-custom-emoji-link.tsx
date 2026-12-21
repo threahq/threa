@@ -16,7 +16,7 @@ export function AddCustomEmojiLink({
       onClick={onClick}
       onMouseDown={(event) => event.preventDefault()}
       className={cn(
-        "shrink-0 rounded-sm font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "shrink-0 rounded-inline font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >

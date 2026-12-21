@@ -1,14 +1,14 @@
 import { forwardRef, memo, type ComponentPropsWithoutRef } from "react"
 import {
-  ArrowLeft,
+  BackIcon,
   ArrowRight,
   Command,
   FileText,
   History,
   Search as SearchIcon,
-  Settings as SettingsIcon,
+  SettingsIcon,
   Terminal,
-} from "lucide-react"
+} from "@/components/icons"
 import { Link } from "react-router-dom"
 import { useQuickSwitcher, usePreferences, useSettings, useSidebar } from "@/contexts"
 import { SETTINGS_ENTRY_ATTRIBUTE } from "@/contexts/settings-context"
@@ -21,7 +21,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SidebarToggle } from "@/components/layout/sidebar-toggle"
 import { useNavigationJournal, type JournalStep } from "@/hooks"
 import { formatRelativeTime } from "@/lib/dates"
-import { resolveStreamName, STREAM_ICONS } from "@/lib/streams"
+import { resolveStreamName } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { useWorkspaceDmPeers, useWorkspaceStreams, useWorkspaceUsers } from "@/stores/workspace-store"
 import { getEffectiveKeyBinding, formatKeyBinding, formatKeyBindingText } from "@/lib/keyboard-shortcuts"
 import { SidebarActionMenu, browseStreamsAction, type SidebarActionItem } from "./sidebar-actions"
@@ -128,20 +129,14 @@ export const SidebarHeader = memo(function SidebarHeader({ workspaceName, worksp
             </div>
           }
           trigger={
-            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="History">
+            <Button variant="ghost" size="icon" aria-label="History">
               <History className="h-4 w-4" />
             </Button>
           }
         />
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8"
-              aria-label={searchLabel}
-              onClick={() => openSearch()}
-            >
+            <Button variant="ghost" size="icon" aria-label={searchLabel} onClick={() => openSearch()}>
               <SearchIcon className="h-4 w-4" />
             </Button>
           </TooltipTrigger>
@@ -157,7 +152,7 @@ export const SidebarHeader = memo(function SidebarHeader({ workspaceName, worksp
           align="end"
           contentClassName="w-56"
           trigger={
-            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Jump to stream or command">
+            <Button variant="ghost" size="icon" aria-label="Jump to stream or command">
               <Command className="h-4 w-4" />
             </Button>
           }
@@ -179,7 +174,7 @@ function HistoryStep({
   onNavigate: (target: JournalStep) => void
 }) {
   const label = direction === "back" ? "Back" : "Forward"
-  const Icon = direction === "back" ? ArrowLeft : ArrowRight
+  const Icon = direction === "back" ? BackIcon : ArrowRight
   const content = (
     <>
       <Icon className="h-3.5 w-3.5" />
@@ -216,12 +211,7 @@ const SettingsLink = memo(function SettingsLink({ onClick }: { onClick: () => vo
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          asChild
-        >
+        <Button variant="ghost" size="icon" asChild>
           <SettingsAnchor onClick={onClick} />
         </Button>
       </TooltipTrigger>
@@ -243,7 +233,7 @@ const SettingsAnchor = forwardRef<HTMLAnchorElement, Omit<ComponentPropsWithoutR
 
 function ShortcutHint({ binding }: { binding: string }) {
   return (
-    <kbd className="rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
+    <kbd className="rounded-inline bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
       {formatKeyBinding(binding)}
     </kbd>
   )

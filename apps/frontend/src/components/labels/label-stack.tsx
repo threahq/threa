@@ -37,7 +37,7 @@ export const LabelStack = memo(function LabelStack({
       type="button"
       aria-label={ariaLabel}
       className={cn(
-        "label-fan -m-1 flex items-center rounded-md p-1",
+        "label-fan -m-1 flex items-center rounded-control p-1",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}

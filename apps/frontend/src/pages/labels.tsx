@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router-dom"
-import { Tag, Plus, Trash2, Pencil } from "lucide-react"
+import { Tag, Plus, Trash2, EditIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -61,7 +61,7 @@ function LabelsPageInner({ workspaceId }: { workspaceId: string }) {
             title="Your labels"
             subtitle="Organize scratchpads, threads, and people with color and emoji. Labels are yours alone."
             action={
-              <Button className="shrink-0 gap-1.5" onClick={() => setAddOpen(true)}>
+              <Button size="lg" className="shrink-0 gap-1.5" onClick={() => setAddOpen(true)}>
                 <Plus className="h-4 w-4" />
                 Add label
               </Button>
@@ -150,7 +150,7 @@ function AddLabelDialog({
         <form onSubmit={handleCreate} className="flex min-h-0 flex-1 flex-col">
           <ResponsiveDialogBody className="space-y-5 py-4">
             {!isOnline && (
-              <div className="rounded-md bg-muted px-3 py-2 text-sm text-foreground">
+              <div className="rounded-control bg-muted px-3 py-2 text-sm text-foreground">
                 You're offline. Labels need a live connection.
               </div>
             )}
@@ -187,10 +187,10 @@ function AddLabelDialog({
           </ResponsiveDialogBody>
 
           <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
-            <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
+            <Button size="lg" type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!isOnline || createMutation.isPending || !name.trim()}>
+            <Button size="lg" type="submit" disabled={!isOnline || createMutation.isPending || !name.trim()}>
               {createMutation.isPending ? "Creating..." : "Create label"}
             </Button>
           </ResponsiveDialogFooter>
@@ -226,17 +226,17 @@ function OwnedLabelRow({ workspaceId, label }: { workspaceId: string; label: Cac
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 gap-1.5 px-2 text-xs"
+            className="gap-1.5 px-2 text-xs"
             onClick={() => setEditing(true)}
             disabled={!isOnline}
           >
-            <Pencil className="h-3 w-3" />
+            <EditIcon className="h-3 w-3" />
             Edit
           </Button>
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 gap-1.5 px-2 text-xs text-destructive hover:text-destructive"
+            className="gap-1.5 px-2 text-xs text-destructive hover:text-destructive"
             onClick={() => setConfirmDelete(true)}
             disabled={!isOnline || deleteMutation.isPending}
           >
@@ -288,7 +288,7 @@ function LabelRow({
     <article className="flex items-center gap-3 py-1">
       <Link
         to={`/w/${workspaceId}/labels/${label.id}`}
-        className="group -mx-2 flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-2 transition-colors hover:bg-muted/60"
+        className="group -mx-2 flex min-w-0 flex-1 items-start gap-2.5 rounded-control px-2 py-2 transition-colors hover:bg-row-hover"
       >
         <LabelGlyph label={label} className="mt-0.5" />
         <div className="min-w-0 flex-1">

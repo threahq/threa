@@ -4,8 +4,14 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
+const TOUCH_AREA =
+  "[@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:left-1/2 [@media(pointer:coarse)]:before:top-1/2 [@media(pointer:coarse)]:before:size-full [@media(pointer:coarse)]:before:min-h-11 [@media(pointer:coarse)]:before:-translate-x-1/2 [@media(pointer:coarse)]:before:-translate-y-1/2 [@media(pointer:coarse)]:before:content-['']"
+
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-button text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  [
+    "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+    TOUCH_AREA,
+  ],
   {
     variants: {
       variant: {
@@ -17,15 +23,19 @@ const buttonVariants = cva(
         link: "ink-link",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 rounded-button px-3",
-        lg: "h-11 rounded-button px-8",
-        icon: "h-10 w-10",
+        xs: "h-6 gap-1 px-2 text-xs",
+        sm: "h-7 gap-1.5 px-2.5",
+        md: "h-8 px-3",
+        lg: "h-10 px-4",
+        "icon-xs": "size-6",
+        "icon-sm": "size-7",
+        icon: "size-8",
+        "icon-lg": "size-10",
       },
     },
     defaultVariants: {
       variant: "default",
-      size: "default",
+      size: "md",
     },
   }
 )

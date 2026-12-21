@@ -3,14 +3,14 @@ import {
   CircleCheck,
   Eye,
   EyeOff,
-  EllipsisVertical,
+  OverflowIcon,
   Link2,
   MessageSquareDashed,
-  Pencil,
+  EditIcon,
   RefreshCw,
   RotateCcw,
   Split,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   ConversationStatuses,
   MAX_CONVERSATION_TOPIC_LENGTH,
@@ -107,9 +107,9 @@ export function ConversationActionsMenu({
   const actions: SidebarActionItem[] = [...leadingActions]
   const firstOwn = actions.length
   if (!renamesScratchpad) {
-    actions.push({ id: "rename", label: "Rename topic…", icon: Pencil, onSelect: () => setRenameOpen(true) })
+    actions.push({ id: "rename", label: "Rename topic…", icon: EditIcon, onSelect: () => setRenameOpen(true) })
   } else if (renameStream.canRename) {
-    actions.push({ id: "rename", label: "Rename scratchpad…", icon: Pencil, onSelect: () => setRenameOpen(true) })
+    actions.push({ id: "rename", label: "Rename scratchpad…", icon: EditIcon, onSelect: () => setRenameOpen(true) })
   }
   if (
     effectiveTitle &&
@@ -167,10 +167,10 @@ export function ConversationActionsMenu({
     <Button
       variant="ghost"
       size="icon"
-      className={cn("h-8 w-8 text-muted-foreground hover:text-foreground", triggerClassName)}
+      className={cn("text-muted-foreground hover:text-foreground", triggerClassName)}
       aria-label="Conversation actions"
     >
-      <EllipsisVertical className="h-3.5 w-3.5" />
+      <OverflowIcon className="h-3.5 w-3.5" />
     </Button>
   )
 
@@ -300,10 +300,10 @@ function RenameConversationDialog({ open, onOpenChange, initialTopic, onSave, ti
           {saveError && <p className="text-sm text-destructive">{saveError}</p>}
         </ResponsiveDialogBody>
         <ResponsiveDialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button size="lg" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={() => void save()} disabled={!canSave || isSaving}>
+          <Button size="lg" onClick={() => void save()} disabled={!canSave || isSaving}>
             {isSaving ? "Saving…" : "Save"}
           </Button>
         </ResponsiveDialogFooter>

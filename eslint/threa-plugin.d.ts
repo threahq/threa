@@ -9,6 +9,7 @@ export declare const aiProviderImportRestriction: {
   paths: Array<{ name: string; importNames: string[]; message: string }>
 }
 export declare const primitiveRestrictedImportPattern: { regex: string; message: string }
+export declare const lucideRestrictedImportPattern: { regex: string; message: string }
 export declare const floatingUiRestrictedImportPattern: { regex: string; message: string }
 
 export declare const componentApiCallAllowlist: Record<string, number>

@@ -43,7 +43,7 @@ export function SendAskDetail({
     <button
       type="button"
       data-testid="send-ask-detail-trigger"
-      className="flex h-[30px] min-w-0 items-center gap-1.5 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex h-[30px] min-w-0 items-center gap-1.5 rounded-inline text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </button>
@@ -142,11 +142,11 @@ function DetailBody({
       <p className="text-sm text-muted-foreground">{explanation}</p>
       <div className={cn("flex gap-2", compact ? "flex-col-reverse" : "justify-end")}>
         {alternative && (
-          <Button type="button" variant="outline" size={compact ? "default" : "sm"} onClick={onAlternative}>
+          <Button type="button" variant="outline" size={compact ? "lg" : "md"} onClick={onAlternative}>
             {alternative.full}
           </Button>
         )}
-        <Button type="button" size={compact ? "default" : "sm"} onClick={onPrimary} autoFocus={!compact}>
+        <Button type="button" size={compact ? "lg" : "md"} onClick={onPrimary} autoFocus={!compact}>
           {copy.primary.full}
         </Button>
       </div>

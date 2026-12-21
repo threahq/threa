@@ -1,5 +1,5 @@
 import { useParams, Link } from "react-router-dom"
-import { MessageCircle, Phone, Github, Globe } from "lucide-react"
+import { Phone, Github, Globe, MessageSquare } from "@/components/icons"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -41,6 +41,7 @@ function ProfileCallButton({
 
   const button = (
     <Button
+      size="lg"
       variant="outline"
       disabled={disabledReason !== null}
       onClick={() => {
@@ -58,7 +59,7 @@ function ProfileCallButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span tabIndex={0} className="inline-flex rounded-md">
+        <span tabIndex={0} className="inline-flex rounded-control">
           {button}
         </span>
       </TooltipTrigger>
@@ -115,11 +116,9 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody className="space-y-4 pb-6">
           <div className="flex flex-col items-center gap-3 pt-2">
-            <Avatar className="h-24 w-24 rounded-2xl">
+            <Avatar kind="person" className="h-24 w-24">
               {avatarUrl && <AvatarImage src={avatarUrl} alt={user.name} />}
-              <AvatarFallback className="text-2xl bg-muted text-foreground rounded-2xl">
-                {getInitials(user.name)}
-              </AvatarFallback>
+              <AvatarFallback className="text-2xl bg-muted text-foreground">{getInitials(user.name)}</AvatarFallback>
             </Avatar>
             <div className="text-center">
               <h2 className="text-xl font-semibold">
@@ -195,9 +194,9 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
                 <Link
                   to={messageHref}
                   onClick={() => onOpenChange(false)}
-                  className={buttonVariants({ className: "flex-1" })}
+                  className={buttonVariants({ size: "lg", className: "flex-1" })}
                 >
-                  <MessageCircle className="h-4 w-4 mr-2" />
+                  <MessageSquare className="h-4 w-4 mr-2" />
                   Message
                 </Link>
                 <ProfileCallButton

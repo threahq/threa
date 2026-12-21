@@ -1,9 +1,9 @@
-import type { LucideIcon } from "lucide-react"
 import {
+  type LucideIcon,
   Bell,
   BookOpenText,
-  Bot,
-  BrainCircuit,
+  BotIcon,
+  AiIcon,
   Building2,
   CalendarClock,
   FlaskConical,
@@ -15,11 +15,12 @@ import {
   Plug,
   Share2,
   ShieldCheck,
-  SlidersHorizontal,
   Smile,
-  UserRound,
+  UserIcon,
   Users,
-} from "lucide-react"
+  SettingsIcon,
+  SwatchBook,
+} from "@/components/icons"
 import {
   StreamTypes,
   WORKSPACE_PERMISSION_SCOPES,
@@ -58,7 +59,7 @@ export const SETTINGS_PAGE_CONFIG: Record<SettingsTab, SettingsPageConfig> = {
   profile: {
     label: "Profile",
     group: "you",
-    icon: UserRound,
+    icon: UserIcon,
     covers: "Photo, name, status, pronouns, contact",
     keywords: ["account", "me"],
   },
@@ -107,7 +108,7 @@ export const SETTINGS_PAGE_CONFIG: Record<SettingsTab, SettingsPageConfig> = {
   ai: {
     label: "Your AI",
     group: "you",
-    icon: BrainCircuit,
+    icon: AiIcon,
     covers: "Default agent for new scratchpads, your agents, instructions",
     keywords: ["ariadne", "agents", "assistant", "companion"],
   },
@@ -158,7 +159,7 @@ export const SETTINGS_PAGE_CONFIG: Record<SettingsTab, SettingsPageConfig> = {
   "workspace-defaults": {
     label: "Defaults & presets",
     group: "workspace",
-    icon: SlidersHorizontal,
+    icon: SwatchBook,
     covers: "Working hours, statuses, dictation words",
     keywords: ["defaults", "member defaults", "workspace defaults", "shared with members", "presets", "fallback"],
     editableWith: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
@@ -173,7 +174,7 @@ export const SETTINGS_PAGE_CONFIG: Record<SettingsTab, SettingsPageConfig> = {
   "workspace-ai": {
     label: "Workspace AI",
     group: "workspace",
-    icon: BrainCircuit,
+    icon: AiIcon,
     covers: "Agents, models, sandbox, spend limits",
     keywords: ["ai agents", "personas", "ariadne", "assistant", "companions"],
     admins: true,
@@ -189,7 +190,7 @@ export const SETTINGS_PAGE_CONFIG: Record<SettingsTab, SettingsPageConfig> = {
   bots: {
     label: "Shared bots",
     group: "workspace",
-    icon: Bot,
+    icon: BotIcon,
     covers: "Bots everyone here can use",
     keywords: ["bots", "automation", "workspace bots", "webhook"],
     editableWith: [WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE, WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_SHARED],
@@ -990,8 +991,8 @@ export const BLOCK_EXIT_CHOICE_DESCRIPTIONS: Record<BlockExitMode, string> = {
 }
 
 export const STREAM_SETTINGS_PAGE_CONFIG: Record<StreamSettingsTab, { label: string; icon: LucideIcon }> = {
-  general: { label: "General", icon: SlidersHorizontal },
-  companion: { label: "Agent", icon: Bot },
+  general: { label: "General", icon: SettingsIcon },
+  companion: { label: "Agent", icon: BotIcon },
   members: { label: "Stream members", icon: Users },
   connect: { label: "Sharing", icon: Share2 },
 }

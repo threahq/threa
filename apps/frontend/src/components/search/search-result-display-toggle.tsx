@@ -1,4 +1,4 @@
-import { Layers, List } from "lucide-react"
+import { List, Group } from "@/components/icons"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 import type { SearchResultDisplayMode } from "@/lib/search-result-display-mode"
@@ -36,7 +36,7 @@ export function SearchResultDisplayToggle({ value, onChange, size = "sm", classN
         title="Grouped results"
         className={cn(ITEM_CLASS, ITEM_SIZE[size])}
       >
-        <Layers aria-hidden="true" />
+        <Group aria-hidden="true" />
         <span>Grouped</span>
       </ToggleGroupItem>
       <ToggleGroupItem

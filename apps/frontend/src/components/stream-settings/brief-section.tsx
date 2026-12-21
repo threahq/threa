@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { CircleAlert } from "lucide-react"
+import { CircleAlert } from "@/components/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { STREAM_BRIEF_MAX_CHARS, type Stream } from "@threahq/types"
@@ -94,7 +94,7 @@ export function BriefSection({
             Someone else updated this brief while you were editing. Save again to overwrite their version, or{" "}
             <button
               type="button"
-              className="rounded-sm underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="rounded-inline underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => {
                 setDraft(savedContent)
                 setHadConflict(false)
@@ -121,6 +121,7 @@ export function BriefSection({
           </span>
           <div className="flex items-center gap-2">
             <Button
+              size="lg"
               type="button"
               variant="ghost"
               className={SETTING_CONTROL_HEIGHT}
@@ -130,6 +131,7 @@ export function BriefSection({
               Cancel
             </Button>
             <Button
+              size="lg"
               type="button"
               className={SETTING_CONTROL_HEIGHT}
               onClick={handleSave}
@@ -144,6 +146,7 @@ export function BriefSection({
   } else if (brief && savedContent.trim()) {
     control = (
       <Button
+        size="lg"
         type="button"
         variant="outline"
         className={SETTING_CONTROL_HEIGHT}

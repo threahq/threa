@@ -1,15 +1,15 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
 import {
   Archive,
   ArrowDown,
   ArrowRight,
   ArrowUp,
-  Bot,
+  BotIcon,
   CalendarClock,
   Check,
   FolderGit2,
   Github,
-  Hash,
+  ChannelIcon,
   Hourglass,
   KeyRound,
   LogOut,
@@ -20,7 +20,7 @@ import {
   Shield,
   Unplug,
   type LucideIcon,
-} from "lucide-react"
+} from "@/components/icons"
 import {
   AGENT_APPROVAL_NAMES_MAX,
   WORKSPACE_INTEGRATION_PROVIDER_NAMES,
@@ -38,6 +38,7 @@ import { formatShortMonthDay } from "@/lib/dates"
 import { getInitials } from "@/lib/initials"
 import { streamChipParts, streamLabel } from "@/lib/streams"
 import { cn } from "@/lib/utils"
+import { avatarShape } from "@/components/ui/avatar"
 
 const STRONG_MUTED = "text-[hsl(var(--muted-foreground-strong))]"
 const KEPT_SCOPES_SHOWN = 5
@@ -105,7 +106,7 @@ function ApprovalCountdown({ expiresAt }: { expiresAt: string }) {
     <span
       aria-label={`Expires in ${value}`}
       className={cn(
-        "ml-auto inline-flex shrink-0 items-center gap-1 rounded py-0.5 pl-1.5 pr-2 text-[12px] tabular-nums",
+        "ml-auto inline-flex shrink-0 items-center gap-1 rounded-inline py-0.5 pl-1.5 pr-2 text-[12px] tabular-nums",
         urgent ? "bg-destructive/10 text-destructive" : "bg-accent text-accent-foreground"
       )}
     >
@@ -129,6 +130,7 @@ function SubjectPlate({
   const workspace = <WorkspaceChip workspaceId={workspaceId} />
   let tile: ReactNode
   let tileClass = "bg-muted text-foreground"
+  let tileShape: CSSProperties | undefined
   let badge: LucideIcon
   let name: ReactNode
   let sub: ReactNode
@@ -136,6 +138,7 @@ function SubjectPlate({
   switch (subject.kind) {
     case "removeMember":
       tile = getInitials(subject.member.name)
+      tileShape = avatarShape("person")
       badge = Minus
       name = subject.member.name
       sub = <>Remove from {workspace}</>
@@ -152,6 +155,7 @@ function SubjectPlate({
       break
     case "changeMemberRole":
       tile = getInitials(subject.member.name)
+      tileShape = avatarShape("person")
       badge = effect === "gain" ? ArrowUp : ArrowDown
       name = subject.member.name
       sub = (
@@ -163,7 +167,8 @@ function SubjectPlate({
       )
       break
     case "archiveBot":
-      tile = <Bot className="size-5" aria-hidden="true" />
+      tile = <BotIcon className="size-5" aria-hidden="true" />
+      tileShape = avatarShape("agent")
       tileClass = "bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/[0.14] dark:text-emerald-400"
       badge = Archive
       name = subject.bot.name
@@ -191,10 +196,11 @@ function SubjectPlate({
     <div className="mt-3 flex items-center gap-3">
       <div
         className={cn(
-          "relative grid size-10 shrink-0 place-items-center rounded-[10px] text-[15px] font-medium tracking-[-0.01em]",
+          "relative grid size-10 shrink-0 place-items-center rounded-control text-[15px] font-medium tracking-[-0.01em]",
           tileClass,
           !open && "opacity-85"
         )}
+        style={tileShape}
       >
         {tile}
         <span
@@ -243,7 +249,7 @@ function Chip({ children, className }: { children: ReactNode; className?: string
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] items-center gap-1 rounded-md bg-muted px-2 text-[12.5px] font-medium text-foreground/80",
+        "inline-flex h-[22px] items-center gap-1 rounded-control bg-muted px-2 text-[12.5px] font-medium text-foreground/80",
         className
       )}
     >
@@ -292,7 +298,7 @@ function Fact({
 }) {
   return (
     <div className={cn("flex items-start gap-2.5 text-[13px] leading-5", FACT_CLASS[tone].row)}>
-      <span className={cn("grid size-5 shrink-0 place-items-center rounded-md", FACT_CLASS[tone].icon)}>
+      <span className={cn("grid size-5 shrink-0 place-items-center rounded-control", FACT_CLASS[tone].icon)}>
         <Icon className="size-3" aria-hidden="true" />
       </span>
       <span
@@ -316,7 +322,7 @@ function SampleChips({ names, more, mono }: { names: string[]; more: number; mon
         <span
           key={`${label}-${index}`}
           className={cn(
-            "inline-flex h-5 max-w-full items-center truncate whitespace-nowrap rounded-[5px] bg-muted px-1.5 text-[12px] text-foreground/75",
+            "inline-flex h-5 max-w-full items-center truncate whitespace-nowrap rounded-inline bg-muted px-1.5 text-[12px] text-foreground/75",
             mono && "font-mono text-[11.5px]"
           )}
         >
@@ -374,7 +380,7 @@ function SubjectFacts({ subject, workspaceId }: { subject: AgentApprovalSubject;
         <FactList>
           {subject.emails.map((email) => (
             <div key={email} className="flex min-w-0 items-center gap-2.5 text-[13px] text-foreground/90">
-              <span className="grid size-5 shrink-0 place-items-center rounded-[5px] bg-muted text-[10px] font-medium uppercase">
+              <span className="grid size-5 shrink-0 place-items-center rounded-inline bg-muted text-[10px] font-medium uppercase">
                 {email.charAt(0)}
               </span>
               <span className="min-w-0 truncate">{email}</span>
@@ -460,7 +466,7 @@ function ArchiveBotFacts({
     <FactList>
       <SampleFact sample={subject.revokedKeys} icon={KeyRound} one="API key" many="API keys" verb="revoked" />
       {channelCount > 0 && (
-        <Fact tone="lose" icon={Hash}>
+        <Fact tone="lose" icon={ChannelIcon}>
           <strong>{plural(channelCount, "channel", "channels")}</strong> left
           <SampleChips names={visible} more={channelCount - visible.length} />
         </Fact>

@@ -1,6 +1,6 @@
 import { useRef, type ComponentProps, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { ArrowLeft } from "lucide-react"
+import { BackIcon } from "@/components/icons"
 import { buttonVariants } from "@/components/ui/button"
 import { usePanel, useSidebar } from "@/contexts"
 import { useElementWidth } from "@/hooks/use-element-width"
@@ -31,10 +31,10 @@ export function PageBackLink({ to, label }: { to: string; label: string }) {
         event.preventDefault()
         navigate(-1)
       }}
-      className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "h-8 w-8 shrink-0")}
+      className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "shrink-0")}
       aria-label={label}
     >
-      <ArrowLeft className="h-4 w-4" />
+      <BackIcon className="h-4 w-4" />
     </Link>
   )
 }

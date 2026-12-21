@@ -13,7 +13,7 @@ import { formatDuration } from "@/lib/dates"
 import { STEP_DISPLAY_CONFIG } from "@/lib/step-config"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { ChevronRight, Loader2, TerminalSquare } from "lucide-react"
+import { ChevronRight, LoaderCircle, SquareTerminal } from "@/components/icons"
 
 const WORK_CONFIG = STEP_DISPLAY_CONFIG.tool_call
 const workHue = (alpha?: number) =>
@@ -158,10 +158,14 @@ function BotWorkingSection({
       <Collapsible open={open} onOpenChange={setDetailsOpen}>
         <CollapsibleTrigger className="group flex min-h-11 w-full flex-wrap items-center gap-x-2.5 gap-y-1 py-2 pl-6 pr-4 text-left transition-colors hover:bg-foreground/[0.03]">
           <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control"
             style={{ background: workHue(0.12), color: workHue(), boxShadow: `inset 0 0 0 1px ${workHue(0.22)}` }}
           >
-            {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <TerminalSquare className="h-3.5 w-3.5" />}
+            {running ? (
+              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <SquareTerminal className="h-3.5 w-3.5" />
+            )}
           </span>
           <span className="shrink-0 text-xs font-medium" style={{ color: workHue() }}>
             Working
@@ -217,7 +221,7 @@ function ToolChip({ chip }: { chip: ToolChipItem }) {
   return (
     <span
       className={cn(
-        "max-w-[42vw] shrink-0 truncate rounded px-2 py-0.5 font-mono text-[10.5px] leading-[1.45] sm:max-w-[180px]",
+        "max-w-[42vw] shrink-0 truncate rounded-inline px-2 py-0.5 font-mono text-[10.5px] leading-[1.45] sm:max-w-[180px]",
         isError ? "bg-destructive/10 text-destructive ring-1 ring-inset ring-destructive/25" : "text-foreground/75"
       )}
       style={isError ? undefined : { background: workHue(0.09), boxShadow: `inset 0 0 0 1px ${workHue(0.22)}` }}

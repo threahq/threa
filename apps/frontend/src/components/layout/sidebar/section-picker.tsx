@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Check, FolderPlus, Plus } from "lucide-react"
+import { Check, FolderPlus, Plus } from "@/components/icons"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -69,8 +69,8 @@ export function SectionPicker({ workspaceId, streamId, open, onOpenChange }: Sec
                     onClick={() => choose(section.sectionId)}
                     aria-pressed={selected}
                     className={cn(
-                      "flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left text-sm transition-colors",
-                      "hover:bg-muted/50 active:bg-muted"
+                      "flex w-full items-center gap-3 rounded-control px-2 py-2.5 text-left text-sm transition-colors",
+                      "hover:bg-row-hover active:bg-muted"
                     )}
                   >
                     <FolderPlus className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -98,7 +98,7 @@ export function SectionPicker({ workspaceId, streamId, open, onOpenChange }: Sec
               aria-label="New section name"
               className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
             />
-            <Button type="button" size="sm" variant="outline" onClick={createAndFile} disabled={!newName.trim()}>
+            <Button type="button" variant="outline" onClick={createAndFile} disabled={!newName.trim()}>
               <Plus className="mr-1 h-3.5 w-3.5" />
               Add
             </Button>

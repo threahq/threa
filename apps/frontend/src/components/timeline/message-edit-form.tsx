@@ -5,7 +5,7 @@ import { enqueueOperation } from "@/sync/operation-queue"
 import { isPermanentApiError } from "@/api"
 import { isPrivacyConfirmationError } from "@/lib/share-privacy-toast"
 import { useSharePrivacyConfirm } from "@/hooks/use-share-privacy-confirm"
-import { Expand } from "lucide-react"
+import { Expand } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
@@ -291,9 +291,8 @@ export function MessageEditForm({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
           aria-label="Cancel edit"
-          className="h-8 px-2.5 text-xs shrink-0"
+          className="px-2.5 text-xs shrink-0"
           onPointerDown={(e) => e.preventDefault()}
           onClick={requestCancel}
           disabled={isSaving}
@@ -302,9 +301,8 @@ export function MessageEditForm({
         </Button>
         <Button
           type="button"
-          size="sm"
           aria-label={labelWithWarning(isSaving ? "Saving..." : "Save edit")}
-          className="relative h-8 px-3 text-xs shrink-0"
+          className="relative px-3 text-xs shrink-0"
           onPointerDown={(e) => e.preventDefault()}
           onClick={handleSubmit}
           disabled={isSaving}
@@ -442,8 +440,8 @@ export function MessageEditForm({
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
                 onClick={() => setDocEditorOpen(true)}
                 disabled={isSaving}
               >
@@ -452,12 +450,12 @@ export function MessageEditForm({
             </TooltipTrigger>
             <TooltipContent side="top">Expand editor</TooltipContent>
           </Tooltip>
-          <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={requestCancel} disabled={isSaving}>
+          <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={requestCancel} disabled={isSaving}>
             Cancel
           </Button>
           <Button
-            size="sm"
-            className="relative h-6 px-2.5 text-xs"
+            size="xs"
+            className="relative px-2.5 text-xs"
             aria-label={labelWithWarning(saveLabel)}
             onClick={handleSubmit}
             disabled={isSaving}

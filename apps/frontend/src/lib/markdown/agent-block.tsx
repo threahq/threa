@@ -20,7 +20,7 @@ export function AgentBlock({ authorId, authorName, children }: AgentBlockProps) 
 
   return (
     <div
-      className="my-2 rounded-md border border-primary/40 bg-primary/[0.03] px-3 py-2"
+      className="my-2 rounded-control border border-primary/40 bg-primary/[0.03] px-3 py-2"
       data-type="agent-block"
       data-author-id={authorId}
     >
@@ -34,7 +34,7 @@ export function AgentBlock({ authorId, authorName, children }: AgentBlockProps) 
             className="h-4 w-4 text-[8px]"
           />
         ) : (
-          <Avatar className="h-4 w-4 shrink-0 rounded-[4px]">
+          <Avatar kind="agent" className="h-4 w-4 shrink-0">
             {avatarUrl && <AvatarImage src={avatarUrl} alt={authorName} />}
             <AvatarFallback className="bg-emerald-500/10 text-[8px] text-emerald-600">
               <AvatarFallbackText>{fallback}</AvatarFallbackText>

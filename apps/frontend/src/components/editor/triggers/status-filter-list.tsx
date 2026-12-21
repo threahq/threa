@@ -1,5 +1,5 @@
 import { forwardRef, useCallback } from "react"
-import { Archive, Circle } from "lucide-react"
+import { Archive, Circle } from "@/components/icons"
 import { SuggestionList, type SuggestionListRef, type SuggestionListProps } from "./suggestion-list"
 import type { StatusFilterItem } from "./status-filter-extension"
 
@@ -39,7 +39,7 @@ function StatusFilterItemContent({ item }: { item: StatusFilterItem }) {
 
   return (
     <>
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-muted">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-muted">
         <Icon className="h-4 w-4 text-muted-foreground" />
       </div>
       <div className="flex flex-1 flex-col items-start min-w-0">

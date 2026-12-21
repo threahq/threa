@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react"
-import { CircleCheck, Info, LoaderCircle, OctagonX, TriangleAlert } from "lucide-react"
+import { CircleCheck, Info, LoaderCircle, OctagonX, TriangleAlert } from "@/components/icons"
 import { SonnerRoot as Sonner, toast, useSonner, type ToastT } from "@/lib/sonner-module"
 import { usePreferencesOptional } from "@/contexts"
 import { useIsMobile } from "@/hooks/use-mobile"

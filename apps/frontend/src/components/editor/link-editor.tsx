@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import type { Editor } from "@tiptap/react"
-import { Link2, X } from "lucide-react"
+import { Link2, X } from "@/components/icons"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -96,7 +96,7 @@ export function LinkEditor({
           onKeyDown={handleKeyDown}
           className="h-7 flex-1 text-sm"
         />
-        <Button type="submit" size="sm" className="h-7 px-3">
+        <Button type="submit" size="sm" className="px-3">
           {isActive ? "Update" : "Add"}
         </Button>
         {isActive && (
@@ -104,7 +104,7 @@ export function LinkEditor({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-destructive hover:text-destructive"
+            className="px-2 text-destructive hover:text-destructive"
             onClick={handleRemoveLink}
           >
             Remove
@@ -114,8 +114,8 @@ export function LinkEditor({
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        className="h-7 w-7 shrink-0 p-0"
+        size="icon-sm"
+        className="shrink-0 p-0"
         aria-label="Close link editor"
         onClick={handleClose}
       >

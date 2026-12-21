@@ -11,7 +11,7 @@ import {
   type RefObject,
   type UIEvent,
 } from "react"
-import { Check, ChevronRight, ChevronUp, Layers, Loader2, Plus, Split, X } from "lucide-react"
+import { Check, ChevronRight, ChevronUp, ConversationIcon, LoaderCircle, Plus, Split, X } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -61,6 +61,8 @@ import { resolveStreamName } from "@/lib/streams"
 import { formatMonthYear } from "@/lib/dates"
 import { foldForSearch } from "@/lib/fuzzy"
 import type { JumpResult, JumpState } from "./jump"
+
+const PANEL_HEADER_BUTTON = "shrink-0 rounded-full [@media(pointer:coarse)]:size-10"
 
 export type ConversationReveal =
   | {
@@ -388,12 +390,12 @@ export function ConversationOverlayPanel({
       style={isMobile ? { bottom: "calc(var(--composer-height, 0px) + 3.5rem)" } : undefined}
     >
       {collapsed ? (
-        <div className="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-lg border bg-card shadow-sm">
+        <div className="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-control border bg-card shadow-sm">
           <button
             type="button"
             aria-label="Show conversations in view"
             onClick={() => setUserCollapsed(false)}
-            className="flex min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-10"
+            className="flex min-w-0 items-center gap-1.5 rounded-control px-2.5 py-1.5 transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-10"
           >
             {focusedConversation ? (
               <>
@@ -406,7 +408,7 @@ export function ConversationOverlayPanel({
               </>
             ) : (
               <>
-                <Layers className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                <ConversationIcon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
                 {inViewConversations.slice(0, 6).map((conversation) => (
                   <span
                     key={conversation.id}
@@ -436,7 +438,7 @@ export function ConversationOverlayPanel({
         <section
           aria-label="Conversations"
           className={cn(
-            "max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-border/60 bg-popover/95 shadow-lg backdrop-blur-sm",
+            "max-w-[calc(100vw-1rem)] overflow-hidden rounded-surface border border-border/60 bg-popover/95 shadow-lg backdrop-blur-sm",
             showStrip ? "w-[18.5rem]" : "w-64"
           )}
         >
@@ -448,8 +450,8 @@ export function ConversationOverlayPanel({
             </h2>
             <Button
               variant="ghost"
-              size="icon"
-              className="h-6 w-6 shrink-0 rounded-full [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+              size="icon-xs"
+              className={PANEL_HEADER_BUTTON}
               onClick={() => setUserCollapsed(true)}
               aria-label="Collapse conversations panel"
             >
@@ -457,8 +459,8 @@ export function ConversationOverlayPanel({
             </Button>
             <Button
               variant="ghost"
-              size="icon"
-              className="h-6 w-6 shrink-0 rounded-full [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+              size="icon-xs"
+              className={PANEL_HEADER_BUTTON}
               onClick={onClose}
               aria-label="Hide conversations panel"
             >
@@ -554,12 +556,7 @@ function InViewList({
       ) : (
         <div role="alert" className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
           <span className="flex-1">Couldn't load all conversations</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs [@media(pointer:coarse)]:h-10"
-            onClick={onRetry}
-          >
+          <Button variant="ghost" size="xs" className="px-2 text-xs" onClick={onRetry}>
             Retry
           </Button>
         </div>
@@ -671,7 +668,7 @@ function WholeStreamList({
                 onClick={() => onToggleMonth(entry.month)}
                 data-strip-hot={holdsHot || undefined}
                 className={cn(
-                  "flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent disabled:hover:bg-transparent [@media(pointer:coarse)]:min-h-10",
+                  "flex w-full items-center gap-1.5 rounded-control px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent disabled:hover:bg-transparent [@media(pointer:coarse)]:min-h-10",
                   holdsHot && "bg-accent"
                 )}
               >
@@ -727,7 +724,7 @@ const ConversationRow = memo(function ConversationRow({
     <div data-in-view={inView} data-strip-hot={stripHot || undefined}>
       <div
         className={cn(
-          "group/row flex w-full items-center rounded-md pr-1 transition-colors hover:bg-accent",
+          "group/row flex w-full items-center rounded-control pr-1 transition-colors hover:bg-accent",
           stripHot && "bg-accent",
           dimmed && "opacity-50"
         )}
@@ -740,7 +737,7 @@ const ConversationRow = memo(function ConversationRow({
           aria-busy={seek === "pending"}
           title={title}
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs [@media(pointer:coarse)]:min-h-10",
+            "flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 py-1.5 text-left text-xs [@media(pointer:coarse)]:min-h-10",
             focused && "font-medium",
             !inView && !focused && "text-muted-foreground"
           )}
@@ -763,7 +760,7 @@ const ConversationRow = memo(function ConversationRow({
           </span>
           <MentionIndicator count={mentions} />
           {seek === "pending" ? (
-            <Loader2 aria-label={seekingLabel} className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
+            <LoaderCircle aria-label={seekingLabel} className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
           ) : (
             <span
               aria-hidden={newCount > 0}
@@ -864,7 +861,7 @@ export function ConversationOverlayRow({
             title={titleFor(conversation) ?? undefined}
             className={cn(
               "pointer-events-none absolute right-4 top-1.5 z-[5]",
-              "hidden max-w-[40%] items-center gap-1.5 rounded border px-2 py-0.5 min-[1120px]:inline-flex",
+              "hidden max-w-[40%] items-center gap-1.5 rounded-inline border px-2 py-0.5 min-[1120px]:inline-flex",
               "bg-background/85 text-[10px] font-medium leading-4 shadow-sm backdrop-blur-sm",
               "transition-opacity group-hover/convrow:opacity-0"
             )}
@@ -895,7 +892,7 @@ export function ConversationOverlayRow({
                 )}
               >
                 {isPending ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                  <LoaderCircle className="h-3 w-3 animate-spin text-muted-foreground" />
                 ) : (
                   <span
                     aria-hidden
@@ -999,7 +996,7 @@ export function ConversationPickerDrawer({
                   onReassignMessage(messageId, candidate.id)
                 }}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
+                  "flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm transition-colors",
                   isCurrent || isPending ? "opacity-60" : "active:bg-muted/80"
                 )}
               >
@@ -1025,7 +1022,7 @@ export function ConversationPickerDrawer({
               onReassignMessage(messageId, null)
             }}
             className={cn(
-              "mt-1 flex w-full items-center gap-3 rounded-lg border-t border-border/60 px-3 py-2.5 text-left text-sm transition-colors",
+              "mt-1 flex w-full items-center gap-3 rounded-control border-t border-border/60 px-3 py-2.5 text-left text-sm transition-colors",
               isPending ? "opacity-60" : "active:bg-muted/80"
             )}
           >

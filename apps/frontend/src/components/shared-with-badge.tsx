@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { Building2 } from "lucide-react"
+import { Building2 } from "@/components/icons"
 import type { ConnectedWorkspace } from "@threahq/types"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { useStreamBootstrap } from "@/hooks/use-streams"

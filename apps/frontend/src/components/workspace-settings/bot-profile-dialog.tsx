@@ -164,10 +164,10 @@ function BotProfileForm({
         )}
       </ResponsiveDialogBody>
       <ResponsiveDialogFooter>
-        <Button variant="outline" onClick={onClose} disabled={isPending}>
+        <Button size="lg" variant="outline" onClick={onClose} disabled={isPending}>
           Cancel
         </Button>
-        <Button onClick={submit} disabled={!canSubmit}>
+        <Button size="lg" onClick={submit} disabled={!canSubmit}>
           {isPending ? SUBMIT_LABELS[mode].pending : SUBMIT_LABELS[mode].idle}
         </Button>
       </ResponsiveDialogFooter>

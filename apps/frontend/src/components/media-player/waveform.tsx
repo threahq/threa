@@ -83,7 +83,7 @@ export function WaveformScrub({ waveform, tall = false, ...options }: WaveformSc
       <span
         aria-hidden
         className={cn(
-          "pointer-events-none absolute bottom-full left-0 z-10 mb-1 rounded border bg-popover px-1.5 py-0.5 text-center text-xs tabular-nums text-popover-foreground shadow-sm transition-opacity duration-150",
+          "pointer-events-none absolute bottom-full left-0 z-10 mb-1 rounded-control border bg-popover px-1.5 py-0.5 text-center text-xs tabular-nums text-popover-foreground shadow-sm transition-opacity duration-150",
           scrub.bubbleVisible ? "opacity-100" : "opacity-0"
         )}
         style={{ width: TIME_BUBBLE_WIDTH, transform: `translateX(${scrub.bubbleOffset(TIME_BUBBLE_WIDTH)}px)` }}

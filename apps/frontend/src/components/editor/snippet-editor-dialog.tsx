@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { FileCode2 } from "lucide-react"
+import { FileCodeCorner } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { MetaLine } from "@/components/ui/meta-line"
@@ -79,8 +79,8 @@ export function SnippetEditorDialog({
         <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4">
           <ResponsiveDialogHeader>
             <div className="flex items-center gap-2.5">
-              <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10">
-                <FileCode2 className="h-4.5 w-4.5 text-primary" />
+              <div className="flex items-center justify-center h-9 w-9 rounded-control bg-primary/10">
+                <FileCodeCorner className="h-4.5 w-4.5 text-primary" />
               </div>
               <div>
                 <ResponsiveDialogTitle className="text-base">Add as snippet</ResponsiveDialogTitle>
@@ -143,10 +143,10 @@ export function SnippetEditorDialog({
             parts={[`${charCount.toLocaleString()} chars`, `${lineCount.toLocaleString()} lines`]}
           />
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button size="sm" onClick={handleSave} disabled={!canSave} className="min-w-20">
+            <Button onClick={handleSave} disabled={!canSave} className="min-w-20">
               Attach snippet
             </Button>
           </div>

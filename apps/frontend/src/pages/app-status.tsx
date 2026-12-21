@@ -1,21 +1,21 @@
 import { useId, useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
 import {
-  AlertTriangle,
-  ArrowLeft,
-  CheckCircle2,
+  TriangleAlert,
+  BackIcon,
+  CircleCheck,
   CircleGauge,
   CloudDownload,
   Download,
-  Globe2,
+  Earth,
   HardDrive,
   Info,
-  Loader2,
+  LoaderCircle,
   MonitorSmartphone,
   RefreshCw,
   Wifi,
   WifiOff,
-} from "lucide-react"
+} from "@/components/icons"
 import { SidebarToggle } from "@/components/layout/sidebar-toggle"
 import { useIsOnline } from "@/components/layout/connection-status"
 import { ThreaLogo } from "@/components/threa-logo"
@@ -56,7 +56,7 @@ interface StatusCopy {
 }
 
 function failureCopy(failure: AppUpdate["failure"]): StatusCopy {
-  const icon = AlertTriangle
+  const icon = TriangleAlert
   const iconClassName = "text-destructive"
   if (failure === "download-failed") {
     return {
@@ -88,7 +88,7 @@ function statusCopy(status: UpdateStatus): StatusCopy {
     return {
       title: "Updating…",
       description: "Switching to the downloaded build. Threa reloads when it takes over.",
-      icon: Loader2,
+      icon: LoaderCircle,
       iconClassName: "animate-spin text-primary",
     }
   }
@@ -113,7 +113,7 @@ function statusCopy(status: UpdateStatus): StatusCopy {
     return {
       title: "Checking for updates…",
       description: "Looking for a newer Threa build.",
-      icon: Loader2,
+      icon: LoaderCircle,
       iconClassName: "animate-spin text-primary",
     }
   }
@@ -129,7 +129,7 @@ function statusCopy(status: UpdateStatus): StatusCopy {
     return {
       title: "Up to date",
       description: "You're running the latest available build.",
-      icon: CheckCircle2,
+      icon: CircleCheck,
       iconClassName: "text-primary",
     }
   }
@@ -196,8 +196,8 @@ function UpdateAction({ update }: { update: AppUpdate }) {
   const { phase, check, apply } = update
   if (phase === "applying") {
     return (
-      <Button disabled aria-busy="true" className={ACTION_CLASS}>
-        <Loader2 className="animate-spin" />
+      <Button size="lg" disabled aria-busy="true" className={ACTION_CLASS}>
+        <LoaderCircle className="animate-spin" />
         Updating…
       </Button>
     )
@@ -205,7 +205,7 @@ function UpdateAction({ update }: { update: AppUpdate }) {
 
   if (hasReadyBuild(update)) {
     return (
-      <Button onClick={() => void apply()} className={ACTION_CLASS}>
+      <Button size="lg" onClick={() => void apply()} className={ACTION_CLASS}>
         <RefreshCw />
         {isActivationFailure(update) ? "Try again" : "Reload and update"}
       </Button>
@@ -219,9 +219,13 @@ function UpdateAction({ update }: { update: AppUpdate }) {
       disabled={busy}
       aria-busy={busy || undefined}
       onClick={() => void check()}
-      className="inline-flex h-8 items-center gap-1.5 rounded-sm px-1 text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline [@media(pointer:coarse)]:min-h-11"
+      className="inline-flex h-8 items-center gap-1.5 rounded-inline px-1 text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline [@media(pointer:coarse)]:min-h-11"
     >
-      {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCw className="h-4 w-4" aria-hidden />}
+      {busy ? (
+        <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
+      ) : (
+        <RefreshCw className="h-4 w-4" aria-hidden />
+      )}
       {phase === "downloading" ? "Downloading…" : "Check for updates"}
     </button>
   )
@@ -245,9 +249,9 @@ export function AppStatusPage() {
     <div className="flex h-full flex-col">
       <header className="flex h-12 items-center gap-2 border-b px-4">
         <SidebarToggle location="page" />
-        <Button asChild variant="ghost" size="icon" className="h-11 w-11">
+        <Button asChild variant="ghost" size="icon-lg">
           <Link to={`/w/${workspaceId}`} aria-label="Back to workspace">
-            <ArrowLeft className="h-4 w-4" />
+            <BackIcon className="h-4 w-4" />
           </Link>
         </Button>
         <div className="flex items-center gap-2">
@@ -300,7 +304,7 @@ export function AppStatusPage() {
                   "Not available for this build"
                 )}
               </DetailRow>
-              <DetailRow icon={Globe2} label="App host">
+              <DetailRow icon={Earth} label="App host">
                 <span className="break-all font-mono text-xs">{window.location.hostname || "Local development"}</span>
               </DetailRow>
             </DetailSection>

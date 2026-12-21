@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react"
-import { Tag } from "lucide-react"
+import { Tag } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { hexToRgba } from "@/lib/labels"
 import { SlotEmoji } from "@/components/workspace-emoji"
@@ -30,7 +30,10 @@ export function LabelGlyph({
   const mark = label.emoji ? <SlotEmoji emoji={label.emoji} /> : emptyMark
   return (
     <span
-      className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded text-[11px] leading-none", className)}
+      className={cn(
+        "flex h-4 w-4 shrink-0 items-center justify-center rounded-inline text-[11px] leading-none",
+        className
+      )}
       style={{ ...style, backgroundColor: hexToRgba(label.color, 0.15), color: label.color }}
       aria-hidden
     >
@@ -43,7 +46,7 @@ export function LabelChip({ label, className }: { label: LabelChipLabel; classNa
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded border px-2.5 py-0.5 text-xs font-medium text-foreground",
+        "inline-flex max-w-full items-center gap-1.5 rounded-inline border px-2.5 py-0.5 text-xs font-medium text-foreground",
         className
       )}
       style={{ backgroundColor: hexToRgba(label.color, 0.12), borderColor: hexToRgba(label.color, 0.3) }}

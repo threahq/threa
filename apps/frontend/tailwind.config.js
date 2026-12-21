@@ -6,6 +6,14 @@ export default {
   },
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
+    borderRadius: {
+      none: "0",
+      inline: "var(--radius-inline)",
+      control: "var(--radius-control)",
+      surface: "var(--radius-surface)",
+      sheet: "var(--radius-sheet)",
+      full: "9999px",
+    },
     extend: {
       spacing: {
         "timeline-gutter": "var(--timeline-gutter)",
@@ -32,6 +40,7 @@ export default {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",
         },
+        "row-hover": "hsl(var(--muted) / 0.6)",
         destructive: {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",
@@ -69,25 +78,11 @@ export default {
           4: "hsl(var(--chart-4))",
           5: "hsl(var(--chart-5))",
         },
-        activity: {
-          people: "hsl(var(--activity-people))",
-        },
         "call-stage": {
           DEFAULT: "hsl(var(--call-stage))",
           2: "hsl(var(--call-stage-2))",
           border: "hsl(var(--call-stage-border))",
         },
-      },
-      borderRadius: {
-        modal: "16px",
-        card: "12px",
-        input: "12px",
-        button: "10px",
-        item: "8px",
-        avatar: "8px",
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
       },
       keyframes: {
         "accordion-down": {

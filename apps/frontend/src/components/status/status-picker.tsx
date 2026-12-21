@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { BellOff, Smile, X } from "lucide-react"
+import { BellOff, Smile, X } from "@/components/icons"
 import { toast } from "sonner"
 import {
   type StatusPreset,
@@ -252,7 +252,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
                 <button
                   type="button"
                   aria-label="Pick a status emoji"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-input text-lg hover:bg-muted/50"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-input text-lg hover:bg-muted/50"
                 >
                   {emoji ? (
                     <WorkspaceEmoji workspaceId={workspaceId} emoji={emoji} />
@@ -273,7 +273,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-lg"
                 aria-label="Remove emoji"
                 onClick={() => setEmoji(null)}
               >
@@ -287,7 +287,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
               {presets.map((preset) => {
                 const removable = userPresetIds.has(preset.id)
                 return (
-                  <div key={preset.id} className="flex items-center rounded-md hover:bg-muted/50">
+                  <div key={preset.id} className="flex items-center rounded-control hover:bg-row-hover">
                     <button
                       type="button"
                       onClick={() => applyPreset(preset)}
@@ -310,7 +310,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
                         type="button"
                         aria-label={`Remove ${preset.text ?? "status"} preset`}
                         onClick={() => handleRemovePreset(preset.id)}
-                        className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-foreground"
+                        className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-muted-foreground/60 hover:bg-muted hover:text-foreground"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -366,7 +366,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
 
           <label
             htmlFor="status-pause-notifications"
-            className="flex items-center justify-between gap-3 rounded-md border border-input px-3 py-2"
+            className="flex items-center justify-between gap-3 rounded-control border border-input px-3 py-2"
           >
             <span className="flex min-w-0 items-center gap-2">
               <BellOff className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -385,21 +385,15 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
           <div className="flex items-center justify-between gap-2">
             <div className="flex gap-2">
               {(currentUser?.statusEmoji || currentUser?.statusText) && (
-                <Button type="button" variant="ghost" size="sm" onClick={handleClear} disabled={busy}>
+                <Button type="button" variant="ghost" onClick={handleClear} disabled={busy}>
                   Clear status
                 </Button>
               )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleSavePreset}
-                disabled={!contentful || busy || !prefs}
-              >
+              <Button type="button" variant="ghost" onClick={handleSavePreset} disabled={!contentful || busy || !prefs}>
                 Save as preset
               </Button>
             </div>
-            <Button type="button" size="sm" onClick={handleSet} disabled={!contentful || busy}>
+            <Button type="button" onClick={handleSet} disabled={!contentful || busy}>
               Set status
             </Button>
           </div>

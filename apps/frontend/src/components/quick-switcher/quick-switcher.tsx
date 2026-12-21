@@ -14,7 +14,7 @@ import { useEffectiveArchived } from "@/hooks/use-effective-archived"
 import { isUtilityStream, offersArchiveToggle } from "@/lib/streams"
 import { isAsideHostType, streamTypeCapabilities } from "@threahq/types"
 import { useNavigate } from "react-router-dom"
-import { Terminal, FileText } from "lucide-react"
+import { Terminal, FileText } from "@/components/icons"
 import { toast } from "sonner"
 import { LabelableResourceTypes } from "@threahq/types"
 import { ResponsiveDialog, ResponsiveDialogContent } from "@/components/ui/responsive-dialog"
@@ -186,7 +186,7 @@ export function QuickSwitcher({
       <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
         <ResponsiveDialogContent
           ref={dialogRef}
-          desktopClassName="overflow-hidden p-0 gap-0 shadow-lg sm:!fixed sm:!top-[20%] sm:!translate-y-0 sm:max-w-[600px] sm:rounded-2xl sm:border"
+          desktopClassName="overflow-hidden p-0 gap-0 shadow-lg sm:!fixed sm:!top-[20%] sm:!translate-y-0 sm:max-w-[600px] sm:rounded-sheet sm:border"
           drawerClassName="overflow-hidden p-0"
           hideCloseButton
           onPointerDownOutside={(e) => {
@@ -768,7 +768,7 @@ function QuickSwitcherBody({
       )}
 
       <div className="p-4 border-b border-border">
-        <div className="flex items-center gap-3 px-4 py-3 rounded-[10px] border border-border bg-background transition-all focus-within:border-primary/60 focus-within:shadow-[0_0_0_2px_hsl(var(--primary)/0.06)]">
+        <div className="flex items-center gap-3 px-4 py-3 rounded-control border border-border bg-background transition-all focus-within:border-primary/60 focus-within:shadow-[0_0_0_2px_hsl(var(--primary)/0.06)]">
           <ModeIcon className="h-4 w-4 shrink-0 opacity-50" />
           {inputRequest ? (
             <input
@@ -776,7 +776,7 @@ function QuickSwitcherBody({
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleInputKeyDown}
               placeholder={inputRequest.placeholder}
-              className="flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex h-11 w-full rounded-control bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
               autoFocus={!isTouchInput}
               aria-label="Command input"
             />
@@ -860,7 +860,8 @@ function QuickSwitcherBody({
 
       {showEscapeHint && (
         <div className="absolute -bottom-8 left-0 right-0 text-xs text-muted-foreground/80 text-center animate-in fade-in duration-500">
-          Tip: Use <kbd className="px-1 py-0.5 bg-muted rounded text-[0.625rem]">Ctrl+[</kbd> or click outside to close
+          Tip: Use <kbd className="px-1 py-0.5 bg-muted rounded-inline text-[0.625rem]">Ctrl+[</kbd> or click outside to
+          close
         </div>
       )}
     </>

@@ -1,11 +1,12 @@
 import { useCallback, useMemo } from "react"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { StreamTypes, type AsideAnchoredEventPayload, type StreamEvent } from "@threahq/types"
 import { useWorkspaceStreams, useWorkspaceUnreadState, type CachedUnreadState } from "@/stores/workspace-store"
 import { useAgentActivityForStream } from "@/stores/agent-activity-store"
 import { useAsideState } from "@/stores/aside-store"
 import { useResumeAside } from "@/hooks/use-open-aside"
-import { STREAM_ICONS, streamFallbackLabel, streamLabel } from "@/lib/streams"
+import { streamFallbackLabel, streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { formatRelativeTime } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 
@@ -70,7 +71,7 @@ export function AsideAnchorEvent({ event, workspaceId }: AsideAnchorEventProps) 
       )}
     >
       {attention === "working" ? (
-        <Loader2 className="h-3 w-3 shrink-0 animate-spin text-muted-foreground/70" aria-hidden />
+        <LoaderCircle className="h-3 w-3 shrink-0 animate-spin text-muted-foreground/70" aria-hidden />
       ) : (
         <AsideGlyph
           className={cn(
@@ -101,7 +102,7 @@ export function AsideAnchorEvent({ event, workspaceId }: AsideAnchorEventProps) 
       <span
         aria-hidden
         className={cn(
-          "shrink-0 rounded-md px-2 py-px font-medium opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+          "shrink-0 rounded-control px-2 py-px font-medium opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
           highlighted
             ? "bg-primary/10 text-primary"
             : "bg-muted text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary"

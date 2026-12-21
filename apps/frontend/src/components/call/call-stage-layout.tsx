@@ -47,7 +47,7 @@ function SelfPip({ participant, workspaceId }: { participant: CallRosterParticip
 
   return (
     <div
-      className="absolute h-24 w-16 touch-none overflow-hidden rounded-lg shadow-lg"
+      className="absolute h-24 w-16 touch-none overflow-hidden rounded-surface shadow-lg"
       style={pos ? { left: pos.x, top: pos.y } : { right: 12, top: 12 }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -91,7 +91,7 @@ export function CallStageLayout({
             onClick={() => onPin(p.userId)}
             aria-label={`Pin ${nameFor(p.userId)}`}
             data-testid="call-grid-tile"
-            className="min-h-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="min-h-0 overflow-hidden rounded-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <CallTile participant={p} workspaceId={workspaceId} isSelf={p.userId === currentUserId} stage fill />
           </button>
@@ -139,7 +139,7 @@ export function CallStageLayout({
               onClick={() => onPin(p.userId)}
               aria-label={`Pin ${nameFor(p.userId)}`}
               data-testid="call-filmstrip-tile"
-              className="h-20 w-32 shrink-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="h-20 w-32 shrink-0 overflow-hidden rounded-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <CallTile participant={p} workspaceId={workspaceId} isSelf={p.userId === currentUserId} stage fill />
             </button>

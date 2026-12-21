@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { History, RotateCcw } from "lucide-react"
+import { History, RotateCcw } from "@/components/icons"
 import { toast } from "sonner"
 import type { PersonaConfigPatch, PersonaConfigRevision, PersonaKind } from "@threahq/types"
 import { ApiError } from "@/api/client"
@@ -77,7 +77,7 @@ function PersonaRevisionRow({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs"
+                className="px-2 text-xs"
                 disabled={restorePending}
                 aria-label={`Restore version ${revision.version}`}
               >
@@ -135,7 +135,7 @@ function PersonaDefaultRow({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs"
+                className="px-2 text-xs"
                 disabled={restorePending}
                 aria-label="Restore built-in defaults"
               >
@@ -218,7 +218,7 @@ export function PersonaHistoryPanel({
   return (
     <ResponsiveDialog open={open} onOpenChange={setOpen}>
       <ResponsiveDialogTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="text-muted-foreground">
+        <Button type="button" variant="ghost" className="text-muted-foreground">
           <History className="mr-1 h-3.5 w-3.5" />
           History
         </Button>

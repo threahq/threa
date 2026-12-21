@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CalendarDays, ChevronLeft } from "lucide-react"
+import { CalendarDays, ChevronLeft } from "@/components/icons"
 import { Calendar } from "@/components/ui/calendar"
 import { getPastDatePresets } from "@/lib/dates"
 

@@ -1,6 +1,6 @@
 import type { JSONContent, VoiceReplacementAckStatus, VoiceTranscriptReplacementSourceV4 } from "@threahq/types"
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react"
-import { Mic, Loader2, AlertTriangle, X } from "lucide-react"
+import { Mic, LoaderCircle, TriangleAlert, X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { formatClock } from "@/lib/dates"
@@ -181,9 +181,9 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
               e.stopPropagation()
               dismissNoAudioWarning()
             }}
-            className="pointer-events-auto relative flex select-none items-center gap-1.5 rounded-lg bg-foreground px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-background shadow-lg transition-opacity hover:opacity-90 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150"
+            className="pointer-events-auto relative flex select-none items-center gap-1.5 rounded-control bg-foreground px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-background shadow-lg transition-opacity hover:opacity-90 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150"
           >
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
             <span>{noAudioWarning}</span>
             <X className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
             <span
@@ -196,7 +196,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
       {recording && !polishPillVisible && !noAudioWarning && (
         <span
           className={cn(
-            "pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 select-none rounded-md px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-none whitespace-nowrap",
+            "pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 select-none rounded-control px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-none whitespace-nowrap",
             nearCap ? "bg-destructive text-destructive-foreground" : "bg-muted text-muted-foreground"
           )}
         >
@@ -208,7 +208,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
           {recording && (
             <span
               className={cn(
-                "rounded-md px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-none",
+                "rounded-control px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-none",
                 nearCap ? "bg-destructive text-destructive-foreground" : "bg-muted text-muted-foreground"
               )}
             >
@@ -226,7 +226,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
               setShowOriginal(!showOriginal)
             }}
             className={cn(
-              "pointer-events-auto inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium leading-none shadow-sm transition-colors",
+              "pointer-events-auto inline-flex items-center gap-1 rounded-control border px-2 py-0.5 text-[10px] font-medium leading-none shadow-sm transition-colors",
               showOriginal
                 ? "border-border bg-background text-muted-foreground hover:bg-muted"
                 : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
@@ -248,9 +248,9 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
               e.stopPropagation()
               dismissError()
             }}
-            className="pointer-events-auto relative flex select-none items-center gap-1.5 rounded-lg bg-destructive px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-destructive-foreground shadow-lg ring-1 ring-inset ring-white/15 transition-opacity hover:opacity-90 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150"
+            className="pointer-events-auto relative flex select-none items-center gap-1.5 rounded-control bg-destructive px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-destructive-foreground shadow-lg ring-1 ring-inset ring-white/15 transition-opacity hover:opacity-90 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150"
           >
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
             <span>{error}</span>
             <X className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
             <span
@@ -265,11 +265,11 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             aria-label={actionLabel}
             aria-pressed={state === "recording"}
             className={cn(
-              "h-7 w-7 shrink-0 transition-shadow duration-100",
+              "shrink-0 transition-shadow duration-100",
               recording && "bg-destructive/15 text-destructive",
               className
             )}
@@ -278,7 +278,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
             disabled={disabled || !supported || state === "stopping"}
           >
             {state === "connecting" || state === "stopping" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <LoaderCircle className="h-4 w-4 animate-spin" />
             ) : (
               <Mic className="h-4 w-4" />
             )}

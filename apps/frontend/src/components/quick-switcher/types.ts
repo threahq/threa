@@ -1,6 +1,5 @@
 import type { NavigateFunction } from "react-router-dom"
 import type { StreamMember, User } from "@threahq/types"
-import type { UrgencyLevel } from "@/components/layout/sidebar/types"
 import type { useWorkspaceStreams } from "@/stores/workspace-store"
 
 export type WorkspaceStream = ReturnType<typeof useWorkspaceStreams>[number]
@@ -17,7 +16,6 @@ export interface QuickSwitcherItem {
   onSelect: () => void
   contextMenu?: React.ReactNode
   onLongPress?: () => void
-  urgency?: UrgencyLevel
   unreadCount?: number
   mentionCount?: number
 }

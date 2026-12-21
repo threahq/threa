@@ -14,13 +14,13 @@ import {
   ChevronRight,
   PanelRightClose,
   PanelRightOpen,
-  Loader2,
+  LoaderCircle,
   Play,
   FileText,
   Globe,
-  Code2,
+  CodeXml,
   Eye,
-} from "lucide-react"
+} from "@/components/icons"
 import { TopbarLoadingIndicator } from "@/components/layout/topbar-loading-indicator"
 import { downloadAttachment, copyImage } from "@/lib/image-utils"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -260,7 +260,7 @@ function GalleryMediaContent({
     return (
       <div className="absolute inset-0 flex items-center justify-center p-4">
         <div
-          className="relative max-w-full max-h-full overflow-hidden rounded-lg bg-black shadow-2xl"
+          className="relative max-w-full max-h-full overflow-hidden rounded-surface bg-black shadow-2xl"
           style={{
             aspectRatio: current.aspectRatio,
             width: `min(100%, calc(85dvh * ${current.aspectRatio}))`,
@@ -362,7 +362,7 @@ function GalleryThumbnailContent({ item }: { item: GalleryItem }) {
   if (!sidebarSrc) {
     return (
       <div className="w-full h-20 flex items-center justify-center bg-white/5">
-        <Loader2 className="h-4 w-4 animate-spin text-white/40" />
+        <LoaderCircle className="h-4 w-4 animate-spin text-white/40" />
       </div>
     )
   }
@@ -889,7 +889,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
       ref={actionBarRef}
       data-gallery-chrome=""
       className={cn(
-        "absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-center gap-1 rounded-lg bg-black/55 px-1 py-0.5 shadow-lg backdrop-blur-sm",
+        "absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-center gap-1 rounded-control bg-black/55 px-1 py-0.5 shadow-lg backdrop-blur-sm",
         "transition-opacity duration-200",
         chromeHidden && "pointer-events-none opacity-0"
       )}
@@ -911,7 +911,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
       )}
       {hasProcessedVariant && canDownload ? (
         <DownloadVariantsMenu onProcessed={handleDownloadProcessed} onOriginal={handleDownloadRaw}>
-          <Button variant="ghost" size="icon" className="h-10 w-10 text-white hover:bg-white/20 rounded-full">
+          <Button variant="ghost" size="icon-lg" className="text-white hover:bg-white/20 rounded-full">
             <Download className="h-5 w-5" />
             <span className="sr-only">Download {current?.type}</span>
           </Button>
@@ -921,20 +921,20 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
           {canToggleRaw && (
             <Button
               variant="ghost"
-              size="icon"
-              className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
+              size="icon-lg"
+              className="text-white hover:bg-white/20 rounded-full"
               onClick={() => setRawMode((v) => !v)}
               aria-pressed={rawMode}
             >
-              {rawMode ? <Eye className="h-5 w-5" /> : <Code2 className="h-5 w-5" />}
+              {rawMode ? <Eye className="h-5 w-5" /> : <CodeXml className="h-5 w-5" />}
               <span className="sr-only">{rawMode ? "Show rendered preview" : "Show raw source"}</span>
             </Button>
           )}
           {canDownload && (
             <Button
               variant="ghost"
-              size="icon"
-              className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
+              size="icon-lg"
+              className="text-white hover:bg-white/20 rounded-full"
               onClick={handleDownload}
             >
               {downloadDone ? <Check className="h-5 w-5" /> : <Download className="h-5 w-5" />}
@@ -944,8 +944,8 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
           {canCopy && (
             <Button
               variant="ghost"
-              size="icon"
-              className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
+              size="icon-lg"
+              className="text-white hover:bg-white/20 rounded-full"
               onClick={handleCopy}
             >
               {copyDone ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
@@ -957,20 +957,15 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
       {!isMobile && isMultiple && (
         <Button
           variant="ghost"
-          size="icon"
-          className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
+          size="icon-lg"
+          className="text-white hover:bg-white/20 rounded-full"
           onClick={() => setPanelOpen((v) => !v)}
         >
           {panelOpen ? <PanelRightClose className="h-5 w-5" /> : <PanelRightOpen className="h-5 w-5" />}
           <span className="sr-only">{panelOpen ? "Hide" : "Show"} preview panel</span>
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-10 w-10 text-white hover:bg-white/20 rounded-full"
-        onClick={onClose}
-      >
+      <Button variant="ghost" size="icon-lg" className="text-white hover:bg-white/20 rounded-full" onClick={onClose}>
         <X className="h-5 w-5" />
         <span className="sr-only">Close</span>
       </Button>
@@ -1146,7 +1141,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
                               }}
                               type="button"
                               className={cn(
-                                "relative w-full rounded overflow-hidden border-2 transition-all",
+                                "relative w-full rounded-inline overflow-hidden border-2 transition-all",
                                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                                 i === currentIndex
                                   ? "border-white opacity-100"

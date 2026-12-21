@@ -2,7 +2,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { Link } from "react-router-dom"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { categoryFromMime, isAudioAttachment } from "@threahq/types"
-import { Check, ChevronDown, ChevronUp, Code2, Copy, Download, ExternalLink, Eye, Hash } from "lucide-react"
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  CodeXml,
+  Copy,
+  Download,
+  Eye,
+  ChannelIcon,
+  OpenInAppIcon,
+} from "@/components/icons"
 import {
   attachmentContentUrl,
   attachmentsApi,
@@ -28,6 +38,8 @@ import { formatFileSize } from "@/lib/file-size"
 import { MetaLine } from "@/components/ui/meta-line"
 import { CATEGORY_META } from "./category"
 import { attachmentSource } from "./source-link"
+import { cn } from "@/lib/utils"
+import { surfaceVariants } from "@/components/ui/surface"
 
 interface ExplorerPreviewProps {
   workspaceId: string
@@ -236,7 +248,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
         href={rawUrl}
         target="_blank"
         rel="noreferrer"
-        className="group flex flex-col items-center gap-3 rounded-card border border-transparent px-6 py-5 transition-colors hover:border-border hover:bg-card"
+        className="group flex flex-col items-center gap-3 rounded-surface border border-transparent px-6 py-5 transition-colors hover:border-border hover:bg-card"
       >
         <Icon className="h-8 w-8 text-muted-foreground" />
         <span className="text-xs font-medium text-primary underline-offset-4 group-hover:underline">Open original</span>
@@ -260,7 +272,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
                 item.uploaderName,
                 item.streamSlug && (
                   <>
-                    <Hash className="mr-0.5 inline h-3 w-3 align-[-2px]" />
+                    <ChannelIcon className="mr-0.5 inline h-3 w-3 align-[-2px]" />
                     {item.streamSlug}
                   </>
                 ),
@@ -277,9 +289,9 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
                 <div className="flex items-center gap-1">
                   {isTruncated || expanded ? (
                     <Button
-                      size="sm"
+                      size="xs"
                       variant="ghost"
-                      className="h-6 px-2 text-xs"
+                      className="px-2 text-xs"
                       onClick={() => setExpanded((v) => !v)}
                       aria-expanded={expanded}
                     >
@@ -297,9 +309,9 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
                     </Button>
                   ) : null}
                   <Button
-                    size="sm"
+                    size="xs"
                     variant="ghost"
-                    className="h-6 px-2 text-xs"
+                    className="px-2 text-xs"
                     onClick={handleCopy}
                     aria-label="Copy full extraction"
                   >
@@ -313,7 +325,10 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
               ) : (
                 <pre
                   ref={previewRef}
-                  className="line-clamp-5 whitespace-pre-wrap rounded-card bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80"
+                  className={cn(
+                    surfaceVariants({ kind: "sunken" }),
+                    "line-clamp-5 whitespace-pre-wrap p-3 text-xs leading-relaxed text-foreground/80"
+                  )}
                 >
                   <EmojiText>{stripMarkdownToInline(item.extraction.summary)}</EmojiText>
                 </pre>
@@ -329,29 +344,27 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
 
           <div className="flex flex-wrap gap-2 pt-1">
             {source ? (
-              <Button size="sm" asChild>
+              <Button asChild>
                 <Link to={source.to} onClick={source.onFollow} className="gap-1">
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <OpenInAppIcon className="h-3.5 w-3.5" />
                   {source.kind === "doc" ? "Show in doc" : "Show message"}
                 </Link>
               </Button>
             ) : null}
             {canToggleRaw ? (
               <Button
-                size="sm"
                 variant="outline"
                 onClick={() => setRawMode((v) => !v)}
                 aria-pressed={rawMode}
                 aria-label={rawMode ? "Show rendered preview" : "Show raw source"}
                 className="gap-1"
               >
-                {rawMode ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
+                {rawMode ? <Eye className="h-3.5 w-3.5" /> : <CodeXml className="h-3.5 w-3.5" />}
                 {rawMode ? "Rendered" : "Source"}
               </Button>
             ) : null}
             {rawUrl ? (
               <Button
-                size="sm"
                 variant="outline"
                 className="gap-1"
                 onClick={() => downloadAttachment(workspaceId, item.id, item.filename)}
@@ -362,7 +375,6 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
             ) : null}
             {processedUrl ? (
               <Button
-                size="sm"
                 variant="ghost"
                 className="gap-1"
                 onClick={() =>
@@ -393,7 +405,12 @@ function ExpandedExtract({ item, query }: ExpandedExtractProps) {
     return <p className="text-xs leading-relaxed text-muted-foreground">Couldn't load the full extract.</p>
   }
   return (
-    <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-card bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80">
+    <pre
+      className={cn(
+        surfaceVariants({ kind: "sunken" }),
+        "max-h-[50vh] overflow-y-auto whitespace-pre-wrap p-3 text-xs leading-relaxed text-foreground/80"
+      )}
+    >
       <EmojiText>
         {stripMarkdownToInline(query.data?.fullText ?? query.data?.summary ?? item.extraction?.summary ?? "")}
       </EmojiText>

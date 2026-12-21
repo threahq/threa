@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
-import type { LucideIcon } from "lucide-react"
+import { type LucideIcon } from "@/components/icons"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PagePaneHeader, usePageHeaderFit } from "@/components/panes/page-pane-chrome"
 import { useMeasuredWidth } from "@/hooks/use-element-width"

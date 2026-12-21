@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowDownUp, Check, Compass, Flame, Lock, Search, X } from "lucide-react"
+import { ArrowDownUp, Check, Compass, Flame, Lock, Search, X } from "@/components/icons"
 import { toast } from "sonner"
 import {
   ENCRYPTED_MESSAGE_PREVIEW_LABEL,
@@ -35,7 +35,8 @@ import {
   useWorkspaceUnreadState,
   useWorkspaceUsers,
 } from "@/stores/workspace-store"
-import { STREAM_ICONS, getStreamTypeLabel, resolveDmDisplayName, streamLabel } from "@/lib/streams"
+import { getStreamTypeLabel, resolveDmDisplayName, streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 import { EmojiText } from "@/components/workspace-emoji"
 import {
@@ -227,7 +228,7 @@ function StreamsPageInner({
               replace
               aria-label={`Remove filter: ${rootName ?? "Unknown stream"}`}
               className={cn(
-                buttonVariants({ variant: "secondary", size: "sm" }),
+                buttonVariants({ variant: "secondary", size: "md" }),
                 "h-9 min-w-0 max-w-[40%] shrink gap-1 px-2.5 text-xs"
               )}
             >
@@ -243,7 +244,7 @@ function StreamsPageInner({
                 replace
                 aria-pressed={membership === value}
                 className={cn(
-                  buttonVariants({ variant: membership === value ? "secondary" : "ghost", size: "sm" }),
+                  buttonVariants({ variant: membership === value ? "secondary" : "ghost", size: "md" }),
                   "h-9 shrink-0 px-2.5 text-xs"
                 )}
               >
@@ -252,7 +253,7 @@ function StreamsPageInner({
             ))}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-9 shrink-0 gap-1.5 px-2.5 text-xs" aria-label="Sort">
+                <Button variant="ghost" className="shrink-0 gap-1.5 px-2.5 text-xs" aria-label="Sort">
                   <ArrowDownUp className="h-3.5 w-3.5" />
                   <span className="hidden [@container(min-width:30rem)]:inline">{SORT_LABELS[sort]}</span>
                 </Button>
@@ -351,7 +352,7 @@ function MostActiveCard({
     <li className="py-0.5">
       <Link
         to={`/w/${workspaceId}/s/${row.stream.id}`}
-        className="-mx-2 flex min-w-0 items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted/60"
+        className="-mx-2 flex min-w-0 items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-row-hover"
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium">
           <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -447,7 +448,7 @@ function DirectoryItem({
         <Link
           to={`/w/${workspaceId}/s/${stream.id}`}
           onClick={hover.close}
-          className="flex min-w-0 flex-1 items-start gap-3 rounded-md px-2 py-2.5 hover:bg-muted/60"
+          className="flex min-w-0 flex-1 items-start gap-3 rounded-control px-2 py-2.5 hover:bg-row-hover"
         >
           <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
@@ -480,7 +481,7 @@ function DirectoryItem({
         <Button
           size="sm"
           variant="outline"
-          className="h-7 shrink-0 text-xs"
+          className="shrink-0 text-xs"
           disabled={joinStream.isPending}
           onClick={() => joinStream.mutate(stream.id, { onError: () => toast.error(`Could not join ${name}`) })}
         >

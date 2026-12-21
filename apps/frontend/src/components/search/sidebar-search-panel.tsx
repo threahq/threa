@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import { useNavigate } from "react-router-dom"
-import { ArrowLeft, Brain, Search as SearchIcon } from "lucide-react"
+import { BackIcon, MemoryIcon, Search as SearchIcon } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { SidebarShell } from "@/components/layout/sidebar/sidebar-shell"
 import { StreamLoadingIndicator } from "@/components/loading"
@@ -154,25 +154,25 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 shrink-0 text-muted-foreground"
+                  className="shrink-0 text-muted-foreground"
                   onClick={closeSearch}
                   aria-label="Back to streams"
                 >
-                  <ArrowLeft className="h-4 w-4" />
+                  <BackIcon className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom">Back to streams (esc)</TooltipContent>
             </Tooltip>
             <span className="text-sm font-semibold">Search</span>
             {searchBinding && (
-              <kbd className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <kbd className="ml-auto rounded-inline bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {formatKeyBinding(searchBinding)}
               </kbd>
             )}
           </div>
 
           <div className="px-3 pb-2">
-            <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2.5 transition-all focus-within:border-primary/60 focus-within:shadow-[0_0_0_2px_hsl(var(--primary)/0.06)]">
+            <div className="flex items-center gap-2 rounded-control border border-border bg-background px-2.5 transition-all focus-within:border-primary/60 focus-within:shadow-[0_0_0_2px_hsl(var(--primary)/0.06)]">
               <SearchIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
               <RichInput
                 ref={inputRef}
@@ -227,9 +227,9 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
               <p className="min-w-0 truncate text-[11px] tabular-nums text-muted-foreground">{resultSummary}</p>
               <div className="flex items-center gap-1">
                 {searchText.trim().length > 0 && (
-                  <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" asChild>
+                  <Button variant="ghost" size="xs" className="px-1.5 text-[11px]" asChild>
                     <Link to={exploreHref}>
-                      <Brain className="h-3.5 w-3.5" />
+                      <MemoryIcon className="h-3.5 w-3.5" />
                       Search memory
                     </Link>
                   </Button>
@@ -252,18 +252,18 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
             <div className="px-2 py-6 text-center">
               <p className="text-xs text-muted-foreground/80">Search every message in this workspace.</p>
               <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground/60">
-                Narrow results with <code className="rounded bg-muted px-1">from:@user</code>,{" "}
-                <code className="rounded bg-muted px-1">in:#channel</code>,{" "}
-                <code className="rounded bg-muted px-1">before:2026-01-01</code>
+                Narrow results with <code className="rounded-inline bg-muted px-1">from:@user</code>,{" "}
+                <code className="rounded-inline bg-muted px-1">in:#channel</code>,{" "}
+                <code className="rounded-inline bg-muted px-1">before:2026-01-01</code>
               </p>
             </div>
           )}
 
           {hasQuery && isLoading && !hasResults && (
             <div className="flex flex-col gap-1.5 px-1 py-1">
-              <Skeleton className="h-12 rounded-md" />
-              <Skeleton className="h-12 rounded-md" />
-              <Skeleton className="h-12 rounded-md" />
+              <Skeleton className="h-12 rounded-control" />
+              <Skeleton className="h-12 rounded-control" />
+              <Skeleton className="h-12 rounded-control" />
             </div>
           )}
 

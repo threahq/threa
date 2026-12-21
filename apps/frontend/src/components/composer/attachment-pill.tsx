@@ -1,6 +1,6 @@
 import { useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { Anchor, X } from "lucide-react"
+import { Anchor, X } from "@/components/icons"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
@@ -64,7 +64,7 @@ function PillLeading({
           alt=""
           draggable={false}
           onError={() => setFailed(true)}
-          className="h-5 w-5 rounded object-cover"
+          className="h-5 w-5 rounded-inline object-cover"
         />
       </span>
     )
@@ -113,7 +113,8 @@ export function AttachmentPill({
   referenceCount = 0,
   className,
 }: AttachmentPillProps) {
-  const baseStyles = "relative inline-flex h-8 items-center gap-2 overflow-hidden rounded-md px-3 text-xs select-none"
+  const baseStyles =
+    "relative inline-flex h-8 items-center gap-2 overflow-hidden rounded-control px-3 text-xs select-none"
   const statusStyles = STATUS_STYLES[status]
 
   const showProgress = typeof progress === "number" && progress >= 0 && progress < 1

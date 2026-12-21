@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { AlertCircle } from "lucide-react"
+import { CircleAlert } from "@/components/icons"
 import type { ScheduledMessageView } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
@@ -67,7 +67,7 @@ export function ScheduledItem({ scheduled, workspaceId, onEdit, onCancel, onSend
         <span className="truncate font-medium">{streamName}</span>
         {isFailed && (
           <span className="ml-1 inline-flex items-center gap-1 self-center text-xs text-destructive">
-            <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
             Failed
           </span>
         )}
@@ -103,7 +103,7 @@ export function ScheduledItem({ scheduled, workspaceId, onEdit, onCancel, onSend
     <>
       <div
         className={cn(
-          "group reveal-host flex items-start gap-3 border-b border-border/50 px-4 py-3 hover:bg-muted/40",
+          "group reveal-host flex items-start gap-3 border-b border-border/50 px-4 py-3 hover:bg-row-hover",
           longPress.isPressed && "bg-muted/40"
         )}
         onTouchStart={longPress.handlers.onTouchStart}

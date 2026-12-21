@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
-import { Bell, Bot, Camera, Check, PenLine, UserPlus, X } from "lucide-react"
+import { Bell, BotIcon, Camera, Check, UserPlus, X, ComposeIcon } from "@/components/icons"
 import { useSettings, useSidebar, usePreferencesOptional } from "@/contexts"
 import { usePushNotifications } from "@/hooks/use-push-notifications"
 import { useMeetAriadne } from "@/hooks/use-meet-ariadne"
@@ -118,7 +118,7 @@ export function useGettingStarted({
       tasks.push({
         id: "first-note",
         label: "Write your first note",
-        icon: PenLine,
+        icon: ComposeIcon,
         done: hasWrittenNote,
         onSelect: () => void onCreateScratchpad(),
       })
@@ -126,7 +126,7 @@ export function useGettingStarted({
       tasks.push({
         id: "meet-ariadne",
         label: "Meet Ariadne",
-        icon: Bot,
+        icon: BotIcon,
         done: onboardingStreamId != null,
         onSelect: () => void meetAriadne(),
       })
@@ -193,7 +193,7 @@ export const GettingStarted = memo(function GettingStarted({ state }: { state: G
           type="button"
           aria-label="Dismiss getting started"
           onClick={dismiss}
-          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="rounded-control p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -202,7 +202,7 @@ export const GettingStarted = memo(function GettingStarted({ state }: { state: G
         {tasks.map((task) => (
           <li key={task.id}>
             {task.done ? (
-              <div className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm text-muted-foreground">
                 <Check aria-label="Done" className="h-4 w-4 shrink-0 text-green-600" />
                 <span className="truncate line-through">{task.label}</span>
               </div>
@@ -211,7 +211,7 @@ export const GettingStarted = memo(function GettingStarted({ state }: { state: G
                 type="button"
                 onClick={task.onSelect}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
+                  "flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm",
                   "transition-colors hover:bg-muted"
                 )}
               >

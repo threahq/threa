@@ -47,7 +47,7 @@ export function SettingCheckboxList<T extends string>({
           <li key={item.value}>
             <label
               htmlFor={id}
-              className="-mx-2 flex min-h-11 cursor-pointer items-start gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-transparent motion-reduce:transition-none"
+              className="-mx-2 flex min-h-11 cursor-pointer items-start gap-3 rounded-control px-2 py-2 transition-colors hover:bg-row-hover has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-transparent motion-reduce:transition-none"
             >
               <Checkbox
                 id={id}

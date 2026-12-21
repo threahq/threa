@@ -49,6 +49,12 @@ export const primitiveRestrictedImportPattern = {
   message: "INV-14: wrap the primitive in components/ui and import the wrapper.",
 }
 
+export const lucideRestrictedImportPattern = {
+  regex: "^lucide-react$",
+  message:
+    "Import icons from @/components/icons, which gives each concept one glyph (DESIGN.md, Icons). A new glyph or concept goes there first.",
+}
+
 export const floatingUiRestrictedImportPattern = {
   regex: "^@floating-ui/",
   message:
@@ -87,6 +93,40 @@ function classPattern(regex, message) {
     { selector: `TemplateElement[value.raw=${regex}]`, message },
   ]
 }
+
+const radiusGeometryAllowlist = {
+  "rounded-[1px]": "softens the 8px rotated square that draws a tooltip arrow",
+  "rounded-[2px]":
+    "chart swatches and the conversation strip's segment bar: marks under 10px that 4px would turn into circles",
+  "rounded-[inherit]": "the ScrollArea viewport takes whatever radius its root has",
+}
+
+const RADIUS_SIDES = "(-(t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee))?"
+const RADIUS_ALLOWED = [
+  "none",
+  "full",
+  "inline",
+  "control",
+  "surface",
+  "sheet",
+  ...Object.keys(radiusGeometryAllowlist).map((name) => name.slice("rounded-".length).replace(/[[\]]/g, "\\$&")),
+].join("|")
+
+export const radiusRestrictedSyntax = classPattern(
+  `/(^|[\\s:!])rounded(?!${RADIUS_SIDES}-(${RADIUS_ALLOWED})(?![\\w-]))(?=[\\s-]|$)/`,
+  "Use the radius scale (DESIGN.md §3): rounded-inline for marks in text, rounded-control for controls, rounded-surface for cards and popovers, rounded-sheet for dialogs and drawers, rounded-full for round things. Sides take the same names (rounded-l-control)."
+)
+
+const BUTTON_CLASS_NAME = "JSXOpeningElement[name.name='Button'] > JSXAttribute[name.name='className']"
+const BUTTON_SIZE_CLASS =
+  "/(^|\\s)(\\[@media[^\\]\\s]*\\]:|[\\w\\x2f-]+(\\[[^\\]\\s]*\\])?:)*!?(h|w|size|min-h|max-h)-(?!(auto|full|fit)(?![\\w.-]))([\\w.[]|$)/"
+const BUTTON_SIZE_MESSAGE =
+  "Pick a Button size (xs, sm, md, lg, or icon-xs, icon-sm, icon, icon-lg; DESIGN.md §3) instead of setting its height or width. Every size already has a 44px touch area on coarse pointers."
+
+export const buttonSizeRestrictedSyntax = [
+  { selector: `${BUTTON_CLASS_NAME} Literal[value=${BUTTON_SIZE_CLASS}]`, message: BUTTON_SIZE_MESSAGE },
+  { selector: `${BUTTON_CLASS_NAME} TemplateElement[value.raw=${BUTTON_SIZE_CLASS}]`, message: BUTTON_SIZE_MESSAGE },
+]
 
 export const decorativeStyleRestrictedSyntax = [
   {

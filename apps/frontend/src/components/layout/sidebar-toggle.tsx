@@ -1,4 +1,4 @@
-import { PanelLeft, PanelLeftClose } from "lucide-react"
+import { PanelLeft, PanelLeftClose } from "@/components/icons"
 import { useSidebar } from "@/contexts"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -30,7 +30,6 @@ export function SidebarToggle({ location, className }: SidebarToggleProps) {
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8"
             onClick={togglePinned}
             tabIndex={hidden ? -1 : 0}
             aria-label={willCollapse ? "Collapse sidebar" : "Pin sidebar"}

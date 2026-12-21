@@ -1,4 +1,4 @@
-import { AlertCircle, Filter, Inbox } from "lucide-react"
+import { CircleAlert, Funnel, Inbox } from "@/components/icons"
 import { OUTCOME_KIND_PLURAL } from "@/lib/agent-outcomes/items"
 import { Button } from "@/components/ui/button"
 import type { OutcomesFilters } from "./use-outcomes-url-state"
@@ -14,8 +14,8 @@ interface OutcomesEmptyProps {
 
 const CHROME: Record<EmptyKind, { icon: typeof Inbox; accent: string }> = {
   empty: { icon: Inbox, accent: "bg-primary/10 text-primary" },
-  "filtered-empty": { icon: Filter, accent: "bg-muted text-muted-foreground" },
-  error: { icon: AlertCircle, accent: "bg-destructive/10 text-destructive" },
+  "filtered-empty": { icon: Funnel, accent: "bg-muted text-muted-foreground" },
+  error: { icon: CircleAlert, accent: "bg-destructive/10 text-destructive" },
 }
 
 const FIXED_COPY: Record<"empty" | "error", { title: string; body: string }> = {
@@ -54,7 +54,7 @@ export function OutcomesEmpty({ kind, filters, onClearFilters, onWidenScope }: O
       className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center"
       data-testid="outcomes-empty"
     >
-      <div className={`flex h-12 w-12 items-center justify-center rounded-card ${accent}`}>
+      <div className={`flex h-12 w-12 items-center justify-center rounded-surface ${accent}`}>
         <Icon className="h-5 w-5" aria-hidden />
       </div>
       <div className="space-y-1">
@@ -64,15 +64,11 @@ export function OutcomesEmpty({ kind, filters, onClearFilters, onWidenScope }: O
       {kind === "filtered-empty" ? (
         <div className="flex gap-2">
           {onClearFilters ? (
-            <Button size="sm" variant="outline" onClick={onClearFilters}>
+            <Button variant="outline" onClick={onClearFilters}>
               Clear filters
             </Button>
           ) : null}
-          {onWidenScope ? (
-            <Button size="sm" onClick={onWidenScope}>
-              Search the workspace
-            </Button>
-          ) : null}
+          {onWidenScope ? <Button onClick={onWidenScope}>Search the workspace</Button> : null}
         </div>
       ) : null}
     </div>

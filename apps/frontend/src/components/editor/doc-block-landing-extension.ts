@@ -4,7 +4,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 
 export const BLOCK_HIGHLIGHT_MS = 1500
-export const BLOCK_HIGHLIGHT_CLASS = "rounded-sm bg-primary/10 transition-colors"
+export const BLOCK_HIGHLIGHT_CLASS = "rounded-inline bg-primary/10 transition-colors"
 
 const DocBlockLandingPluginKey = new PluginKey<string | null>("docBlockLanding")
 

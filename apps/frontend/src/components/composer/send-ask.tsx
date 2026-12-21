@@ -84,7 +84,7 @@ export function SendAskRow({
         )}
       </div>
       {alternative && (
-        <Button type="button" variant="ghost" size="sm" className="h-[30px] shrink-0 px-2.5" onClick={onAlternative}>
+        <Button type="button" variant="ghost" size="sm" className="shrink-0 px-2.5" onClick={onAlternative}>
           <FitCopy compact={compact} copy={alternative} />
         </Button>
       )}
@@ -92,7 +92,7 @@ export function SendAskRow({
         ref={primaryRef}
         type="button"
         size="sm"
-        className="h-[30px] shrink-0 gap-1.5 px-3"
+        className="shrink-0 gap-1.5 px-3"
         aria-describedby={questionId}
         onClick={onPrimary}
         onKeyDown={handlePrimaryKeyDown}

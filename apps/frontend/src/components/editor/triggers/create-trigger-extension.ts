@@ -35,7 +35,7 @@ export interface TriggerExtensionOptions<TItem> {
   }
 }
 
-export const pillBaseClassName = "inline rounded px-1 py-0.5"
+export const pillBaseClassName = "inline rounded-inline px-1 py-0.5"
 
 export function definedAttributes(attrs: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(

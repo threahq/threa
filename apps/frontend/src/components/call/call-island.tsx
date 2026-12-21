@@ -1,4 +1,4 @@
-import { Loader2, X } from "lucide-react"
+import { LoaderCircle, X } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useCallLaunch } from "./call-launch-context"
 import { PreJoinGate } from "./pre-join-gate"
@@ -15,19 +15,22 @@ export function MobileCallJoining() {
     <div className={ISLAND_WRAP} style={{ paddingTop: "env(safe-area-inset-top)" }}>
       {isError ? (
         <div
-          className={cn("pointer-events-auto mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl px-4", ISLAND_SURFACE)}
+          className={cn(
+            "pointer-events-auto mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-surface px-4",
+            ISLAND_SURFACE
+          )}
         >
           <PreJoinGate onDark />
         </div>
       ) : (
         <div
           className={cn(
-            "pointer-events-auto mt-1.5 flex items-center gap-2.5 rounded-xl py-2 pl-4 pr-2",
+            "pointer-events-auto mt-1.5 flex items-center gap-2.5 rounded-surface py-2 pl-4 pr-2",
             ISLAND_SURFACE
           )}
           role="status"
         >
-          <Loader2 className="h-4 w-4 animate-spin text-white/75" aria-hidden />
+          <LoaderCircle className="h-4 w-4 animate-spin text-white/75" aria-hidden />
           <span className="text-sm font-medium">Joining…</span>
           <button
             type="button"

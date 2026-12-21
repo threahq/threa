@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { Ban, Bell, BellOff, Check, Layers } from "lucide-react"
+import { Ban, Bell, BellOff, Check } from "@/components/icons"
 import {
   BOARD_SCOPE_STREAM_TYPES,
   MAX_BOARD_SCOPE_STREAMS,
@@ -15,7 +15,7 @@ import { useInputMode } from "@/hooks/use-input-mode"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
 import type { CachedLabel } from "@/hooks/use-labels"
 import { scoreMatch } from "@/lib/match-score"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { toggleExclude, toggleInclude } from "@/components/board/board-filter-params"
 import { BOARD_STREAM_TYPE_LABELS as TYPE_LABELS } from "@/lib/board/stream-type-labels"
 import { cn } from "@/lib/utils"
@@ -80,7 +80,7 @@ export function FilterMenuShell({
           <div className="flex items-center justify-between gap-2 px-4 pt-2">
             <DrawerTitle className="text-base">{title}</DrawerTitle>
             <DrawerClose asChild>
-              <Button variant="ghost" className="h-10 px-3">
+              <Button size="lg" variant="ghost" className="px-3">
                 Done
               </Button>
             </DrawerClose>
@@ -105,14 +105,14 @@ export function FilterMenuShell({
 }
 
 const ICON_TOGGLE_CLASS =
-  "flex shrink-0 items-center justify-center rounded p-1 transition-colors [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+  "flex shrink-0 items-center justify-center rounded-inline p-1 transition-colors [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
 
 function CheckMark({ checked }: { checked: boolean }) {
   return (
     <span
       aria-hidden
       data-state={checked ? "checked" : "unchecked"}
-      className="grid h-4 w-4 shrink-0 place-content-center rounded-sm border border-[hsl(var(--control))] data-[state=checked]:bg-[hsl(var(--control))] data-[state=checked]:text-[hsl(var(--control-foreground))]"
+      className="grid h-4 w-4 shrink-0 place-content-center rounded-inline border border-[hsl(var(--control))] data-[state=checked]:bg-[hsl(var(--control))] data-[state=checked]:text-[hsl(var(--control-foreground))]"
     >
       {checked && <Check className="h-4 w-4" />}
     </span>
@@ -212,7 +212,7 @@ export function BoardScopeOptions({
             return (
               <div
                 key={stream.id}
-                className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-item pr-1 transition-colors hover:bg-muted"
+                className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-control pr-1 transition-colors hover:bg-muted"
               >
                 <button
                   type="button"
@@ -252,12 +252,7 @@ export function BoardScopeOptions({
       </div>
       {(scopeStreamIds.length > 0 || excludeStreamIds.length > 0) && (
         <div className="flex justify-end border-t p-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="[@media(pointer:coarse)]:h-10"
-            onClick={() => onStreamFilterChange([], [])}
-          >
+          <Button variant="ghost" onClick={() => onStreamFilterChange([], [])}>
             Clear streams
           </Button>
         </div>
@@ -290,11 +285,11 @@ export function BoardTypeOptions({ scopeStreamTypes, excludeStreamTypes, onTypeF
       {BOARD_SCOPE_STREAM_TYPES.map((type) => {
         const checked = included.has(type)
         const vetoed = excluded.has(type)
-        const Icon = STREAM_ICONS[type] || Layers
+        const Icon = STREAM_ICONS[type]
         return (
           <div
             key={type}
-            className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-item pr-1 transition-colors hover:bg-muted"
+            className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-control pr-1 transition-colors hover:bg-muted"
           >
             <button
               type="button"
@@ -378,7 +373,7 @@ export function BoardLabelOptions({
             return (
               <div
                 key={label.id}
-                className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-item pr-1 transition-colors hover:bg-muted"
+                className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-control pr-1 transition-colors hover:bg-muted"
               >
                 <button
                   type="button"
@@ -415,12 +410,7 @@ export function BoardLabelOptions({
       </div>
       {(scopeLabelIds.length > 0 || excludeLabelIds.length > 0) && (
         <div className="flex justify-end border-t p-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="[@media(pointer:coarse)]:h-10"
-            onClick={() => onLabelFilterChange([], [])}
-          >
+          <Button variant="ghost" onClick={() => onLabelFilterChange([], [])}>
             Clear labels
           </Button>
         </div>

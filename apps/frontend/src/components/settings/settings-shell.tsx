@@ -12,8 +12,7 @@ import {
   type RefObject,
 } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, ChevronRight, Hash, Search, X } from "lucide-react"
-import type { LucideIcon } from "lucide-react"
+import { BackIcon, ChevronRight, ChannelIcon, Search, X, type LucideIcon } from "@/components/icons"
 import { ResponsiveDialogTitle } from "@/components/ui/responsive-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -23,7 +22,7 @@ import { getEffectiveKeyBinding, matchesKeyBinding } from "@/lib/keyboard-shortc
 import { useIsMobile } from "@/hooks/use-mobile"
 import { SETTINGS_PAGE_CONFIG, settingResultTrail, type SettingSearchResult } from "./settings-registry"
 import { SETTING_GROUP_BAND_CLASS, SettingBadge, SettingScopeBadges } from "./setting-primitives"
-import { SETTING_LEGIBLE_MUTED, SETTING_NOTE_TEXT } from "./setting-text"
+import { SETTING_ICON_BUTTON, SETTING_LEGIBLE_MUTED, SETTING_NOTE_TEXT } from "./setting-text"
 import { useSettingsLinkHistory, type SettingsLinkHistory } from "./settings-link-history"
 
 export const SETTINGS_WINDOW_CLASSNAMES = {
@@ -48,13 +47,7 @@ export function useSettingsSingleColumn(): boolean {
 
 function SettingsCloseButton({ onClose }: { onClose: () => void }) {
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="h-11 w-11 shrink-0 sm:h-9 sm:w-9 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-      onClick={onClose}
-      aria-label="Close settings"
-    >
+    <Button variant="ghost" size="icon" className={SETTING_ICON_BUTTON} onClick={onClose} aria-label="Close settings">
       <X className="h-5 w-5 sm:h-4 sm:w-4" />
     </Button>
   )
@@ -78,7 +71,7 @@ function PageAccessChip({ access, id }: { access: SettingsPageAccess; id?: strin
 }
 
 const NAV_ROW_CLASSNAME =
-  "flex min-h-7 items-center gap-2.5 rounded-md px-2 text-sm outline-none transition-colors scroll-my-8 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+  "flex min-h-7 items-center gap-2.5 rounded-control px-2 text-sm outline-none transition-colors scroll-my-8 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
 
 export function SettingsNavLink({
   href,
@@ -168,7 +161,7 @@ function SettingsIndexRow({ item, history }: { item: SettingsIndexItem; history:
       to={href}
       state={history.state}
       aria-describedby={access ? accessId : undefined}
-      className="-mx-2 flex h-full min-h-12 items-start gap-3 rounded-md px-2 py-2.5 outline-none hover:bg-muted/60 active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:py-2"
+      className="-mx-2 flex h-full min-h-12 items-start gap-3 rounded-control px-2 py-2.5 outline-none hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:py-2"
     >
       <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground sm:h-4 sm:w-4" aria-hidden />
       <span className="min-w-0 flex-1">
@@ -188,8 +181,8 @@ export function SettingsPageSkeleton() {
   return (
     <div className="space-y-3" aria-busy="true">
       <Skeleton className="h-4 w-32" />
-      <Skeleton className="h-24 w-full rounded-lg" />
-      <Skeleton className="h-24 w-full rounded-lg" />
+      <Skeleton className="h-24 w-full rounded-surface" />
+      <Skeleton className="h-24 w-full rounded-surface" />
     </div>
   )
 }
@@ -269,7 +262,7 @@ export function SettingsSearch({
             onQueryChange("")
             inputRef.current?.focus()
           }}
-          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-control text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>
@@ -380,7 +373,7 @@ function SettingsSearchOption({
   value: string | undefined
   onPicked: () => void
 }) {
-  const Icon = result.target.kind === "settings" ? SETTINGS_PAGE_CONFIG[result.target.tab].icon : Hash
+  const Icon = result.target.kind === "settings" ? SETTINGS_PAGE_CONFIG[result.target.tab].icon : ChannelIcon
   return (
     <li role="presentation" className="border-t first:border-t-0">
       <Link
@@ -391,7 +384,7 @@ function SettingsSearchOption({
         to={href}
         state={history.state}
         onClick={onPicked}
-        className="-mx-2 flex min-h-11 items-start gap-3 rounded-md px-2 py-3 outline-none transition-colors hover:bg-muted/60 aria-selected:bg-muted"
+        className="-mx-2 flex min-h-11 items-start gap-3 rounded-control px-2 py-3 outline-none transition-colors hover:bg-row-hover aria-selected:bg-muted"
       >
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="min-w-0 flex-1">
@@ -578,9 +571,9 @@ export function SettingsMobileLayout({
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
       <header className="flex items-center gap-1 border-b px-2 pb-2 pt-3 sm:pt-2">
         {back ? (
-          <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" asChild>
+          <Button variant="ghost" size="icon-lg" className="shrink-0" asChild>
             <Link to={back.href} aria-label={back.label} onClick={back.onClick}>
-              <ArrowLeft className="h-5 w-5" />
+              <BackIcon className="h-5 w-5" />
             </Link>
           </Button>
         ) : (

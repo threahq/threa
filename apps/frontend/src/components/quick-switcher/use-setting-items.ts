@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { Hash } from "lucide-react"
+import { ChannelIcon } from "@/components/icons"
 import type { SettingsTab } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts"
 import { SETTINGS_PAGE_CONFIG, searchSettings, settingResultTrail } from "@/components/settings/settings-registry"
@@ -47,7 +47,7 @@ export function useSettingItems({
           description: [values[result.id as keyof typeof values], settingResultTrail(result)]
             .filter(Boolean)
             .join(", "),
-          icon: target.kind === "settings" ? SETTINGS_PAGE_CONFIG[target.tab].icon : Hash,
+          icon: target.kind === "settings" ? SETTINGS_PAGE_CONFIG[target.tab].icon : ChannelIcon,
           group: "Settings",
           onSelect: () => {
             closeDialog()

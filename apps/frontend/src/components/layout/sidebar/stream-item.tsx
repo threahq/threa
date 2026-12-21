@@ -2,17 +2,16 @@ import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "reac
 import {
   Check,
   FolderPlus,
-  Hash,
+  ChannelIcon,
   Link2,
-  ListChecks,
-  Loader2,
+  AgendaIcon,
+  LoaderCircle,
   Lock,
-  MessageSquareText,
   Paperclip,
-  Settings,
+  SettingsIcon,
   Tag,
   Users,
-} from "lucide-react"
+} from "@/components/icons"
 import { Link } from "react-router-dom"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { LabelPicker } from "@/components/labels/label-picker"
@@ -34,7 +33,7 @@ import { useSidebarRowOpeners } from "./sidebar-row-openers"
 import { cn } from "@/lib/utils"
 import { EmojiText } from "@/components/workspace-emoji"
 import { streamLabel } from "@/lib/streams"
-import { GuestPublicIcon, streamTypeVisual, VISIBILITY_LABELS } from "@/lib/stream-visuals"
+import { GuestPublicIcon, STREAM_ICONS, streamTypeVisual, VISIBILITY_LABELS } from "@/lib/stream-visuals"
 import { copyStreamLink } from "@/lib/stream-links"
 import { BADGE_CONFIG } from "./config"
 import {
@@ -64,6 +63,9 @@ import { ScratchpadItem } from "./scratchpad-item"
 import { useStreamRowPick } from "./stream-pick"
 import { StreamHoverCard, useSidebarHoverIntent } from "./stream-hover-card"
 import type { UnreadReactionSignal } from "@/sync/unread-counters"
+import { Dot } from "@/components/ui/dot"
+
+const ThreadGlyph = STREAM_ICONS[StreamTypes.THREAD]
 
 export function InboxRowClearButton({ onClear, keyHint }: { onClear: () => void; keyHint?: string }) {
   return (
@@ -78,7 +80,7 @@ export function InboxRowClearButton({ onClear, keyHint }: { onClear: () => void;
           }}
           aria-label="Settle"
           data-reveal-over
-          className="reveal-actions-hover-only absolute right-9 top-1 z-10 flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
+          className="reveal-actions-hover-only absolute right-9 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-control hover:bg-muted"
         >
           <Check className="h-3.5 w-3.5" />
         </button>
@@ -134,8 +136,8 @@ interface StreamItemAvatarProps {
   className: string
   avatarUrl?: string
   avatarAlt?: string
-  badge?: { icon: typeof Hash; color: string } | null
-  decoration?: { icon: typeof Hash; color: string; ariaLabel?: string } | null
+  badge?: { icon: typeof ChannelIcon; color: string } | null
+  decoration?: { icon: typeof ChannelIcon; color: string; ariaLabel?: string } | null
   agentActive?: boolean
   callActive?: boolean
   dense?: boolean
@@ -150,7 +152,7 @@ export function AgentActivityDot() {
       aria-label="Agent working"
       className="absolute -top-1 -right-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background"
     >
-      <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold" />
+      <Dot kind="agent" />
     </span>
   )
 }
@@ -162,7 +164,7 @@ export function CallActivityDot() {
       aria-label="Call in progress"
       className="absolute -top-1 -right-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background"
     >
-      <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
+      <Dot kind="live" />
     </span>
   )
 }
@@ -170,7 +172,7 @@ export function CallActivityDot() {
 export function AgentActivityPreviewLine({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-1.5 text-xs text-primary">
-      <Loader2 aria-hidden className="h-3 w-3 shrink-0 animate-spin" />
+      <LoaderCircle aria-hidden className="h-3 w-3 shrink-0 animate-spin" />
       <span className="truncate">{label}</span>
     </div>
   )
@@ -197,7 +199,7 @@ export function StreamItemAvatar({
   const sticker = reaction && (
     <ReactionSticker workspaceId={workspaceId} reaction={reaction} placement="icon" compact={dense} />
   )
-  const tileSize = dense ? "w-5 h-5 rounded-md [&>svg]:h-3 [&>svg]:w-3" : "w-8 h-8 rounded-lg"
+  const tileSize = dense ? "w-5 h-5 rounded-inline [&>svg]:h-3 [&>svg]:w-3" : "w-8 h-8 rounded-control"
   let slot = null
   if (callActive) slot = <CallActivityDot />
   else if (agentActive) slot = <AgentActivityDot />
@@ -205,10 +207,10 @@ export function StreamItemAvatar({
   if (badge && avatarUrl) {
     return (
       <div className={cn(tileSize, "flex items-center justify-center flex-shrink-0 relative bg-muted")}>
-        <MessageSquareText className="h-3.5 w-3.5 text-muted-foreground" />
-        <Avatar className="absolute -top-1 -left-1 h-3.5 w-3.5 rounded-full border border-border">
+        <ThreadGlyph className="h-3.5 w-3.5 text-muted-foreground" />
+        <Avatar kind="person" className="absolute -top-1 -left-1 h-3.5 w-3.5 border border-border">
           <AvatarImage src={avatarUrl} alt={avatarAlt ?? "User avatar"} />
-          <AvatarFallback className="rounded-full text-[6px]">
+          <AvatarFallback className="text-[6px]">
             <badge.icon className="h-2 w-2" />
           </AvatarFallback>
         </Avatar>
@@ -221,13 +223,13 @@ export function StreamItemAvatar({
   let content = icon
   if (avatarUrl) {
     content = (
-      <Avatar className={dense ? "h-5 w-5 rounded-md" : "h-8 w-8 rounded-lg"}>
+      <Avatar kind="person" className={dense ? "h-5 w-5" : "h-8 w-8"}>
         <AvatarImage src={avatarUrl} alt={avatarAlt ?? "User avatar"} />
-        <AvatarFallback className={dense ? "rounded-md" : "rounded-lg"}>{icon}</AvatarFallback>
+        <AvatarFallback>{icon}</AvatarFallback>
       </Avatar>
     )
   } else if (badge) {
-    content = <MessageSquareText className="h-3.5 w-3.5 text-muted-foreground" />
+    content = <ThreadGlyph className="h-3.5 w-3.5 text-muted-foreground" />
   }
 
   return (
@@ -255,7 +257,15 @@ export function StreamItemAvatar({
   )
 }
 
-function AvatarDecoration({ icon: Icon, color, ariaLabel }: { icon: typeof Hash; color: string; ariaLabel?: string }) {
+function AvatarDecoration({
+  icon: Icon,
+  color,
+  ariaLabel,
+}: {
+  icon: typeof ChannelIcon
+  color: string
+  ariaLabel?: string
+}) {
   return (
     <div
       aria-label={ariaLabel}
@@ -390,7 +400,7 @@ export function StreamItem({
           {
             id: "settings",
             label: "Settings",
-            icon: Settings,
+            icon: SettingsIcon,
             onSelect: () => openStreamSettings(stream.id),
           },
           ...(hasMembers
@@ -420,7 +430,7 @@ export function StreamItem({
           {
             id: "view-outcomes",
             label: "Agent agenda…",
-            icon: ListChecks,
+            icon: AgendaIcon,
             onSelect: () => openOutcomes({ streamIds: [stream.id] }),
           },
           {
@@ -557,8 +567,8 @@ export function StreamItem({
               data-swipe-follow
               style={swipe.isSwiping ? { transform: "translateX(var(--swipe-x))" } : undefined}
               className={cn(
-                "flex items-stretch rounded-lg text-sm transition-colors",
-                isActive ? "bg-primary/10" : "hover:bg-muted/50",
+                "flex items-stretch rounded-control text-sm transition-colors",
+                isActive ? "bg-primary/10" : "hover:bg-row-hover",
                 isTouchInput && canOpenDrawer && "select-none",
                 longPress.isPressed && "opacity-70 transition-opacity duration-100"
               )}

@@ -89,7 +89,7 @@ describe("MarkdownContent", () => {
 
     it("chips a bare slug only when it names someone in the roster", () => {
       renderPointer("Ping @pierre and @nobody in #general and #nowhere")
-      expect(screen.getByText("@pierre")).toHaveClass("rounded")
+      expect(screen.getByText("@pierre")).toHaveClass("rounded-inline")
       expect(screen.getByRole("link", { name: "#general" })).toHaveAttribute("href", "/w/ws_1/s/stream_1")
       expect(screen.queryByText("@nobody")).not.toBeInTheDocument()
       expect(screen.queryByText("#nowhere")).not.toBeInTheDocument()

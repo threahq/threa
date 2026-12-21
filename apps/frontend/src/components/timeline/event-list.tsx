@@ -15,7 +15,7 @@ import { getCommandId, isOwnCommandEvent } from "./command-grouping"
 import type { SubagentThreadRun } from "@/lib/subagent-display"
 import { useSocket, useCoordinatedLoading } from "@/contexts"
 import { useStopAgentSession, useIsNewMessage, type NewMessageFlash } from "@/hooks"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { EventItem } from "./event-item"
 import type { RunFold, RunFoldStore } from "./run-fold"
 import { RunFoldProvider } from "./run-fold-context"
@@ -760,7 +760,7 @@ function TimelineItemContentImpl({ item, ctx, deferSecondaryHydration }: Timelin
           aria-label="Loading missed messages"
           className="flex h-8 items-center gap-2 px-timeline-gutter text-xs text-muted-foreground"
         >
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
           <span>Loading {item.missingCount === 1 ? "a missed message" : `${item.missingCount} missed messages`}…</span>
         </div>
       )}

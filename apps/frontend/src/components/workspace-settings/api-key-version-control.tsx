@@ -1,5 +1,5 @@
 import { API_VERSIONS, CURRENT_API_VERSION } from "@threahq/types"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown } from "@/components/icons"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,7 +28,7 @@ export function ApiKeyVersionControl({ apiVersion, onChange, disabled }: ApiKeyV
       <DropdownMenuTrigger
         disabled={disabled}
         className={cn(
-          "inline-flex min-h-11 items-center gap-1 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:min-h-0 [@media(pointer:coarse)]:min-h-11",
+          "inline-flex min-h-11 items-center gap-1 rounded-inline text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none sm:min-h-0 [@media(pointer:coarse)]:min-h-11",
           SETTING_NOTE_TEXT
         )}
       >

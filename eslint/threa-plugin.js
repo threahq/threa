@@ -57,10 +57,13 @@ import noDeprecatedTag from "./rules/no-deprecated-tag.js"
 
 export {
   aiProviderImportRestriction,
+  buttonSizeRestrictedSyntax,
   decorativeStyleRestrictedSyntax,
   dotenvRestrictedImportPattern,
   floatingUiRestrictedImportPattern,
+  lucideRestrictedImportPattern,
   primitiveRestrictedImportPattern,
+  radiusRestrictedSyntax,
 } from "./patterns.js"
 export { componentApiCallAllowlist } from "./allowlists/no-component-api-calls.js"
 export { errorStatusResponseAllowlist } from "./allowlists/no-error-status-response.js"

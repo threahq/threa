@@ -10,7 +10,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { Hash, Loader2 } from "lucide-react"
+import { ChannelIcon, LoaderCircle } from "@/components/icons"
 import { ChannelSlugInput } from "@/components/stream-settings/channel-slug-input"
 import { VisibilityPicker } from "@/components/ui/visibility-picker"
 import { UserPicker } from "./user-picker"
@@ -28,8 +28,8 @@ function ChannelDialogHeader() {
     <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4">
       <ResponsiveDialogHeader>
         <div className="flex items-center gap-2.5">
-          <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10">
-            <Hash className="h-4.5 w-4.5 text-primary" />
+          <div className="flex items-center justify-center h-9 w-9 rounded-control bg-primary/10">
+            <ChannelIcon className="h-4.5 w-4.5 text-primary" />
           </div>
           <div>
             <ResponsiveDialogTitle className="text-base">Create a channel</ResponsiveDialogTitle>
@@ -107,13 +107,13 @@ function DialogActions({
 }) {
   return (
     <div className="border-t border-border px-4 sm:px-6 py-4 flex items-center justify-end gap-2 bg-muted/30">
-      <Button variant="outline" size="sm" onClick={onCancel}>
+      <Button variant="outline" onClick={onCancel}>
         Cancel
       </Button>
-      <Button size="sm" onClick={onSubmit} disabled={!canSubmit} className="min-w-[120px]">
+      <Button onClick={onSubmit} disabled={!canSubmit} className="min-w-[120px]">
         {isPending ? (
           <>
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
             Creating...
           </>
         ) : (

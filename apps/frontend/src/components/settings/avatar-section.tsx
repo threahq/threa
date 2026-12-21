@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { useUploadAvatar, useRemoveAvatar } from "@/hooks"
@@ -57,13 +57,13 @@ export function AvatarSection({ workspaceId, userName, avatarUrl }: AvatarSectio
   return (
     <div className="flex items-center gap-4">
       <div className="relative shrink-0">
-        <Avatar className="h-16 w-16">
+        <Avatar kind="person" className="h-16 w-16">
           {imageUrl && <AvatarImage src={imageUrl} alt="" />}
           <AvatarFallback className="text-lg">{getInitials(userName)}</AvatarFallback>
         </Avatar>
         {uploading && (
           <div className="absolute inset-0 flex items-center justify-center rounded-full bg-background/60">
-            <Loader2 className="h-6 w-6 animate-spin motion-reduce:animate-none" aria-hidden />
+            <LoaderCircle className="h-6 w-6 animate-spin motion-reduce:animate-none" aria-hidden />
           </div>
         )}
       </div>
@@ -79,7 +79,6 @@ export function AvatarSection({ workspaceId, userName, avatarUrl }: AvatarSectio
         />
         <Button
           variant="outline"
-          size="sm"
           className={cn("flex-1", SETTING_CONTROL_HEIGHT)}
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
@@ -90,7 +89,6 @@ export function AvatarSection({ workspaceId, userName, avatarUrl }: AvatarSectio
         {avatarUrl && (
           <Button
             variant="ghost"
-            size="sm"
             onClick={handleRemove}
             disabled={uploading || removeAvatar.isPending}
             className={cn("text-muted-foreground", SETTING_CONTROL_HEIGHT)}

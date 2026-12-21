@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { Loader2, Search } from "lucide-react"
+import { LoaderCircle, Search } from "@/components/icons"
 import { toast } from "sonner"
 import {
   categoryFromMime,
@@ -80,7 +80,7 @@ export function AttachExistingDialog({ workspaceId, personaId, open, onOpenChang
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange} disableSnapPoints>
       <ResponsiveDialogContent
-        desktopClassName="overflow-hidden p-0 gap-0 shadow-lg sm:!fixed sm:!top-[12%] sm:!translate-y-0 sm:!flex sm:!flex-col sm:max-w-[560px] sm:rounded-2xl sm:!h-[70vh]"
+        desktopClassName="overflow-hidden p-0 gap-0 shadow-lg sm:!fixed sm:!top-[12%] sm:!translate-y-0 sm:!flex sm:!flex-col sm:max-w-[560px] sm:rounded-sheet sm:!h-[70vh]"
         drawerClassName="overflow-hidden p-0 h-[85dvh]"
         hideCloseButton
       >
@@ -109,7 +109,7 @@ export function AttachExistingDialog({ workspaceId, personaId, open, onOpenChang
                 className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-background/60 text-sm text-muted-foreground"
                 data-testid="attach-existing-pending"
               >
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />
                 Attaching…
               </div>
             )}

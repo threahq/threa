@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Bot, Cog, SlidersHorizontal } from "lucide-react"
+import { BotIcon, Cpu, Gauge } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { MetaLine } from "@/components/ui/meta-line"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -56,11 +56,11 @@ export function UsageSplitCard({
           </div>
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm bg-primary" />
+              <span className="h-2 w-2 rounded-inline bg-primary" />
               Assistant
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm bg-foreground/60" />
+              <span className="h-2 w-2 rounded-inline bg-foreground/60" />
               System
             </span>
           </div>
@@ -69,7 +69,7 @@ export function UsageSplitCard({
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Bot className="h-3.5 w-3.5" />
+              <BotIcon className="h-3.5 w-3.5" />
               Assistant
             </div>
             <div className="text-xl font-semibold tabular-nums">{formatCurrency(assistantCost)}</div>
@@ -77,7 +77,7 @@ export function UsageSplitCard({
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Cog className="h-3.5 w-3.5" />
+              <Cpu className="h-3.5 w-3.5" />
               System
             </div>
             <div className="text-xl font-semibold tabular-nums">{formatCurrency(systemCost)}</div>
@@ -160,7 +160,7 @@ export function TopSpendersCard({
             placeholder="Set limits for another member"
             searchPlaceholder="Search members"
             emptyMessage="No members found."
-            triggerIcon={SlidersHorizontal}
+            triggerIcon={Gauge}
             className="mt-2 h-8 w-full text-xs"
           />
         )
@@ -168,7 +168,7 @@ export function TopSpendersCard({
     >
       {items.length === 0 ? (
         <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">
-          <Bot className="h-6 w-6 text-muted-foreground/60" />
+          <BotIcon className="h-6 w-6 text-muted-foreground/60" />
           <div className="text-sm text-muted-foreground">No assistant usage yet this cycle</div>
         </div>
       ) : (
@@ -197,11 +197,10 @@ export function TopSpendersCard({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8"
                         aria-label={`Edit AI limits for ${item.name}`}
                         onClick={() => setEditingUserId(item.userId)}
                       >
-                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        <Gauge className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   </div>

@@ -1,13 +1,14 @@
 import { useMemo } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { Layers, Tag } from "lucide-react"
+import { Tag } from "@/components/icons"
 import {
   useWorkspaceDmPeers,
   useWorkspaceLabels,
   useWorkspaceStreams,
   useWorkspaceUsers,
 } from "@/stores/workspace-store"
-import { resolveStreamName, STREAM_ICONS } from "@/lib/streams"
+import { resolveStreamName } from "@/lib/streams"
+import { streamTypeIcon } from "@/lib/stream-visuals"
 import { FilterChip } from "@/components/board/board-filter-pickers"
 import { BOARD_STREAM_TYPE_LABELS } from "@/lib/board/stream-type-labels"
 import type { BoardViewSelection } from "@/lib/board/filter-state"
@@ -43,7 +44,7 @@ export function BoardActiveFilterChips({
 
   const streamName = (id: string) => resolveStreamName(id, { streams, users, dmPeers }, "sidebar") ?? "Unknown stream"
   const labelName = (id: string) => labelById.get(id)?.name ?? "Unknown label"
-  const streamIcon = (id: string) => STREAM_ICONS[streamById.get(id)?.type ?? "channel"] ?? Layers
+  const streamIcon = (id: string) => streamTypeIcon(streamById.get(id)?.type ?? "channel")
 
   return (
     <>
@@ -69,7 +70,7 @@ export function BoardActiveFilterChips({
       {selection.scopeStreamTypes.map((type) => (
         <FilterChip
           key={`is-${type}`}
-          icon={STREAM_ICONS[type] ?? Layers}
+          icon={streamTypeIcon(type)}
           label={BOARD_STREAM_TYPE_LABELS[type]}
           onRemove={() => remove(BOARD_TYPE_PARAM, type)}
           removeLabel={`Remove ${BOARD_STREAM_TYPE_LABELS[type]} from the board scope`}
@@ -78,7 +79,7 @@ export function BoardActiveFilterChips({
       {selection.excludeStreamTypes.map((type) => (
         <FilterChip
           key={`not-is-${type}`}
-          icon={STREAM_ICONS[type] ?? Layers}
+          icon={streamTypeIcon(type)}
           label={BOARD_STREAM_TYPE_LABELS[type]}
           excluded
           onRemove={() => remove(BOARD_EXCLUDE_TYPE_PARAM, type)}

@@ -23,7 +23,8 @@ import {
   registerDeviceBiometric,
   type PrfRegistration,
 } from "@/lib/crypto/webauthn-device-key"
-import { Fingerprint } from "lucide-react"
+import { FingerprintPattern, TriangleAlert } from "@/components/icons"
+import { Notice } from "@/components/ui/notice"
 
 interface PassphraseSetupModalProps {
   open: boolean
@@ -176,13 +177,13 @@ export function PassphraseSetupModal({
         </ResponsiveDialogHeader>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <ResponsiveDialogBody className="space-y-4 py-4">
-            <div className="rounded-md bg-destructive/10 p-3 text-xs text-destructive">
+            <Notice tone="danger" icon={TriangleAlert}>
               <p className="font-medium">Save your passphrase now — there is no recovery.</p>
               <p className="mt-1 text-destructive/90">
                 Store it in a password manager, or write it down somewhere safe. No one can reset it for you: if you
                 forget it, everything in your encrypted scratchpads becomes permanently unreadable.
               </p>
-            </div>
+            </Notice>
 
             <div className="space-y-2">
               <Label htmlFor="e2e-passphrase">Passphrase</Label>
@@ -269,19 +270,18 @@ export function PassphraseSetupModal({
                     </Label>
                     {biometric ? (
                       <p className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
-                        <Fingerprint className="h-3.5 w-3.5" />
+                        <FingerprintPattern className="h-3.5 w-3.5" />
                         Biometric unlock enabled for this device.
                       </p>
                     ) : (
                       <Button
                         type="button"
                         variant="outline"
-                        size="sm"
                         className="gap-1.5"
                         disabled={registeringBiometric || submitting}
                         onClick={handleSetupBiometric}
                       >
-                        <Fingerprint className="h-4 w-4" />
+                        <FingerprintPattern className="h-4 w-4" />
                         {registeringBiometric ? "Waiting…" : "Set up biometric unlock"}
                       </Button>
                     )}
@@ -291,10 +291,16 @@ export function PassphraseSetupModal({
             )}
           </ResponsiveDialogBody>
           <ResponsiveDialogFooter className="gap-2 px-6 pb-6">
-            <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)} disabled={submitting}>
+            <Button
+              size="lg"
+              type="button"
+              variant="ghost"
+              onClick={() => handleOpenChange(false)}
+              disabled={submitting}
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button size="lg" type="submit" disabled={!canSubmit}>
               {submitting ? "Setting up…" : "Enable encryption"}
             </Button>
           </ResponsiveDialogFooter>

@@ -3,18 +3,18 @@ import {
   Archive,
   ArchiveRestore,
   BookOpen,
-  Bot,
+  BotIcon,
   CalendarDays,
   Check,
   Copy,
-  ExternalLink,
-  Hash,
+  ChannelIcon,
   Lock,
   MessageSquareQuote,
-  Pencil,
+  EditIcon,
   Trash2,
-  UserRound,
-} from "lucide-react"
+  UserIcon,
+  OpenInAppIcon,
+} from "@/components/icons"
 import { Link } from "react-router-dom"
 import { MEMO_ABSTRACT_MAX_CHARS, MEMO_TITLE_MAX_CHARS, MemoScopes, type Memo, type StreamType } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -40,6 +40,8 @@ import { buildMemoLink } from "@/lib/memo-url"
 import { streamFallbackLabel } from "@/lib/streams"
 import { getKnowledgeConfig, memoLabel } from "@/lib/memo-display"
 import type { MemoExplorerDetail, MemoExplorerStreamRef, MemoUpdateRequest } from "@/api"
+import { Meta } from "@/components/ui/meta"
+import { surfaceVariants } from "@/components/ui/surface"
 
 export interface MemoEditControls {
   onSave: (fields: MemoUpdateRequest) => Promise<void>
@@ -125,7 +127,7 @@ function OwnerAndDueDate({ memo, size }: { memo: Memo; size: "sm" | "xs" }) {
     >
       {memo.ownerUserId && (
         <span className="inline-flex min-w-0 items-center gap-1">
-          <UserRound className={iconClass} aria-hidden="true" />
+          <UserIcon className={iconClass} aria-hidden="true" />
           <span className="sr-only">Owner:</span>
           <span className="min-w-0 truncate">{getActorName(memo.ownerUserId, "user")}</span>
         </span>
@@ -250,10 +252,10 @@ function MemoEditForm({
       </div>
 
       <div className="flex items-center gap-2">
-        <Button size="sm" onClick={handleSave} disabled={!canSave}>
+        <Button onClick={handleSave} disabled={!canSave}>
           Save
         </Button>
-        <Button size="sm" variant="ghost" onClick={onDone} disabled={controls.isMutating}>
+        <Button variant="ghost" onClick={onDone} disabled={controls.isMutating}>
           Cancel
         </Button>
       </div>
@@ -262,22 +264,12 @@ function MemoEditForm({
 }
 
 export function AgentAuthoredBadge({ personaName }: { personaName?: string | null }) {
-  return (
-    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-      <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-      {personaName ? `Captured by ${personaName}` : "AI-captured"}
-    </span>
-  )
+  return <Meta icon={BotIcon}>{personaName ? `Captured by ${personaName}` : "AI-captured"}</Meta>
 }
 
 function MemoStatusBadge({ status }: { status: string }) {
   if (status === "archived") {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-        Archived
-      </span>
-    )
+    return <Meta icon={Archive}>Archived</Meta>
   }
   if (status === "superseded") {
     return <span className="text-xs text-muted-foreground">Superseded</span>
@@ -320,7 +312,7 @@ function CopyMemoLinkButton({ workspaceId, memoId }: { workspaceId: string; memo
     <Button
       size="sm"
       variant="ghost"
-      className={cn("h-7 gap-1.5 px-2 text-xs", copied && "text-emerald-500")}
+      className={cn("gap-1.5 px-2 text-xs", copied && "text-emerald-500")}
       onClick={() => void handleCopy()}
       aria-label={copied ? "Copy link, copied" : undefined}
     >
@@ -358,7 +350,7 @@ export function MemoDetailContent({
           <Skeleton className="h-8 w-3/4" />
           <Skeleton className="h-16 w-full" />
         </div>
-        <Skeleton className="h-32 w-full rounded-lg" />
+        <Skeleton className="h-32 w-full rounded-surface" />
       </div>
     )
   }
@@ -386,12 +378,7 @@ export function MemoDetailContent({
             <ActionItemMeta memo={data.memo} />
             <span className="text-xs text-muted-foreground">{memoLabel(data.memo.memoType)}</span>
             <MemoStatusBadge status={data.memo.status} />
-            {data.memo.scope === MemoScopes.USER && (
-              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                About you
-              </span>
-            )}
+            {data.memo.scope === MemoScopes.USER && <Meta icon={Lock}>About you</Meta>}
             {data.memo.authoredByKind === "agent" && <AgentAuthoredBadge personaName={data.capturedByPersonaName} />}
             <span className="text-[11px] tabular-nums text-muted-foreground/50">v{data.memo.version}</span>
             <span className="text-[11px] text-muted-foreground/50">
@@ -404,20 +391,15 @@ export function MemoDetailContent({
               <CopyMemoLinkButton workspaceId={workspaceId} memoId={data.memo.id} />
               {edit && (
                 <>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 gap-1.5 px-2 text-xs"
-                    onClick={() => setIsEditing(true)}
-                  >
-                    <Pencil className="h-3 w-3" />
+                  <Button size="sm" variant="ghost" className="gap-1.5 px-2 text-xs" onClick={() => setIsEditing(true)}>
+                    <EditIcon className="h-3 w-3" />
                     Edit
                   </Button>
                   {isArchived && (
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-7 gap-1.5 px-2 text-xs"
+                      className="gap-1.5 px-2 text-xs"
                       disabled={edit.isMutating}
                       onClick={() => void edit.onUnarchive()}
                     >
@@ -429,7 +411,7 @@ export function MemoDetailContent({
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
+                      className="gap-1.5 px-2 text-xs text-muted-foreground"
                       disabled={edit.isMutating}
                       onClick={() => void edit.onArchive()}
                     >
@@ -442,7 +424,7 @@ export function MemoDetailContent({
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 gap-1.5 px-2 text-xs text-destructive hover:text-destructive"
+                        className="gap-1.5 px-2 text-xs text-destructive hover:text-destructive"
                         disabled={edit.isMutating}
                         onClick={() => setConfirmDeleteOpen(true)}
                       >
@@ -487,10 +469,10 @@ export function MemoDetailContent({
             {data.successorMemoId && (
               <Link
                 to={`/w/${workspaceId}/memory?memo=${data.successorMemoId}`}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-border/50 bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-control border border-border/50 bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
               >
                 Replaced by a newer memo
-                <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground/40" />
+                <OpenInAppIcon className="h-3 w-3 shrink-0 text-muted-foreground/40" />
               </Link>
             )}
 
@@ -499,9 +481,9 @@ export function MemoDetailContent({
                 {data.memo.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
+                    className="inline-flex max-w-full items-center gap-0.5 rounded-control bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
                   >
-                    <Hash className="h-2.5 w-2.5 shrink-0" />
+                    <ChannelIcon className="h-2.5 w-2.5 shrink-0" />
                     <span className="min-w-0 truncate">{tag}</span>
                   </span>
                 ))}
@@ -530,7 +512,7 @@ export function MemoDetailContent({
         <MemoTimes memo={data.memo} />
         {data.memo.authoredByKind === "agent" && (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Bot className="h-3.5 w-3.5 shrink-0" />
+            <BotIcon className="h-3.5 w-3.5 shrink-0" />
             Written by {data.capturedByPersonaName ?? "an AI agent"} from its own session work, not extracted from a
             team conversation.
           </p>
@@ -539,22 +521,22 @@ export function MemoDetailContent({
           {data.sourceStream && (
             <Link
               to={buildSourceLink(workspaceId, data.sourceStream.id)}
-              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border/50 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/30 hover:bg-primary/5"
+              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-control border border-border/50 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/30 hover:bg-primary/5"
             >
               <MessageSquareQuote className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 truncate font-medium">{formatStreamRef(data.sourceStream)}</span>
-              <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground/40" />
+              <OpenInAppIcon className="h-3 w-3 shrink-0 text-muted-foreground/40" />
             </Link>
           )}
 
           {data.rootStream && data.rootStream.id !== data.sourceStream?.id && (
             <Link
               to={buildSourceLink(workspaceId, data.rootStream.id)}
-              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border/50 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/30 hover:bg-primary/5"
+              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-control border border-border/50 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/30 hover:bg-primary/5"
             >
               <span className="shrink-0 text-xs text-muted-foreground/60">in</span>
               <span className="min-w-0 truncate font-medium">{formatStreamRef(data.rootStream)}</span>
-              <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground/40" />
+              <OpenInAppIcon className="h-3 w-3 shrink-0 text-muted-foreground/40" />
             </Link>
           )}
 
@@ -570,7 +552,7 @@ export function MemoDetailContent({
         ) : (
           <div className="space-y-3">
             {data.sourceMessages.map((message) => (
-              <div key={message.id} className="min-w-0 overflow-hidden rounded-lg border border-border/50 bg-card">
+              <div key={message.id} className={cn(surfaceVariants({ kind: "raised" }), "min-w-0 overflow-hidden")}>
                 <div className="flex min-w-0 items-center gap-2 border-b border-border/30 px-4 py-2">
                   <span className="min-w-0 truncate text-xs font-semibold">{message.authorName}</span>
                   <span className="shrink-0 text-[10px] text-muted-foreground/40">in</span>

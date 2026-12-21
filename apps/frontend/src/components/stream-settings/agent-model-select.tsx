@@ -1,5 +1,5 @@
 import { useId, type ReactElement } from "react"
-import { Check } from "lucide-react"
+import { Check } from "@/components/icons"
 import type { CommandArgumentSuggestion } from "@threahq/types"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react"
-import { Copy, Check } from "lucide-react"
+import { Copy, Check } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -36,14 +36,14 @@ export function ErrorDetails({ text, className }: ErrorDetailsProps) {
       <div className="relative mt-2">
         <Button
           variant="ghost"
-          size="icon"
-          className="absolute top-1 right-1 h-6 w-6 z-10"
+          size="icon-xs"
+          className="absolute top-1 right-1 z-10"
           onClick={handleCopy}
           aria-label="Copy error details"
         >
           {copied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
         </Button>
-        <pre className="max-h-[40vh] overflow-auto rounded bg-muted p-2 pr-8 text-xs whitespace-pre-wrap break-words">
+        <pre className="max-h-[40vh] overflow-auto rounded-inline bg-muted p-2 pr-8 text-xs whitespace-pre-wrap break-words">
           {text}
         </pre>
       </div>

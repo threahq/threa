@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
-import { ExternalLink, MoreHorizontal, RefreshCw, Plus } from "lucide-react"
+import { OpenExternalIcon, OverflowIcon, RefreshCw, Plus } from "@/components/icons"
 import { ApiError } from "@/api/client"
 import {
   integrationKeys,
@@ -196,7 +196,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
         control={
           configured ? (
             <Button
-              size="sm"
               variant="outline"
               className={SETTING_CONTROL_HEIGHT}
               onClick={() => connectMutation.mutate("github")}
@@ -205,7 +204,7 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
               {installations.length > 0 ? (
                 <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden />
               ) : (
-                <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                <OpenExternalIcon className="mr-1.5 h-3.5 w-3.5" aria-hidden />
               )}
               {installations.length > 0 ? "Add organization or account" : "Connect GitHub"}
             </Button>
@@ -270,7 +269,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
                         {isActive && (
                           <Button
                             variant="outline"
-                            size="sm"
                             className={SETTING_CONTROL_HEIGHT}
                             onClick={() => syncMutation.mutate(installation.id)}
                             disabled={syncPending}
@@ -288,12 +286,11 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
                         {installation.status === "error" && (
                           <Button
                             variant="outline"
-                            size="sm"
                             className={SETTING_CONTROL_HEIGHT}
                             onClick={() => connectMutation.mutate("github")}
                             disabled={connecting("github")}
                           >
-                            <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                            <OpenExternalIcon className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                             Reconnect
                           </Button>
                         )}
@@ -301,11 +298,11 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
                           <DropdownMenuTrigger asChild>
                             <Button
                               variant="ghost"
-                              size="icon"
+                              size="icon-lg"
                               className={SETTING_ICON_BUTTON}
                               aria-label={`Actions for ${accountName}`}
                             >
-                              <MoreHorizontal aria-hidden />
+                              <OverflowIcon aria-hidden />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
@@ -345,19 +342,17 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
           linearConfigured ? (
             <SettingActions>
               <Button
-                size="sm"
                 variant="outline"
                 className={SETTING_CONTROL_HEIGHT}
                 onClick={() => connectMutation.mutate("linear")}
                 disabled={connecting("linear")}
               >
-                <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                <OpenExternalIcon className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                 {linearIsActive ? "Reconnect" : "Connect Linear"}
               </Button>
               {linearIsActive && (
                 <Button
                   variant="ghost"
-                  size="sm"
                   className={SETTING_CONTROL_HEIGHT}
                   onClick={() => disconnectLinearMutation.mutate(linearIntegration.id)}
                   disabled={disconnectLinearMutation.isPending}
@@ -394,13 +389,12 @@ function UnavailableConnect({ setting, children }: { setting: SettingId; childre
   return (
     <Button
       type="button"
-      size="sm"
       variant="outline"
       aria-disabled
       aria-describedby={describedBy}
       className={cn(SETTING_CONTROL_HEIGHT, INACTIVE_CONTROL_CLASS)}
     >
-      <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+      <OpenExternalIcon className="mr-1.5 h-3.5 w-3.5" aria-hidden />
       {children}
     </Button>
   )

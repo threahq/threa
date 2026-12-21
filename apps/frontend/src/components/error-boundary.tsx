@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useRouteError, isRouteErrorResponse, Link } from "react-router-dom"
-import { AlertTriangle, Loader2 } from "lucide-react"
+import { TriangleAlert, LoaderCircle } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from "@/components/ui/empty"
 import { ErrorDetails } from "./error-details"
@@ -92,7 +92,7 @@ export function ErrorBoundary() {
         <Empty className="border-0 max-w-md w-full">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <Loader2 className="animate-spin" />
+              <LoaderCircle className="animate-spin" />
             </EmptyMedia>
             <EmptyTitle>Reloading Threa</EmptyTitle>
             <EmptyDescription>Part of the app didn't load. Trying again…</EmptyDescription>
@@ -107,18 +107,20 @@ export function ErrorBoundary() {
       <Empty className="border-0 max-w-md w-full">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <AlertTriangle />
+            <TriangleAlert />
           </EmptyMedia>
           <EmptyTitle>{title}</EmptyTitle>
           <EmptyDescription>{description}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <div className="flex flex-wrap justify-center gap-2">
-            <Button onClick={handleReload}>Try Again</Button>
-            <Button variant="outline" asChild>
+            <Button size="lg" onClick={handleReload}>
+              Try Again
+            </Button>
+            <Button size="lg" variant="outline" asChild>
               <Link to="/workspaces">Back to Workspaces</Link>
             </Button>
-            <Button variant="ghost" onClick={handleHardReload}>
+            <Button size="lg" variant="ghost" onClick={handleHardReload}>
               Clear cache &amp; reload
             </Button>
           </div>

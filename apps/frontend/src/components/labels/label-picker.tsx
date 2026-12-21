@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { Loader2, Search } from "lucide-react"
+import { LoaderCircle, Search } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -65,12 +65,16 @@ function LabelRow({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-lg px-2 transition-colors",
-        disabled ? "opacity-50" : "hover:bg-muted/50 active:bg-muted"
+        "flex items-center gap-3 rounded-control px-2 transition-colors",
+        disabled ? "opacity-50" : "hover:bg-row-hover active:bg-muted"
       )}
     >
       {showSpinner ? (
-        <Loader2 role="status" aria-label="Saving" className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
+        <LoaderCircle
+          role="status"
+          aria-label="Saving"
+          className="h-4 w-4 shrink-0 animate-spin text-muted-foreground"
+        />
       ) : (
         <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={() => onToggle(label)} />
       )}

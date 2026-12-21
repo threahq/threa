@@ -15,21 +15,21 @@ import {
   BellOff,
   ChevronUp,
   DollarSign,
-  FileText,
-  Hash,
+  ChannelIcon,
   Info,
-  ListChecks,
   LogOut,
   Monitor,
   Moon,
   Plus,
-  Settings,
+  SettingsIcon,
   ShieldCheck,
-  SlidersHorizontal,
+  ViewOptionsIcon,
   Sun,
-  UserRound,
+  UserIcon,
   type LucideIcon,
-} from "lucide-react"
+  ScratchpadIcon,
+  Signpost,
+} from "@/components/icons"
 import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import { useLogout } from "@/components/account-switcher/logout-scope-dialog"
@@ -41,7 +41,7 @@ import { getAdminPortalUrl } from "@/lib/admin-url"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { getInitials } from "@/lib/initials"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { buildAIUsagePath } from "@/lib/stream-links"
 import { cn } from "@/lib/utils"
 import {
@@ -104,7 +104,7 @@ function FooterAvatar({
 }) {
   return (
     <span className="relative inline-flex shrink-0">
-      <Avatar className={className}>
+      <Avatar kind="person" className={className}>
         {avatarSrc && <AvatarImage src={avatarSrc} alt={currentUser.name} />}
         <AvatarFallback className="text-[10px]">{getInitials(currentUser.name)}</AvatarFallback>
       </Avatar>
@@ -136,8 +136,8 @@ const SidebarFooterTrigger = forwardRef<HTMLButtonElement, SidebarFooterTriggerP
         ref={ref}
         type={type}
         className={cn(
-          "w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-          "hover:bg-muted/50",
+          "w-full flex items-center gap-2.5 rounded-control px-3 py-2 text-sm font-medium transition-colors",
+          "hover:bg-row-hover",
           className
         )}
         {...buttonProps}
@@ -182,7 +182,7 @@ function SidebarStatusHeader({
       aria-label={status ? "Update your status" : "Set a status"}
       className="block w-full p-1 text-left"
     >
-      <div className="rounded-lg bg-muted/60 px-3 py-2.5 transition-colors hover:bg-muted">
+      <div className="rounded-control bg-muted/60 px-3 py-2.5 transition-colors hover:bg-muted">
         <div className="flex items-center gap-3">
           <FooterAvatar
             avatarSrc={avatarSrc}
@@ -293,14 +293,14 @@ export const SidebarFooter = memo(function SidebarFooter({
   const createActions = useMemo<SidebarActionItem[]>(() => {
     const actions: SidebarActionItem[] = [
       ...(scratchpadAddMenuActions ?? [
-        { id: "new-scratchpad", label: "New Scratchpad", icon: FileText, onSelect: onCreateScratchpad },
+        { id: "new-scratchpad", label: "New Scratchpad", icon: ScratchpadIcon, onSelect: onCreateScratchpad },
       ]),
     ]
     if (onCreateChannel) {
       actions.push({
         id: "new-channel",
         label: "New Channel",
-        icon: Hash,
+        icon: ChannelIcon,
         onSelect: onCreateChannel,
         separatorBefore: true,
       })
@@ -397,7 +397,7 @@ export const SidebarFooter = memo(function SidebarFooter({
             {
               id: "getting-started",
               label: "Getting started",
-              icon: ListChecks,
+              icon: Signpost,
               onSelect: onShowGettingStarted,
             } satisfies SidebarActionItem,
           ]
@@ -407,7 +407,7 @@ export const SidebarFooter = memo(function SidebarFooter({
             {
               id: "customize-sidebar",
               label: "Customize sidebar",
-              icon: SlidersHorizontal,
+              icon: ViewOptionsIcon,
               onSelect: () => {
                 collapseOnMobile()
                 onEditLayout()
@@ -419,14 +419,14 @@ export const SidebarFooter = memo(function SidebarFooter({
       {
         id: "profile",
         label: "Profile",
-        icon: UserRound,
+        icon: UserIcon,
         onSelect: openProfile,
         separatorBefore: true,
       },
       {
         id: "settings",
         label: "Settings",
-        icon: Settings,
+        icon: SettingsIcon,
         onSelect: handleOpenSettings,
       },
       {
@@ -568,7 +568,7 @@ export const SidebarFooter = memo(function SidebarFooter({
 
 function SidebarCreateButtonFace() {
   return (
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/20 text-primary transition-colors group-hover/new:bg-primary/30 group-data-[state=open]/new:bg-primary/30">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control bg-primary/20 text-primary transition-colors group-hover/new:bg-primary/30 group-data-[state=open]/new:bg-primary/30">
       <Plus className="h-4 w-4" />
     </span>
   )
@@ -576,7 +576,7 @@ function SidebarCreateButtonFace() {
 
 const CREATE_BUTTON_CLASS = cn(
   "group/new h-9 w-9 shrink-0",
-  "hover:bg-muted/50 hover:text-foreground",
+  "hover:bg-row-hover hover:text-foreground",
   "data-[state=open]:bg-muted/50 data-[state=open]:text-foreground"
 )
 
@@ -588,7 +588,7 @@ function SidebarCreateButton({ actions, isTouch }: { actions: SidebarActionItem[
       <>
         <Button
           variant="ghost"
-          size="icon"
+          size="icon-lg"
           className={CREATE_BUTTON_CLASS}
           data-state={open ? "open" : "closed"}
           aria-haspopup="dialog"
@@ -616,7 +616,7 @@ function SidebarCreateButton({ actions, isTouch }: { actions: SidebarActionItem[
       align="end"
       contentClassName="w-56"
       trigger={
-        <Button variant="ghost" size="icon" className={CREATE_BUTTON_CLASS} aria-label="New">
+        <Button variant="ghost" size="icon-lg" className={CREATE_BUTTON_CLASS} aria-label="New">
           <SidebarCreateButtonFace />
         </Button>
       }

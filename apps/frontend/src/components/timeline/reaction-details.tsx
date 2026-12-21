@@ -57,7 +57,7 @@ export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = 
         <button
           type="button"
           className={cn(
-            "shrink-0 rounded-md px-2 py-1 text-xs font-medium transition-colors",
+            "shrink-0 rounded-control px-2 py-1 text-xs font-medium transition-colors",
             !selectedEmoji ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/80"
           )}
           onClick={() => setSelectedEmoji(null)}
@@ -69,7 +69,7 @@ export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = 
             key={shortcode}
             type="button"
             className={cn(
-              "shrink-0 rounded-md px-1.5 py-1 text-xs transition-colors inline-flex items-center gap-0.5",
+              "shrink-0 rounded-control px-1.5 py-1 text-xs transition-colors inline-flex items-center gap-0.5",
               selectedEmoji === shortcode ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/80"
             )}
             onClick={() => setSelectedEmoji(shortcode)}
@@ -91,7 +91,7 @@ export function ReactionDetailsContent({ reactions, workspaceId, defaultEmoji = 
           return (
             <div
               key={userId}
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50 transition-colors"
+              className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm hover:bg-row-hover transition-colors"
             >
               <span className="truncate flex-1 text-foreground/90">
                 {getActorName(userId, actorTypeFromId(userId))}

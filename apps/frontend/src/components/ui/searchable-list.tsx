@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode, type KeyboardEvent } from "react"
 import { Input } from "@/components/ui/input"
-import { Search } from "lucide-react"
+import { Search } from "@/components/icons"
 import { cn } from "@/lib/utils"
 
 export interface SearchableListItem {
@@ -92,7 +92,7 @@ export function SearchableList<T extends SearchableListItem>({
         <div
           ref={listRef}
           role="listbox"
-          className="overflow-y-auto rounded-md border border-border bg-background"
+          className="overflow-y-auto rounded-control border border-border bg-background"
           style={{ maxHeight }}
         >
           {items.length === 0 ? (
@@ -106,7 +106,7 @@ export function SearchableList<T extends SearchableListItem>({
                 data-index={index}
                 className={cn(
                   "cursor-default select-none transition-colors",
-                  index === highlightedIndex ? "bg-accent" : "hover:bg-accent/50"
+                  index === highlightedIndex ? "bg-accent" : "hover:bg-row-hover"
                 )}
                 onMouseEnter={() => setHighlightedIndex(index)}
                 onClick={() => onSelect(item)}

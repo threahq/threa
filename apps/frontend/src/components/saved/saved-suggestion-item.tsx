@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { Check, X } from "lucide-react"
+import { Check, X } from "@/components/icons"
 import type { SavedSuggestionView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { useStreamName } from "@/hooks/use-stream-name"
@@ -34,7 +34,7 @@ export function SavedSuggestionItem({
       : `/w/${workspaceId}/s/${suggestion.streamId}`
 
   return (
-    <div className="group reveal-host flex items-start gap-3 px-4 py-3 hover:bg-muted/40 border-b border-border/50">
+    <div className="group reveal-host flex items-start gap-3 px-4 py-3 hover:bg-row-hover border-b border-border/50">
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline gap-1.5 text-sm">
           <span className="font-medium truncate">{suggestion.title}</span>
@@ -78,7 +78,7 @@ export function SavedSuggestionItem({
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 gap-1.5 px-2 text-xs"
+          className="gap-1.5 px-2 text-xs"
           onClick={onAccept}
           disabled={pending}
           title="Add to Saved"
@@ -87,9 +87,9 @@ export function SavedSuggestionItem({
           Add
         </Button>
         <Button
-          size="icon"
+          size="icon-sm"
           variant="ghost"
-          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+          className="text-muted-foreground hover:text-destructive"
           onClick={onDismiss}
           disabled={pending}
           title="Dismiss"

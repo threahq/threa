@@ -11,7 +11,7 @@ import { useWorkspaceModels, workspaceModelKeys } from "@/hooks/use-workspace-mo
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { personaKeys } from "@/hooks/use-personas"
 import { modelDisplayName } from "@/lib/model-display"
-import { CircleAlert } from "lucide-react"
+import { CircleAlert } from "@/components/icons"
 import { SettingNotice, SettingsDisclosure, SwitchSetting, settingIds } from "@/components/settings/setting-primitives"
 import { SettingCheckboxList, type CheckboxListItem } from "@/components/settings/setting-lists"
 import {

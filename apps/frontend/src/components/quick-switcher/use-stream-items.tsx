@@ -1,8 +1,9 @@
 import { useState, useMemo, useCallback } from "react"
-import { Hash, Plus, Archive } from "lucide-react"
+import { ChannelIcon, Plus, Archive } from "@/components/icons"
 import { StreamTypes, draftStreamScope, getAvatarUrl, isOpenVisibility } from "@threahq/types"
 import type { Stream, StreamType } from "@threahq/types"
-import { collectSealedStreamIds, getStreamName, resolveDmDisplayName, streamLabel, STREAM_ICONS } from "@/lib/streams"
+import { collectSealedStreamIds, getStreamName, resolveDmDisplayName, streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { createDmDraftId, useArchivedStreams, useUnreadCounts, useActivityCounts } from "@/hooks"
 import { isPickableUser, useWorkspaceUnreadState, type CachedUnreadState } from "@/stores/workspace-store"
 import { asideHostKey, openAside } from "@/stores/aside-store"
@@ -26,7 +27,7 @@ import {
 import type { ModeContext, ModeResult, QuickSwitcherItem, WorkspaceStream } from "./types"
 
 const FILTER_TYPES: { type: FilterType; label: string; icon: React.ReactNode }[] = [
-  { type: "type", label: "Stream type", icon: <Hash className="h-4 w-4" /> },
+  { type: "type", label: "Stream type", icon: <ChannelIcon className="h-4 w-4" /> },
   { type: "status", label: "Status", icon: <Archive className="h-4 w-4" /> },
 ]
 
@@ -204,12 +205,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       })
 
     const sortedStreams = enriched.sort((a, b) => compareStreamEntries(a, b, { isSearching, mode: "recency" }))
-    const toStreamItem = ({
-      stream,
-      unreadCount,
-      mentionCount,
-      urgency,
-    }: (typeof enriched)[number]): QuickSwitcherItem => {
+    const toStreamItem = ({ stream, unreadCount, mentionCount }: (typeof enriched)[number]): QuickSwitcherItem => {
       const asideHost = stream.type === StreamTypes.ASIDE ? stream.parentStreamId : null
       const href = `/w/${workspaceId}/s/${asideHost ?? stream.id}`
       const isArchived = stream.archivedAt != null
@@ -247,7 +243,6 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
           }
           if (!pick(asideHost ?? stream.id)) navigate(href)
         },
-        urgency,
         unreadCount,
         mentionCount,
       }
@@ -363,7 +358,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
+            <Button variant="ghost" size="sm" className="gap-1 text-xs">
               <Plus className="h-3 w-3" />
               Add filter
             </Button>

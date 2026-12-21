@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { Bot, Check, Loader2, X } from "lucide-react"
+import { BotIcon, Check, LoaderCircle, X } from "@/components/icons"
 import type { BotAccessRequestedEventPayload, BotAccessStatusChangedEventPayload, StreamEvent } from "@threahq/types"
 import { botAccessApi } from "@/api"
 import { MetaLine } from "@/components/ui/meta-line"
@@ -70,28 +70,28 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
   const showApproveSlot = !terminal || approved
   const showDenySlot = !terminal || denied
   let approveIcon: ReactNode = null
-  if (approving) approveIcon = <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+  if (approving) approveIcon = <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
   else if (approved) approveIcon = <Check className="h-3 w-3" aria-hidden="true" />
   let denyIcon: ReactNode = null
-  if (denying) denyIcon = <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+  if (denying) denyIcon = <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
   else if (denied) denyIcon = <X className="h-3 w-3" aria-hidden="true" />
 
   return (
     <div className="px-timeline-gutter py-1.5">
       <div
         className={cn(
-          "rounded-[10px] border px-3 py-2 transition-colors",
+          "rounded-surface border px-3 py-2 transition-colors",
           terminal ? "border-border/60 bg-muted/20" : "border-border bg-muted/40"
         )}
       >
         <div className="flex items-center gap-3">
           <span
             className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-control transition-colors",
               terminal ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
             )}
           >
-            <Bot className="h-4 w-4" aria-hidden="true" />
+            <BotIcon className="h-4 w-4" aria-hidden="true" />
           </span>
 
           <div className="min-w-0 flex-1">
@@ -114,7 +114,7 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
                     aria-busy={approving}
                     aria-live="polite"
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors",
+                      "inline-flex items-center gap-1 rounded-control px-1.5 py-1 text-[11px] font-medium transition-colors",
                       approved || approving
                         ? "cursor-default text-muted-foreground"
                         : "text-primary hover:bg-primary/10"
@@ -132,7 +132,7 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
                     aria-busy={denying}
                     aria-live="polite"
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors",
+                      "inline-flex items-center gap-1 rounded-control px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors",
                       denied || denying ? "cursor-default" : "hover:bg-muted hover:text-foreground"
                     )}
                   >

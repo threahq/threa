@@ -1,12 +1,15 @@
 import tsParser from "@typescript-eslint/parser"
 import threaPlugin, {
   bootstrapCacheOwnerPaths,
+  buttonSizeRestrictedSyntax,
   componentApiCallExemptions,
   decorativeStyleRestrictedSyntax,
   dotenvRestrictedImportPattern,
   exemptionBlock,
   floatingUiRestrictedImportPattern,
+  lucideRestrictedImportPattern,
   primitiveRestrictedImportPattern,
+  radiusRestrictedSyntax,
   scrollPositioningEffectExemptions,
 } from "../../eslint/threa-plugin.js"
 
@@ -25,7 +28,10 @@ const STORAGE_MESSAGE =
 const STORAGE_GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch"]
 const GLOBAL_OBJECTS = ["window", "globalThis", "self"]
 
+const STYLE_SYNTAX = [...decorativeStyleRestrictedSyntax, ...radiusRestrictedSyntax, ...buttonSizeRestrictedSyntax]
+
 const COMPONENTS = ["src/components/**/*.{ts,tsx}", "src/pages/**/*.{ts,tsx}"]
+const ICON_DICTIONARY = "src/components/icons.ts"
 const COMPONENT_TESTS = ["src/components/**/*.{test,spec}.{ts,tsx}", "src/pages/**/*.{test,spec}.{ts,tsx}"]
 const TABS_OWNERS = ["src/components/layout/page-header-tabs.tsx", "src/components/quick-switcher/mode-tabs.tsx"]
 
@@ -49,7 +55,12 @@ const useMutationRestrictedImportPath = {
 }
 
 function restrictedImportPatterns(...patterns) {
-  return [dotenvRestrictedImportPattern, streamRenameRestrictedImportPattern, ...patterns]
+  return [
+    dotenvRestrictedImportPattern,
+    streamRenameRestrictedImportPattern,
+    lucideRestrictedImportPattern,
+    ...patterns,
+  ]
 }
 
 function restrictedImports(...patterns) {
@@ -71,7 +82,7 @@ export default [
     },
     rules: {
       "no-restricted-imports": restrictedImports(primitiveRestrictedImportPattern, floatingUiRestrictedImportPattern),
-      "no-restricted-syntax": ["error", ...decorativeStyleRestrictedSyntax],
+      "no-restricted-syntax": ["error", ...STYLE_SYNTAX],
     },
   },
   {
@@ -92,7 +103,7 @@ export default [
       ],
       "no-restricted-syntax": [
         "error",
-        ...decorativeStyleRestrictedSyntax,
+        ...STYLE_SYNTAX,
         {
           selector: "CallExpression[callee.name='getDb'], CallExpression[callee.property.name='getDb']",
           message: "INV-15: components never open the database. Read it through a store hook.",
@@ -197,6 +208,7 @@ export default [
           paths: [useMutationRestrictedImportPath],
           patterns: [
             dotenvRestrictedImportPattern,
+            lucideRestrictedImportPattern,
             primitiveRestrictedImportPattern,
             floatingUiRestrictedImportPattern,
           ],
@@ -231,7 +243,7 @@ export default [
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...decorativeStyleRestrictedSyntax,
+        ...STYLE_SYNTAX,
         {
           selector: "CallExpression[callee.name='getDb'], CallExpression[callee.property.name='getDb']",
           message: "INV-15: components never open the database. Read it through a store hook.",
@@ -246,4 +258,5 @@ export default [
       ],
     },
   },
+  exemptionBlock([ICON_DICTIONARY], ["no-restricted-imports"]),
 ]

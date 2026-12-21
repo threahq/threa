@@ -1,6 +1,6 @@
 import { type ReactNode } from "react"
 import { StreamTypes } from "@threahq/types"
-import { STREAM_ICONS } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 
 const DocGlyph = STREAM_ICONS[StreamTypes.DOC]
@@ -9,7 +9,7 @@ export function DocChip({ label, className }: { label: ReactNode; className?: st
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded px-1.5 py-0.5 align-baseline text-sm",
+        "inline-flex items-center gap-1 rounded-inline px-1.5 py-0.5 align-baseline text-sm",
         "bg-primary/10 font-medium text-primary [&_*]:[text-decoration:inherit]",
         className
       )}

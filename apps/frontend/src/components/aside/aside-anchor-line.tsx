@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { Anchor, CornerUpLeft } from "lucide-react"
+import { Anchor, CornerUpLeft } from "@/components/icons"
 import { usePanel } from "@/contexts"
 import { useAsideAnchor } from "@/hooks/use-aside-anchor"
 import { useStreamName } from "@/hooks/use-stream-name"
@@ -55,7 +55,7 @@ export function AsideAnchorLine({
         title={title}
         className={cn(
           "flex items-center gap-1.5 text-[11px] text-muted-foreground",
-          chip ? cn(chipSize, "rounded-md border px-2.5 py-1") : "h-7 shrink-0 border-b bg-primary/[0.025] px-3"
+          chip ? cn(chipSize, "rounded-control border px-2.5 py-1") : "h-7 shrink-0 border-b bg-primary/[0.025] px-3"
         )}
       >
         <Anchor className="h-3 w-3 shrink-0" aria-hidden />
@@ -73,7 +73,7 @@ export function AsideAnchorLine({
         "group flex items-center gap-1.5 text-[11px] text-muted-foreground transition-colors",
         "hover:text-primary focus-visible:text-primary focus-visible:outline-none",
         chip
-          ? cn(chipSize, "rounded-md border px-2.5 py-1 hover:border-primary/40 hover:bg-primary/[0.06]")
+          ? cn(chipSize, "rounded-control border px-2.5 py-1 hover:border-primary/40 hover:bg-primary/[0.06]")
           : "h-7 min-w-0 shrink-0 border-b bg-primary/[0.025] px-3 hover:bg-primary/[0.06]"
       )}
     >

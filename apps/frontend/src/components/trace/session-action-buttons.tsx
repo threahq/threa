@@ -1,4 +1,4 @@
-import { StopCircle, MessageSquarePlus } from "lucide-react"
+import { CircleStop, MessageSquarePlus } from "@/components/icons"
 
 const STOP_HOVER = {
   border: "hsl(0 72% 51% / 0.45)",
@@ -50,7 +50,7 @@ function SessionActionButton({
         e.currentTarget.style.backgroundColor = ""
         e.currentTarget.style.color = ""
       }}
-      className="shrink-0 inline-flex items-center gap-1.5 rounded-md border border-border/80 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all duration-150"
+      className="shrink-0 inline-flex items-center gap-1.5 rounded-control border border-border/80 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all duration-150"
       title={title}
     >
       {icon}
@@ -67,7 +67,7 @@ export function StopSessionButton({ onClick, stopPropagation }: SessionActionBut
       hover={STOP_HOVER}
       title="Stop this session — the agent wraps up with what it has so far"
       label="Stop"
-      icon={<StopCircle className="h-3.5 w-3.5" />}
+      icon={<CircleStop className="h-3.5 w-3.5" />}
     />
   )
 }

@@ -136,10 +136,16 @@ export function PassphraseUnlockModal({
             </div>
           </ResponsiveDialogBody>
           <ResponsiveDialogFooter className="gap-2 px-6 pb-6">
-            <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)} disabled={submitting}>
+            <Button
+              size="lg"
+              type="button"
+              variant="ghost"
+              onClick={() => handleOpenChange(false)}
+              disabled={submitting}
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting || passphrase.length === 0}>
+            <Button size="lg" type="submit" disabled={submitting || passphrase.length === 0}>
               {submitting ? "Unlocking…" : "Unlock"}
             </Button>
           </ResponsiveDialogFooter>

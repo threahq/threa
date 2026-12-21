@@ -151,11 +151,11 @@ export function WorkspaceSelectPage() {
             <p className="mt-2 text-sm text-muted-foreground">{getWorkspaceLoadMessage(error, isPaused)}</p>
           </div>
           {!isPaused && (
-            <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+            <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
               {isFetching ? "Trying again…" : "Try again"}
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={logout}>
+          <Button variant="ghost" onClick={logout}>
             Log out
           </Button>
         </div>
@@ -203,7 +203,6 @@ export function WorkspaceSelectPage() {
                     <span className="truncate text-sm">{invitation.workspaceName}</span>
                   </span>
                   <Button
-                    size="sm"
                     variant="default"
                     onClick={() => handleAcceptInvitation(invitation.id)}
                     disabled={acceptingId === invitation.id}
@@ -218,9 +217,15 @@ export function WorkspaceSelectPage() {
         )}
 
         {displayWorkspaces && displayWorkspaces.length > 0 && (
-          <div className="flex flex-col gap-2">
+          <div className="flex w-64 flex-col gap-2">
             {displayWorkspaces.map((workspace) => (
-              <Button key={workspace.id} asChild variant="outline" className="w-64 justify-start [&_svg]:size-5">
+              <Button
+                size="lg"
+                key={workspace.id}
+                asChild
+                variant="outline"
+                className="w-full justify-start [&_svg]:size-5"
+              >
                 <Link to={`/w/${workspace.id}`}>
                   <WorkspaceIcon workspaceId={workspace.id} iconKey={workspace.iconKey} size={ROW_ICON_SIZE} />
                   <span className="truncate">{workspace.name}</span>
@@ -253,14 +258,14 @@ export function WorkspaceSelectPage() {
                 </SelectContent>
               </Select>
             )}
-            <Button type="submit" disabled={!newWorkspaceName.trim() || createWorkspace.isPending}>
+            <Button size="lg" type="submit" disabled={!newWorkspaceName.trim() || createWorkspace.isPending}>
               {createWorkspace.isPending ? "Creating..." : "Create Workspace"}
             </Button>
             {createWorkspaceErrorMessage && <p className="text-sm text-destructive">{createWorkspaceErrorMessage}</p>}
           </form>
         )}
 
-        <Button variant="ghost" size="sm" onClick={logout}>
+        <Button variant="ghost" onClick={logout}>
           Log out
         </Button>
       </div>

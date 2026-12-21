@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react"
-import { GripHorizontal, Maximize2, Minimize2 } from "lucide-react"
+import { GripHorizontal, Maximize2, Minimize2 } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { useStreamName } from "@/hooks/use-stream-name"
@@ -34,6 +34,7 @@ import {
 import { publishFloatingSurfaceGeometry } from "@/stores/floating-surface-geometry-store"
 import type { DesktopSurface } from "@/stores/call-prefs-store"
 import { DesktopCallSurfacePicker } from "./desktop-call-surface-picker"
+import { Dot } from "@/components/ui/dot"
 
 const SQUARE_WIDTH = 340
 const MARGIN = 8
@@ -127,7 +128,7 @@ function SquareHeader({
           type="button"
           aria-label="Minimize call"
           onClick={onMinimize}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <Minimize2 className="h-4 w-4" />
         </button>
@@ -208,7 +209,7 @@ function MinimizedBar({
       data-minimized="true"
       {...{ [CALL_SURFACE_PROTECTED_ATTR]: "" }}
       style={{ left: `${pos.x}px`, top: `${pos.y}px`, width: `${MINIMIZED_SIZE.width}px` }}
-      className="pointer-events-auto fixed z-50 flex items-center gap-1 rounded-xl border bg-background p-1.5 shadow-xl"
+      className="pointer-events-auto fixed z-50 flex items-center gap-1 rounded-surface border bg-background p-1.5 shadow-xl"
     >
       <Button
         type="button"
@@ -224,15 +225,12 @@ function MinimizedBar({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onKeyDown={onMoveKeyDown}
-        className={cn(
-          "h-9 w-9 shrink-0 touch-none text-muted-foreground",
-          dragging ? "cursor-grabbing" : "cursor-grab"
-        )}
+        className={cn("shrink-0 touch-none text-muted-foreground", dragging ? "cursor-grabbing" : "cursor-grab")}
       >
         <GripHorizontal className="h-3.5 w-3.5 rotate-90" aria-hidden />
       </Button>
       <div className="flex min-w-0 flex-1 items-center gap-1" data-testid="minimized-call-content">
-        <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
+        <Dot kind="live" />
         <CallTimer connectedAt={connectedAt} className="mr-auto text-xs" />
         <div className="flex shrink-0 items-center gap-1" data-testid="minimized-call-controls">
           <MuteButton />
@@ -248,7 +246,7 @@ function MinimizedBar({
         size="icon"
         aria-label="Restore call"
         onClick={onRestore}
-        className="h-9 w-9 shrink-0"
+        className="shrink-0"
       >
         <Maximize2 className="h-4 w-4" aria-hidden />
       </Button>
@@ -457,7 +455,7 @@ export function FloatingCallSquare({
       data-testid="floating-call-square"
       data-minimized="false"
       style={{ left: `${pos.x}px`, top: `${pos.y}px`, width: `${SQUARE_WIDTH}px` }}
-      className="pointer-events-auto fixed z-50 flex min-h-[260px] max-h-[70vh] flex-col overflow-hidden rounded-lg border bg-background shadow-xl"
+      className="pointer-events-auto fixed z-50 flex min-h-[260px] max-h-[70vh] flex-col overflow-hidden rounded-surface border bg-background shadow-xl"
     >
       <SquareHeader
         title={title}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Check, CheckCheck, ExternalLink, MessagesSquare, SmilePlus } from "lucide-react"
+import { Check, CheckCheck, SmilePlus, OpenInAppIcon, ThreadIcon } from "@/components/icons"
 import { ENCRYPTED_MESSAGE_PREVIEW_LABEL, StreamTypes, type StreamWithPreview } from "@threahq/types"
 import { docKeys, docsApi } from "@/api/docs"
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
@@ -194,11 +194,11 @@ function HoverCardHeader({
       )}
       {stream.type !== StreamTypes.THREAD && (
         <CardLink label="Threads" to={streamThreadsHref(workspaceId, stream.id)} onNavigate={onNavigate}>
-          <MessagesSquare />
+          <ThreadIcon />
         </CardLink>
       )}
       <CardLink label="Open" to={`/w/${workspaceId}/s/${stream.id}`} onNavigate={onNavigate}>
-        <ExternalLink />
+        <OpenInAppIcon />
       </CardLink>
     </div>
   )
@@ -380,8 +380,8 @@ function CardAction({ label, onClick, children }: { label: string; onClick: () =
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
-          className="h-7 w-7 [&_svg]:h-3.5 [&_svg]:w-3.5"
+          size="icon-sm"
+          className="[&_svg]:h-3.5 [&_svg]:w-3.5"
           aria-label={label}
           onClick={onClick}
         >
@@ -407,7 +407,7 @@ function CardLink({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button asChild variant="ghost" size="icon" className="h-7 w-7 [&_svg]:h-3.5 [&_svg]:w-3.5">
+        <Button asChild variant="ghost" size="icon-sm" className="[&_svg]:h-3.5 [&_svg]:w-3.5">
           <Link to={to} onClick={onNavigate} aria-label={label}>
             {children}
           </Link>
@@ -591,7 +591,7 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
           ))}
         </div>
       )}
-      <div className="pointer-events-none absolute bottom-[calc(100%-18px)] right-2 z-10 rounded-md border border-border/60 bg-popover/95 p-0.5 opacity-0 shadow-md backdrop-blur-sm transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
+      <div className="pointer-events-none absolute bottom-[calc(100%-18px)] right-2 z-10 rounded-control border border-border/60 bg-popover/95 p-0.5 opacity-0 shadow-md backdrop-blur-sm transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
         <ReactionEmojiPicker
           workspaceId={workspaceId}
           onSelect={onPick}
@@ -600,9 +600,9 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
           trigger={
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-xs"
               aria-label="Add reaction"
-              className="h-6 w-6 text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground"
             >
               <SmilePlus className="h-3.5 w-3.5" />
             </Button>

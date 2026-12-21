@@ -1,4 +1,4 @@
-import { LoaderCircle, TriangleAlert } from "lucide-react"
+import { LoaderCircle, TriangleAlert } from "@/components/icons"
 import type { SearchRefinement } from "@threahq/types"
 import { RemovableValue } from "@/components/ui/removable-value"
 import { serializeRefine } from "@/lib/search-query-parser"

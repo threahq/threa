@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { formatClock } from "@/lib/dates"
 import { clamp } from "@/lib/math-utils"
 import { cn } from "@/lib/utils"
@@ -19,7 +19,7 @@ interface ScrubBarProps extends ScrubOptions {
   storyboard?: LoadedStoryboard | null
 }
 
-const frameClass = "relative overflow-hidden rounded-md bg-white/10 shadow-lg ring-1 ring-white/15"
+const frameClass = "relative overflow-hidden rounded-surface bg-white/10 shadow-lg ring-1 ring-white/15"
 
 interface FrameSize {
   width: number
@@ -59,7 +59,7 @@ function DecoderFrame({
         )}
       />
       {framePending && (
-        <Loader2 className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 animate-spin text-white/80" />
+        <LoaderCircle className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 animate-spin text-white/80" />
       )}
     </div>
   )
@@ -117,7 +117,7 @@ export function ScrubBar({ src, aspect, buffered, touch, storyboard, ...options 
             <DecoderFrame src={src} aspect={aspect} size={thumbSize} hoverTime={hoverTime} scrubbing={scrubbing} />
           )
         )}
-        <span className="rounded bg-black/70 px-1.5 py-0.5 text-xs tabular-nums text-white">
+        <span className="rounded-inline bg-black/70 px-1.5 py-0.5 text-xs tabular-nums text-white">
           {formatClock(scrub.bubbleTime ?? 0, duration)}
         </span>
       </div>

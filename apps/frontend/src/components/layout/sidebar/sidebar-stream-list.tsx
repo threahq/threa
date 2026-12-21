@@ -1,5 +1,5 @@
 import { Fragment, memo, useMemo, type ReactNode } from "react"
-import { CheckCheck, Inbox, ListX } from "lucide-react"
+import { CheckCheck, Inbox, ListX } from "@/components/icons"
 import { useSidebarControls, type CollapseState } from "@/contexts"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
@@ -87,7 +87,7 @@ function InboxHeaderActions({
                 onClearRead()
               }}
               aria-label={`Settle ${heldCount} read`}
-              className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="flex h-5 w-5 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <CheckCheck className="h-3.5 w-3.5" />
             </button>
@@ -107,7 +107,7 @@ function InboxHeaderActions({
               onClearAll()
             }}
             aria-label={`Settle all ${totalCount}`}
-            className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="flex h-5 w-5 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <ListX className="h-3.5 w-3.5" />
           </button>
@@ -214,11 +214,11 @@ export const SidebarStreamList = memo(function SidebarStreamList({
         {quickLinksSlot}
         <div className="px-4 py-8 text-center">
           <p className="text-sm text-muted-foreground mb-4">No streams yet</p>
-          <Button variant="outline" size="sm" onClick={() => void onCreateScratchpad()} className="mr-2">
+          <Button variant="outline" onClick={() => void onCreateScratchpad()} className="mr-2">
             + New Scratchpad
           </Button>
           {onCreateChannel && (
-            <Button variant="outline" size="sm" onClick={() => void onCreateChannel()}>
+            <Button variant="outline" onClick={() => void onCreateChannel()}>
               + New Channel
             </Button>
           )}

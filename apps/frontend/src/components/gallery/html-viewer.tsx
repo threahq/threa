@@ -1,6 +1,7 @@
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import { PlainTextPanel } from "./text-viewer"
 import { useTextContent } from "./use-text-content"
+import { Surface } from "@/components/ui/surface"
 
 interface HtmlViewerProps {
   url: string
@@ -16,11 +17,11 @@ export function HtmlViewer({ url, filename, rawMode = false, variant = "gallery"
   if (!url || (content === null && !error)) {
     return isInline ? (
       <div className="flex h-32 w-full items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        <LoaderCircle className="h-5 w-5 animate-spin text-muted-foreground" />
       </div>
     ) : (
       <div className="absolute inset-0 flex items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-white/50" />
+        <LoaderCircle className="h-6 w-6 animate-spin text-white/50" />
       </div>
     )
   }
@@ -39,11 +40,14 @@ export function HtmlViewer({ url, filename, rawMode = false, variant = "gallery"
     if (rawMode) {
       return (
         <div className="w-full">
-          <div className="mx-auto w-full max-w-[800px] max-h-[60vh] overflow-auto overscroll-contain rounded-lg border border-border bg-card text-foreground">
+          <Surface
+            kind="raised"
+            className="mx-auto w-full max-w-[800px] max-h-[60vh] overflow-auto overscroll-contain text-foreground"
+          >
             <pre className="whitespace-pre-wrap px-4 py-4 font-mono text-xs leading-relaxed text-foreground">
               {content ?? ""}
             </pre>
-          </div>
+          </Surface>
         </div>
       )
     }
@@ -54,7 +58,7 @@ export function HtmlViewer({ url, filename, rawMode = false, variant = "gallery"
           title={filename}
           sandbox=""
           referrerPolicy="no-referrer"
-          className="mx-auto block h-[60vh] w-full max-w-[800px] rounded-lg border border-border bg-white"
+          className="mx-auto block h-[60vh] w-full max-w-[800px] rounded-surface border border-border bg-white"
         />
       </div>
     )
@@ -70,7 +74,7 @@ export function HtmlViewer({ url, filename, rawMode = false, variant = "gallery"
         title={filename}
         sandbox=""
         referrerPolicy="no-referrer"
-        className="mx-auto block h-full w-full max-w-[800px] rounded-lg bg-white sm:border sm:border-border sm:shadow-2xl"
+        className="mx-auto block h-full w-full max-w-[800px] rounded-surface bg-white sm:border sm:border-border sm:shadow-2xl"
       />
     </div>
   )

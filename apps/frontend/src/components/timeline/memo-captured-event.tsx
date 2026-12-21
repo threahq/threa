@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Brain } from "lucide-react"
+import { MemoryIcon } from "@/components/icons"
 import type { MemosCapturedEventPayload, StreamEvent } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { MemoPreviewDialog } from "@/components/memo/memo-preview-dialog"
@@ -17,7 +17,7 @@ export function MemoCapturedEvent({ event, workspaceId }: MemoCapturedEventProps
   return (
     <div className="py-2 px-timeline-gutter text-center">
       <p className="text-sm text-muted-foreground">
-        <Brain className="inline-block h-3.5 w-3.5 mr-1.5 -mt-0.5" aria-hidden="true" />
+        <MemoryIcon className="inline-block h-3.5 w-3.5 mr-1.5 -mt-0.5" aria-hidden="true" />
         Saved to memory:{" "}
         {payload.memos.map((memo, index) => (
           <span key={memo.memoId}>
@@ -28,7 +28,7 @@ export function MemoCapturedEvent({ event, workspaceId }: MemoCapturedEventProps
               aria-haspopup="dialog"
               className={cn(
                 "font-medium text-foreground/80 underline-offset-2 hover:underline",
-                "rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                "rounded-inline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               )}
             >
               {memo.title}

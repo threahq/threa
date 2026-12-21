@@ -7,7 +7,7 @@ import {
   type CommandFailedPayload,
   type CommandProgressPayload,
 } from "@threahq/types"
-import { Loader2, CheckCircle, XCircle, ChevronRight, X, Undo2 } from "lucide-react"
+import { LoaderCircle, CircleCheckBig, CircleX, ChevronRight, X, Undo2 } from "@/components/icons"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { useFormattedDate } from "@/hooks"
 import { stripMarkdownToInline } from "@/lib/markdown"
@@ -59,13 +59,15 @@ export function CommandEvent({ events, workspaceId }: CommandEventProps) {
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <div className="flex min-h-10 items-center rounded hover:bg-muted/50">
+      <div className="flex min-h-10 items-center rounded-control hover:bg-row-hover">
         <CollapsibleTrigger asChild>
           <button className="flex min-h-10 min-w-0 flex-1 items-center gap-2 py-1.5 pl-3 pr-1 text-sm text-muted-foreground transition-colors">
             <ChevronRight className={`h-3 w-3 shrink-0 transition-transform ${isOpen ? "rotate-90" : ""}`} />
             <StatusIcon status={status} />
             <span className="min-w-0 flex-1 text-left">
-              <code className={cn(commandChipStyle, "text-xs px-1 py-0.5 rounded")}>/{dispatchedPayload.name}</code>
+              <code className={cn(commandChipStyle, "text-xs px-1 py-0.5 rounded-inline")}>
+                /{dispatchedPayload.name}
+              </code>
               {dispatchedPayload.args && (
                 <span className="text-muted-foreground/70 ml-1">
                   <EmojiText>{truncateArgs(dispatchedPayload.args)}</EmojiText>
@@ -84,7 +86,7 @@ export function CommandEvent({ events, workspaceId }: CommandEventProps) {
         {status === "failed" && (
           <button
             type="button"
-            className="mr-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="mr-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
             aria-label="Put back in composer"
             title="Put back in composer"
             onClick={() =>
@@ -101,7 +103,7 @@ export function CommandEvent({ events, workspaceId }: CommandEventProps) {
         {cancellation.canCancel && (
           <button
             type="button"
-            className="mr-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="mr-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
             aria-label={status === "failed" ? "Remove failed command" : "Cancel pending command"}
             title={status === "failed" ? "Remove failed command" : "Cancel pending command"}
             onClick={() => void cancellation.cancel()}
@@ -124,11 +126,11 @@ export function CommandEvent({ events, workspaceId }: CommandEventProps) {
 function StatusIcon({ status }: { status: CommandStatus }) {
   switch (status) {
     case "running":
-      return <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      return <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
     case "completed":
-      return <CheckCircle className="h-3.5 w-3.5 text-green-500" />
+      return <CircleCheckBig className="h-3.5 w-3.5 text-green-500" />
     case "failed":
-      return <XCircle className="h-3.5 w-3.5 text-destructive" />
+      return <CircleX className="h-3.5 w-3.5 text-destructive" />
   }
 }
 
@@ -171,7 +173,7 @@ function TimelineEntry({ event, formatTime }: { event: StreamEvent; formatTime: 
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="w-12 text-muted-foreground/50">{time}</span>
           <span>
-            Command dispatched: <code className={cn(commandChipStyle, "px-1 rounded")}>/{p.name}</code>
+            Command dispatched: <code className={cn(commandChipStyle, "px-1 rounded-inline")}>/{p.name}</code>
             {p.args && (
               <span className="text-muted-foreground/70">
                 {" "}

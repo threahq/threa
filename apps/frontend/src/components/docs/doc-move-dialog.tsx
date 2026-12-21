@@ -76,10 +76,10 @@ export function DocMoveDialog({ workspaceId, docTitle, open, onOpenChange, docMo
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
               <VisibilityPicker value={visibility} onChange={setVisibility} disabled={busy} />
               <div className="mt-auto flex justify-end gap-2">
-                <Button variant="outline" disabled={busy} onClick={() => setLifting(false)}>
+                <Button size="lg" variant="outline" disabled={busy} onClick={() => setLifting(false)}>
                   Back
                 </Button>
-                <Button disabled={busy} onClick={() => void handleLift()}>
+                <Button size="lg" disabled={busy} onClick={() => void handleLift()}>
                   Move
                 </Button>
               </div>
@@ -88,7 +88,13 @@ export function DocMoveDialog({ workspaceId, docTitle, open, onOpenChange, docMo
             <>
               {canLift && (
                 <div className="border-b p-3">
-                  <Button variant="outline" className="w-full" disabled={busy} onClick={() => setLifting(true)}>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="w-full"
+                    disabled={busy}
+                    onClick={() => setLifting(true)}
+                  >
                     Top level
                   </Button>
                 </div>

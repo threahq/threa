@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CornerDownRight } from "lucide-react"
+import { CornerDownRight } from "@/components/icons"
 import type { StreamEvent, MessagesMovedEventPayload } from "@threahq/types"
 import { useActors } from "@/hooks"
 import { MovedMessagesDrawer } from "./moved-messages-drawer"

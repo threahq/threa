@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { useParams, useSearchParams } from "react-router-dom"
 import { useCoverClose } from "@/hooks/use-cover-close"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, Trash2, UserPlus } from "lucide-react"
+import { Check, Trash2, UserPlus } from "@/components/icons"
 import { toast } from "sonner"
 import { ACCOUNTS_LIST_KEY, accountsApi, type AccountSummary } from "@/api"
 import { useAccountScope, useAuth } from "@/auth"
@@ -39,21 +39,21 @@ interface AccountRowProps {
 function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRowProps) {
   if (account.state === "stale") {
     return (
-      <div className="flex items-center gap-2 rounded-lg px-3 py-2.5">
-        <Avatar className="h-9 w-9">
+      <div className="flex items-center gap-2 rounded-control px-3 py-2.5">
+        <Avatar kind="person" className="h-9 w-9">
           <AvatarFallback>?</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground">Signed-out account</p>
           <p className="truncate text-xs text-muted-foreground">Session expired — sign in again</p>
         </div>
-        <Button variant="ghost" size="sm" onClick={onReauth}>
+        <Button variant="ghost" onClick={onReauth}>
           <UserPlus className="mr-1.5 h-4 w-4" />
           Add an account
         </Button>
         <Button
           variant="ghost"
-          size="icon"
+          size="icon-lg"
           aria-label={`Remove ${account.email || account.id || "account"}`}
           onClick={() => onRemove(account.id)}
         >
@@ -67,8 +67,8 @@ function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRow
 
   if (account.state === "active") {
     return (
-      <div className="flex items-center gap-3 rounded-lg bg-muted px-3 py-2.5">
-        <Avatar className="h-9 w-9">
+      <div className="flex items-center gap-3 rounded-control bg-muted px-3 py-2.5">
+        <Avatar kind="person" className="h-9 w-9">
           <AvatarFallback>{initials}</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
@@ -85,9 +85,9 @@ function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRow
       <button
         type="button"
         onClick={() => onSwitch(account)}
-        className="flex flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className="flex flex-1 items-center gap-3 rounded-control px-3 py-2.5 text-left ring-offset-background transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
-        <Avatar className="h-9 w-9">
+        <Avatar kind="person" className="h-9 w-9">
           <AvatarFallback>{initials}</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
@@ -97,7 +97,7 @@ function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRow
       </button>
       <Button
         variant="ghost"
-        size="icon"
+        size="icon-lg"
         aria-label={`Remove ${label.name || label.email || account.id || "account"}`}
         onClick={() => onRemove(account.id)}
       >
@@ -217,7 +217,7 @@ export function AccountSwitcherDialog() {
         </ResponsiveDialogBody>
 
         <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
-          <Button variant="outline" className="w-full" onClick={addAccount} disabled={!canAddAccount}>
+          <Button size="lg" variant="outline" className="w-full" onClick={addAccount} disabled={!canAddAccount}>
             <UserPlus className="mr-2 h-4 w-4" />
             Add account
           </Button>

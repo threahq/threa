@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Check, CircleAlert, Copy, Eye, EyeOff } from "lucide-react"
+import { Check, CircleAlert, Copy, Eye, EyeOff } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { SETTING_CONTROL_HEIGHT, SettingNotice } from "@/components/settings/setting-primitives"
@@ -9,7 +9,7 @@ import { SETTING_ICON_BUTTON } from "@/components/settings/setting-text"
 
 const COPIED_SHOWN_MS = 2000
 
-export const SECRET_FRAME = "rounded-lg border border-input bg-background p-3"
+export const SECRET_FRAME = "rounded-control border border-input bg-background p-3"
 
 export function NewApiKeyNotice({ name, value, onDismiss }: { name: string; value: string; onDismiss: () => void }) {
   const [shown, setShown] = useState(true)
@@ -48,7 +48,7 @@ export function NewApiKeyNotice({ name, value, onDismiss }: { name: string; valu
           <TooltipTrigger asChild>
             <Button
               variant="outline"
-              size="icon"
+              size="icon-lg"
               className={SETTING_ICON_BUTTON}
               aria-label={showLabel}
               onClick={() => setShown(!shown)}
@@ -62,7 +62,7 @@ export function NewApiKeyNotice({ name, value, onDismiss }: { name: string; valu
           <TooltipTrigger asChild>
             <Button
               variant="outline"
-              size="icon"
+              size="icon-lg"
               className={SETTING_ICON_BUTTON}
               aria-label={copyLabel}
               onClick={() => void copy()}
@@ -79,7 +79,7 @@ export function NewApiKeyNotice({ name, value, onDismiss }: { name: string; valu
       </div>
 
       <div className="flex justify-end">
-        <Button variant="ghost" size="sm" className={SETTING_CONTROL_HEIGHT} onClick={onDismiss}>
+        <Button variant="ghost" className={SETTING_CONTROL_HEIGHT} onClick={onDismiss}>
           Dismiss
         </Button>
       </div>

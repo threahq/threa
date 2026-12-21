@@ -1,6 +1,6 @@
 import { Fragment, useState, type CSSProperties, type Key, type ReactNode } from "react"
 import type { EmojiEntry } from "@threahq/types"
-import { CircleDashed } from "lucide-react"
+import { CircleDashed } from "@/components/icons"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { emojiSheetClass, emojiTile, useEmojiSheetStatus } from "@/lib/emoji-sheets"

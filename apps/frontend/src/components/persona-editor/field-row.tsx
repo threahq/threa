@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { RotateCcw } from "lucide-react"
+import { RotateCcw } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 
@@ -42,7 +42,7 @@ export function FieldRow({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 shrink-0 px-2 text-xs text-muted-foreground"
+            className="shrink-0 px-2 text-xs text-muted-foreground"
             onClick={onReset}
             disabled={disabled || !overridden}
             aria-label={`Reset ${label}`}

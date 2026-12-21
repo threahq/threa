@@ -1,4 +1,4 @@
-import { Clock, ArrowDownAZ } from "lucide-react"
+import { Clock, ArrowDownAZ } from "@/components/icons"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { StreamSortMode } from "@/lib/stream-sort"
 import { cn } from "@/lib/utils"

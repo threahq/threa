@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
-import { ArrowLeft, Mail } from "lucide-react"
+import { BackIcon, Mail } from "@/components/icons"
 import { MAGIC_CODE_LENGTH, type SocialProvider } from "@threahq/types"
 import { API_BASE, ApiError, api } from "@/api/client"
 import { StandalonePage } from "@/components/standalone-page"
@@ -228,7 +228,7 @@ function EmailStep({
           disabled={busy}
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
         >
-          <ArrowLeft className="size-3.5" />
+          <BackIcon className="size-3.5" />
           Back
         </button>
       </div>
@@ -309,7 +309,7 @@ function VerifyStep({
 
 function ProviderButton({ icon, children, onClick }: { icon: ReactNode; children: ReactNode; onClick: () => void }) {
   return (
-    <Button onClick={onClick} variant="outline" className="h-11 w-full justify-start gap-3 text-sm font-medium">
+    <Button size="lg" onClick={onClick} variant="outline" className="w-full justify-start gap-3 text-sm font-medium">
       {icon}
       <span>{children}</span>
     </Button>

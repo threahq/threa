@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type FormEvent } from "react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { Pencil, RotateCcw, Smile } from "lucide-react"
+import { EditIcon, RotateCcw, Smile } from "@/components/icons"
 import {
   SYSTEM_DEFAULT_STATUSES,
   STATUS_TEXT_MAX_LENGTH,
@@ -145,7 +145,6 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
           <Button
             type="button"
             variant="ghost"
-            size="sm"
             className={cn("gap-1.5 px-2", SETTING_CONTROL_HEIGHT)}
             onClick={() => setConfirmDefaults(true)}
           >
@@ -291,12 +290,11 @@ function StatusPresetItem({
         <Button
           type="button"
           variant="outline"
-          size="sm"
           aria-label={`Edit ${name}`}
           className={cn("shrink-0", SETTING_CONTROL_HEIGHT)}
           onClick={onEdit}
         >
-          <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden />
+          <EditIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
           Edit
         </Button>
       )}
@@ -373,7 +371,7 @@ function StatusPresetForm({
                   type="button"
                   aria-label={glyph ? `Emoji: ${glyph}` : "Pick an emoji"}
                   disabled={isPending}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-md border border-input text-base hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-9 [@media(pointer:coarse)]:size-11"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-control border border-input text-base hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-9 [@media(pointer:coarse)]:size-11"
                 >
                   {emoji ? (
                     <WorkspaceEmoji workspaceId={workspaceId} emoji={emoji} />
@@ -437,10 +435,10 @@ function StatusPresetForm({
         {error && <SettingFieldError id={ids.error}>{error}</SettingFieldError>}
       </ResponsiveDialogBody>
       <ResponsiveDialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
+        <Button size="lg" type="button" variant="outline" onClick={onCancel} disabled={isPending}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isPending}>
+        <Button size="lg" type="submit" disabled={isPending}>
           {isPending ? "Saving…" : "Save"}
         </Button>
       </ResponsiveDialogFooter>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Link2, LogIn, MessageSquareReply, Phone, PhoneForwarded, Video } from "lucide-react"
+import { Link2, LogIn, ReplyIcon, Phone, PhoneForwarded, Video } from "@/components/icons"
 import { toast } from "sonner"
 import type { CallEndedEventPayload, CallStartedEventPayload, StreamEvent, ThreadSummary } from "@threahq/types"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -23,6 +23,7 @@ import {
   useTimelineCardActionSurface,
 } from "./timeline-card-actions"
 import { useThreadAnchor } from "./use-thread-anchor"
+import { Dot } from "@/components/ui/dot"
 
 interface CallCardProps {
   event: StreamEvent
@@ -57,9 +58,9 @@ function ParticipantAvatars({ userIds, workspaceId }: { userIds: string[]; works
       {shown.map((id) => {
         const info = getActorAvatar(id, "user")
         return (
-          <Avatar key={id} className="h-5 w-5 rounded-full border border-background">
+          <Avatar key={id} kind="person" className="h-5 w-5 border border-background">
             {info.avatarUrl && <AvatarImage src={info.avatarUrl} alt={getActorName(id, "user")} />}
-            <AvatarFallback className="rounded-full text-[8px]">{info.fallback}</AvatarFallback>
+            <AvatarFallback className="text-[8px]">{info.fallback}</AvatarFallback>
           </Avatar>
         )
       })}
@@ -133,7 +134,7 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
     actions.push({
       id: "thread",
       label: hasThread ? "Open call chat" : "Start call chat",
-      icon: MessageSquareReply,
+      icon: ReplyIcon,
       href: getPanelUrl(replyPanelId),
       quick: true,
     })
@@ -161,13 +162,13 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
     >
       <div
         className={cn(
-          "flex items-center gap-3 rounded-[10px] border px-3 py-2 transition-colors",
+          "flex items-center gap-3 rounded-surface border px-3 py-2 transition-colors",
           isLive ? "border-primary/40 bg-primary/5" : "border-border/60 bg-muted/20"
         )}
       >
         <span
           className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-control",
             isLive ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
           )}
         >
@@ -178,7 +179,7 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
           {isLive ? (
             <>
               <p className="flex items-center gap-2 text-[13px] font-medium text-foreground/90">
-                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
+                <Dot kind="live" />
                 Call in progress
                 <CallDurationTicker startedAt={payload.startedAt} />
               </p>
@@ -204,7 +205,9 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
         <div className="flex shrink-0 items-center gap-1">
           {isLive &&
             (selfInThisCall ? (
-              <span className="rounded-md px-2 py-1 text-[11px] font-medium text-muted-foreground">In this call</span>
+              <span className="rounded-control px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                In this call
+              </span>
             ) : (
               <button
                 type="button"
@@ -212,7 +215,7 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
                 disabled={callActive}
                 title={callActive ? "You're already in another call" : joinTitle}
                 className={cn(
-                  "min-h-9 rounded-md bg-gold px-2.5 py-1 text-[11px] font-medium text-gold-foreground transition-colors sm:min-h-0",
+                  "min-h-9 rounded-control bg-gold px-2.5 py-1 text-[11px] font-medium text-gold-foreground transition-colors sm:min-h-0",
                   callActive ? "opacity-50" : "hover:bg-gold/90"
                 )}
               >

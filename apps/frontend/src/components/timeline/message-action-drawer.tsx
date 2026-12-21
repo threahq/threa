@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { AuthorType } from "@threahq/types"
-import { ChevronLeft, Quote } from "lucide-react"
+import { Quote, BackIcon } from "@/components/icons"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import { avatarKindFor } from "@/components/actor-avatar"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { RelativeTime } from "@/components/relative-time"
@@ -25,6 +26,7 @@ import {
 import { EmojiQuickBar } from "./emoji-quick-bar"
 import { SelectionPill } from "./selection-pill"
 import { useWithSettingsUrl } from "@/hooks/use-setting-href"
+import { surfaceVariants } from "@/components/ui/surface"
 
 function isSameRange(a: Range | null, b: Range): boolean {
   return (
@@ -254,7 +256,8 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
                 type="button"
                 data-testid="expanded-quote-open"
                 className={cn(
-                  "group/preview relative w-full text-left rounded-xl bg-muted/60 px-3.5 py-2.5 disabled:opacity-100 disabled:cursor-default",
+                  surfaceVariants({ kind: "sunken" }),
+                  "group/preview relative w-full text-left px-3.5 py-2.5 disabled:opacity-100 disabled:cursor-default",
                   context.onQuoteReplyWithSelection && "active:bg-muted/80 transition-colors cursor-pointer"
                 )}
                 onClick={context.onQuoteReplyWithSelection ? () => setExpanded(true) : undefined}
@@ -398,7 +401,7 @@ function ExpandedQuoteView({
           aria-label="Back to actions"
           onClick={onBack}
         >
-          <ChevronLeft className="h-5 w-5" />
+          <BackIcon className="h-5 w-5" />
         </button>
         <h2
           data-testid="expanded-quote-title"
@@ -423,10 +426,10 @@ function ExpandedQuoteView({
           </div>
 
           <div className="relative flex items-center gap-3 px-4 pt-4 pb-3">
-            <Avatar className="h-9 w-9 rounded-[10px] shrink-0">
+            <Avatar kind={avatarKindFor(actorType)} className="h-9 w-9 shrink-0">
               <AvatarFallback
                 className={cn(
-                  "rounded-[10px] text-[13px] font-semibold",
+                  "text-[13px] font-semibold",
                   isSystem && "bg-blue-500/10 text-blue-500",
                   isBot && "bg-emerald-500/10 text-emerald-600",
                   isPersona && "bg-primary/10 text-primary",

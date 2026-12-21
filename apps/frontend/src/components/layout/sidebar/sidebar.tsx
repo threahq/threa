@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { FileText, Lock, RefreshCw, StickyNote } from "lucide-react"
+import { Lock, RefreshCw, QuickNoteIcon, ScratchpadIcon } from "@/components/icons"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { replaceEqualDeep } from "@tanstack/react-query"
 import { useAuth } from "@/auth"
@@ -517,13 +517,13 @@ const SidebarBody = memo(function SidebarBody({
       {
         id: "new-scratchpad",
         label: "New Scratchpad",
-        icon: FileText,
+        icon: ScratchpadIcon,
         onSelect: handleCreateScratchpad,
       },
       {
         id: "new-quick-note",
         label: "New Quick Note",
-        icon: StickyNote,
+        icon: QuickNoteIcon,
         onSelect: handleCreateQuickNote,
       },
       {
@@ -636,7 +636,7 @@ const SidebarBody = memo(function SidebarBody({
         body={
           <div className="flex flex-col items-center justify-center h-full p-4 text-center">
             <p className="text-sm text-muted-foreground mb-3">Failed to load workspace</p>
-            <Button variant="outline" size="sm" onClick={() => syncEngine.retryWorkspace()} className="gap-2">
+            <Button variant="outline" onClick={() => syncEngine.retryWorkspace()} className="gap-2">
               <RefreshCw className="h-4 w-4" />
               Retry
             </Button>

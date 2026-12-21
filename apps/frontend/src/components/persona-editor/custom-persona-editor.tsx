@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { FileText, Paperclip, Upload, X } from "lucide-react"
+import { FileText, Paperclip, Upload, X } from "@/components/icons"
 import {
   getPersonaAvatarUrl,
   isPersonaAttachmentMimeAllowed,
@@ -319,7 +319,6 @@ export function CustomPersonaEditor({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => avatarInputRef.current?.click()}
               disabled={uploadAvatar.isPending}
             >
@@ -330,7 +329,6 @@ export function CustomPersonaEditor({
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
                 className="text-muted-foreground"
                 onClick={() => removeAvatar.mutate(undefined, { onError: () => toast.error("Failed to remove image") })}
                 disabled={removeAvatar.isPending}
@@ -358,7 +356,7 @@ export function CustomPersonaEditor({
         <Label>System prompt</Label>
         <p className="text-xs text-muted-foreground">The standing instructions the persona runs on every turn.</p>
         <div
-          className="rounded-lg border border-input bg-card p-3"
+          className="rounded-surface border border-input bg-card p-3"
           onClick={(event) => {
             if ((event.target as HTMLElement).closest("button,a,input,textarea,[contenteditable],[role='button']"))
               return
@@ -440,7 +438,7 @@ export function CustomPersonaEditor({
             {config.attachments.map((attachment) => (
               <li
                 key={attachment.id}
-                className="flex items-center gap-3 rounded-lg border border-input bg-card px-3 py-2"
+                className="flex items-center gap-3 rounded-surface border border-input bg-card px-3 py-2"
               >
                 <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
@@ -473,8 +471,8 @@ export function CustomPersonaEditor({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0 text-muted-foreground"
+                  size="icon-sm"
+                  className="shrink-0 text-muted-foreground"
                   aria-label={`Remove ${attachment.filename}`}
                   disabled={deleteAttachment.isPending}
                   onClick={() => handleRemoveAttachment(attachment.id)}
@@ -484,7 +482,10 @@ export function CustomPersonaEditor({
               </li>
             ))}
             {knowledge.rows.map((row) => (
-              <li key={row.jobId} className="flex items-center gap-3 rounded-lg border border-input bg-card px-3 py-2">
+              <li
+                key={row.jobId}
+                className="flex items-center gap-3 rounded-surface border border-input bg-card px-3 py-2"
+              >
                 <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{row.filename}</p>
@@ -504,7 +505,7 @@ export function CustomPersonaEditor({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 shrink-0"
+                    className="shrink-0"
                     onClick={() => knowledge.retry(row.jobId)}
                   >
                     Retry
@@ -513,8 +514,8 @@ export function CustomPersonaEditor({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0 text-muted-foreground"
+                  size="icon-sm"
+                  className="shrink-0 text-muted-foreground"
                   aria-label={`Cancel ${row.filename}`}
                   onClick={() => knowledge.cancel(row.jobId)}
                 >
@@ -528,7 +529,6 @@ export function CustomPersonaEditor({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={() => attachmentInputRef.current?.click()}
             disabled={atAttachmentCap}
           >
@@ -538,7 +538,6 @@ export function CustomPersonaEditor({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={() => setAttachExistingOpen(true)}
             disabled={atAttachmentCap}
           >
@@ -656,7 +655,7 @@ export function CustomPersonaEditor({
           </div>
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={archive.isPending}>
+              <Button type="button" variant="outline" className="shrink-0" disabled={archive.isPending}>
                 Archive
               </Button>
             </AlertDialogTrigger>

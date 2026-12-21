@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from "react"
 import { useParams, useNavigate } from "react-router-dom"
-import { FileText, Hash, MessageSquare, Trash2, FileEdit, Bookmark, StickyNote, ListChecks, X } from "lucide-react"
+import { Trash2, QuickNoteIcon, X, DraftIcon, SquareCheckBig } from "@/components/icons"
 import { toast } from "sonner"
 import { CompanionModes } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -12,14 +12,8 @@ import { ItemList, type QuickSwitcherItem } from "@/components/quick-switcher"
 import { PagePaneHeader } from "@/components/panes"
 import { cn } from "@/lib/utils"
 import { draftEmptyBodyLabel } from "@/lib/drafts/decryption"
-import { useAllDrafts, type UnifiedDraft, type DraftType } from "@/hooks"
-
-const TYPE_ICONS: Record<DraftType, React.ComponentType<{ className?: string }>> = {
-  scratchpad: FileText,
-  channel: Hash,
-  dm: MessageSquare,
-  thread: MessageSquare,
-}
+import { useAllDrafts, type UnifiedDraft } from "@/hooks"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 
 function stashedRowDescription(draft: UnifiedDraft): string | null {
   return draft.putAway && draft.isStashed ? "Stashed" : null
@@ -139,11 +133,11 @@ export function DraftsPage() {
       const label = draft.isStashed ? draft.preview || draftEmptyBodyLabel(draft.attachmentCount) : draft.displayName
       let icon: React.ComponentType<{ className?: string }>
       if (draft.isStashed) {
-        icon = Bookmark
+        icon = DraftIcon
       } else if (draft.type === "scratchpad" && draft.companionMode === CompanionModes.OFF) {
-        icon = StickyNote
+        icon = QuickNoteIcon
       } else {
-        icon = TYPE_ICONS[draft.type]
+        icon = STREAM_ICONS[draft.type]
       }
 
       return {
@@ -194,7 +188,7 @@ export function DraftsPage() {
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 shrink-0"
+              className="shrink-0"
               onClick={exitBatchMode}
               aria-label="Cancel selection"
             >
@@ -203,18 +197,11 @@ export function DraftsPage() {
             {countPill}
             <span className="hidden text-sm font-medium sm:inline">selected</span>
             <div className="ml-auto flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="shrink-0"
-                onClick={toggleSelectAll}
-                disabled={drafts.length === 0}
-              >
+              <Button variant="ghost" className="shrink-0" onClick={toggleSelectAll} disabled={drafts.length === 0}>
                 {allSelected ? "Deselect all" : "Select all"}
               </Button>
               <Button
                 variant="destructive"
-                size="sm"
                 className="shrink-0"
                 onClick={() => setBulkConfirmOpen(true)}
                 disabled={selectedCount === 0}
@@ -229,12 +216,12 @@ export function DraftsPage() {
           <PagePaneHeader
             workspaceId={workspaceId}
             back={{ to: `/w/${workspaceId}`, label: "Back to workspace" }}
-            icon={<FileEdit className="h-5 w-5 shrink-0 text-muted-foreground" />}
+            icon={<DraftIcon className="h-5 w-5 shrink-0 text-muted-foreground" />}
             title="Drafts"
           >
             {!isLoading && drafts.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={enterBatchMode} aria-label="Select drafts">
-                <ListChecks className="h-4 w-4 sm:mr-1.5" />
+              <Button variant="ghost" onClick={enterBatchMode} aria-label="Select drafts">
+                <SquareCheckBig className="h-4 w-4 sm:mr-1.5" />
                 <span className="hidden sm:inline">Select</span>
               </Button>
             )}

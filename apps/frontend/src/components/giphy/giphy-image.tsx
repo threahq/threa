@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ImageOff } from "lucide-react"
+import { ImageOff } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -84,7 +84,6 @@ export function GiphyImage({ url, title, className, width, height }: GiphyImageP
       <Button
         type="button"
         variant="outline"
-        size="sm"
         onClick={handleRetryClick}
         className={cn("h-auto gap-2 px-3 py-2 text-xs font-normal text-muted-foreground", className)}
         data-type="giphy-embed"
@@ -106,12 +105,12 @@ export function GiphyImage({ url, title, className, width, height }: GiphyImageP
         height={hasDimensions ? height : undefined}
         onError={handleError}
         className={cn(
-          "block w-auto max-w-full rounded-item",
+          "block w-auto max-w-full rounded-control",
           hasDimensions ? "max-h-64" : `${FALLBACK_HEIGHT_CLASS} object-contain`
         )}
         style={hasDimensions ? { aspectRatio: `${width} / ${height}` } : undefined}
       />
-      <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-md bg-black/55 px-1.5 py-px text-[10px] font-semibold text-white/85 backdrop-blur-sm">
+      <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-control bg-black/55 px-1.5 py-px text-[10px] font-semibold text-white/85 backdrop-blur-sm">
         GIPHY
       </span>
     </span>

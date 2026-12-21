@@ -1,18 +1,14 @@
 import { type Ref } from "react"
-import { Paperclip, Pencil } from "lucide-react"
+import { Paperclip, EditIcon } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { ScopeDraftPreview } from "@/hooks"
 
-export const COLLAPSED_COMPOSER_SHADOW =
-  "shadow-[inset_0_1px_0_hsl(232_5%_99%),0_8px_24px_-14px_hsl(222_8%_14%/0.18),0_2px_6px_-2px_hsl(222_8%_14%/0.06)] dark:shadow-[0_8px_24px_-14px_rgb(0_0_0/0.35),0_2px_6px_-2px_rgb(0_0_0/0.12)]"
-
-export const COMPOSER_FRAME = "rounded-[16px] border border-input"
+export const COMPOSER_FRAME = "rounded-surface bg-muted [--accent:var(--border)]"
 
 const CARD_CLASS = cn(
   COMPOSER_FRAME,
-  "flex w-full min-w-0 bg-card px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground",
-  "ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-  COLLAPSED_COMPOSER_SHADOW
+  "flex w-full min-w-0 px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground",
+  "ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 )
 
 export const COLLAPSED_COMPOSER_ROW = "flex items-center gap-2 min-h-[30px]"
@@ -56,7 +52,7 @@ export function CollapsedComposerBar({
 function CollapsedDraftPreview({ draft }: { draft: ScopeDraftPreview }) {
   return (
     <>
-      <Pencil aria-label="Unsent draft" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      <EditIcon aria-label="Unsent draft" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       {draft.preview ? (
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{draft.preview}</span>
       ) : (

@@ -2,15 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Archive,
   Calendar as CalendarIcon,
-  ChevronLeft,
-  Hash,
-  Layers,
+  ChannelIcon,
   ListFilter,
-  MessageCircle,
-  User,
+  UserIcon,
   Users,
-} from "lucide-react"
-import type { LucideIcon } from "lucide-react"
+  type LucideIcon,
+  BackIcon,
+  Blocks,
+} from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
@@ -44,11 +43,11 @@ interface FilterKindDef {
 }
 
 const FILTER_KINDS: FilterKindDef[] = [
-  { kind: "from", label: "From", syntax: "from:@user", icon: User },
+  { kind: "from", label: "From", syntax: "from:@user", icon: UserIcon },
   { kind: "with", label: "With", syntax: "with:@user", icon: Users },
-  { kind: "in-channel", label: "In channel", syntax: "in:#channel", icon: Hash },
-  { kind: "in-dm", label: "In DM with", syntax: "in:@user", icon: MessageCircle },
-  { kind: "type", label: "Stream type", syntax: "is:thread", icon: Layers },
+  { kind: "in-channel", label: "In channel", syntax: "in:#channel", icon: ChannelIcon },
+  { kind: "in-dm", label: "In DM with", syntax: "in:@user", icon: UserIcon },
+  { kind: "type", label: "Stream type", syntax: "is:thread", icon: Blocks },
   { kind: "status", label: "Status", syntax: "status:archived", icon: Archive },
   { kind: "after", label: "After date", syntax: `after:${new Date().getFullYear()}-01-01`, icon: CalendarIcon },
   { kind: "before", label: "Before date", syntax: `before:${new Date().getFullYear()}-01-01`, icon: CalendarIcon },
@@ -98,15 +97,17 @@ export function SearchFilterMenu({
           <div className="flex items-center gap-1 border-b px-2 py-1.5">
             <Button
               variant="ghost"
-              size="icon"
-              className="h-6 w-6 shrink-0 text-muted-foreground"
+              size="icon-xs"
+              className="shrink-0 text-muted-foreground"
               onClick={() => setStep(null)}
               aria-label="Back to filter list"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <BackIcon className="h-4 w-4" />
             </Button>
             <span className="text-xs font-medium">{activeKind.label}</span>
-            <code className="ml-auto rounded bg-muted px-1 text-[10px] text-muted-foreground">{activeKind.syntax}</code>
+            <code className="ml-auto rounded-inline bg-muted px-1 text-[10px] text-muted-foreground">
+              {activeKind.syntax}
+            </code>
           </div>
           <FilterValuePicker workspaceId={workspaceId} kind={step} onCommit={commitFilter} userIds={userIds} />
         </>
@@ -117,9 +118,8 @@ export function SearchFilterMenu({
   const trigger = (
     <Button
       variant="ghost"
-      size="sm"
       className={cn(
-        "h-8 gap-1.5 rounded-md px-2 text-xs font-normal text-muted-foreground hover:text-foreground",
+        "gap-1.5 rounded-control px-2 text-xs font-normal text-muted-foreground hover:text-foreground",
         className
       )}
       aria-label="Add search filter"
@@ -162,7 +162,7 @@ function FilterKindList({ kinds, onPick }: { kinds: FilterKindDef[]; onPick: (ki
             <CommandItem key={kind} value={kind} keywords={[label, syntax]} onSelect={() => onPick(kind)}>
               <Icon className="h-4 w-4 text-muted-foreground" />
               <span>{label}</span>
-              <code className="ml-auto rounded bg-muted px-1 text-[10px] text-muted-foreground">{syntax}</code>
+              <code className="ml-auto rounded-inline bg-muted px-1 text-[10px] text-muted-foreground">{syntax}</code>
             </CommandItem>
           ))}
         </CommandGroup>
@@ -389,11 +389,11 @@ function DateValuePicker({ type, onSelect }: { type: "after" | "before"; onSelec
       <div className="p-2">
         <Button
           variant="ghost"
-          size="sm"
-          className="mb-1 h-6 gap-1 px-1.5 text-xs text-muted-foreground"
+          size="xs"
+          className="mb-1 gap-1 px-1.5 text-xs text-muted-foreground"
           onClick={() => setShowCalendar(false)}
         >
-          <ChevronLeft className="h-3 w-3" />
+          <BackIcon className="h-3 w-3" />
           Date presets
         </Button>
         <Calendar

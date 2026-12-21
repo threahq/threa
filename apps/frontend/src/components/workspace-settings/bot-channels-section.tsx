@@ -17,7 +17,7 @@ import {
 } from "@/components/settings/setting-primitives"
 import { VISIBILITY_LABELS } from "@/lib/stream-visuals"
 import { getStreamName, streamBareName } from "@/lib/streams"
-import { Hash } from "lucide-react"
+import { ChannelIcon } from "@/components/icons"
 
 interface BotChannelsSectionProps {
   workspaceId: string
@@ -104,7 +104,7 @@ export function BotChannelsSection({ workspaceId, botId, isArchived }: BotChanne
             trigger={<SettingAddButton disabled={grantStreamMutation.isPending}>Grant channel access</SettingAddButton>}
             renderItem={(stream) => (
               <>
-                <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <ChannelIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="truncate text-sm">{streamBareName(stream)}</span>
                 <SettingBadge className="ml-auto">{VISIBILITY_LABELS[stream.visibility]}</SettingBadge>
               </>
@@ -118,7 +118,7 @@ export function BotChannelsSection({ workspaceId, botId, isArchived }: BotChanne
           {grantedStreams.map((grant) => (
             <li key={grant.streamId} className="flex min-h-11 items-center justify-between gap-2 py-2">
               <span className="flex min-w-0 items-center gap-2">
-                <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <ChannelIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="truncate text-sm font-medium">{channelName(grant)}</span>
               </span>
               {!isArchived && (

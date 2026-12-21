@@ -1,18 +1,17 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import {
   Archive,
-  Bot,
+  BotIcon,
   Check,
-  FileEdit,
   FolderPlus,
   Link2,
-  ListChecks,
+  AgendaIcon,
   Lock,
   Paperclip,
-  Settings,
+  SettingsIcon,
   Tag,
   Users,
-} from "lucide-react"
+} from "@/components/icons"
 import { Link, useNavigate } from "react-router-dom"
 import { LabelPicker } from "@/components/labels/label-picker"
 import { SectionPicker } from "./section-picker"
@@ -27,7 +26,8 @@ import { EmojiText } from "@/components/workspace-emoji"
 import { cn } from "@/lib/utils"
 import { streamLabel } from "@/lib/streams"
 import { copyStreamLink } from "@/lib/stream-links"
-import { CompanionModes, LabelableResourceTypes } from "@threahq/types"
+import { CompanionModes, LabelableResourceTypes, StreamTypes } from "@threahq/types"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import {
   SidebarActionContextMenu,
   SidebarActionDrawer,
@@ -53,6 +53,8 @@ import { StreamHoverCard, useSidebarHoverIntent } from "./stream-hover-card"
 import { truncateContent } from "./utils"
 import type { StreamItemData } from "./types"
 import { useStreamRowPick } from "./stream-pick"
+
+const ScratchpadGlyph = STREAM_ICONS[StreamTypes.SCRATCHPAD]
 
 interface ScratchpadItemProps {
   workspaceId: string
@@ -128,7 +130,7 @@ export function ScratchpadItem({
             {
               id: "settings",
               label: "Settings",
-              icon: Settings,
+              icon: SettingsIcon,
               onSelect: () => openStreamSettings(streamWithPreview.id),
               separatorBefore: clearInbox.length > 0,
             } satisfies SidebarActionItem,
@@ -163,7 +165,7 @@ export function ScratchpadItem({
             {
               id: "view-outcomes",
               label: "Agent agenda…",
-              icon: ListChecks,
+              icon: AgendaIcon,
               onSelect: () => openOutcomes({ streamIds: [streamWithPreview.id] }),
             } satisfies SidebarActionItem,
             {
@@ -227,7 +229,7 @@ export function ScratchpadItem({
   if (streamWithPreview.e2eEnabled) {
     decoration = { icon: Lock, color: "text-muted-foreground", ariaLabel: "Encrypted scratchpad" }
   } else if (streamWithPreview.companionMode === CompanionModes.ON) {
-    decoration = { icon: Bot, color: "text-primary", ariaLabel: "AI companion attached" }
+    decoration = { icon: BotIcon, color: "text-primary", ariaLabel: "AI companion attached" }
   }
 
   const pickRow = useStreamRowPick()
@@ -288,8 +290,8 @@ export function ScratchpadItem({
               data-swipe-follow
               style={swipe.isSwiping ? { transform: "translateX(var(--swipe-x))" } : undefined}
               className={cn(
-                "flex items-stretch rounded-lg text-sm transition-colors",
-                isActive ? "bg-primary/10" : "hover:bg-muted/50",
+                "flex items-stretch rounded-control text-sm transition-colors",
+                isActive ? "bg-primary/10" : "hover:bg-row-hover",
                 isTouchInput && actions.length > 0 && "select-none",
                 longPress.isPressed && "opacity-70 transition-opacity duration-100"
               )}
@@ -303,7 +305,7 @@ export function ScratchpadItem({
               >
                 <StreamItemAvatar
                   dense={dense}
-                  icon={<FileEdit className="h-3.5 w-3.5" />}
+                  icon={<ScratchpadGlyph className="h-3.5 w-3.5" />}
                   className="bg-primary/10 text-primary"
                   decoration={decoration}
                   agentActive={agentActive}

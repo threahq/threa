@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react"
-import { GripHorizontal, GripVertical } from "lucide-react"
+import { GripHorizontal, GripVertical } from "@/components/icons"
 import { cn } from "@/lib/utils"
 
 interface PanelResizeHandleProps {
@@ -67,7 +67,7 @@ export function PanelResizeHandle({
     >
       <div
         className={cn(
-          "z-10 flex items-center justify-center rounded-sm border bg-border",
+          "z-10 flex items-center justify-center rounded-inline border bg-border",
           axis === "x" ? "h-4 w-3" : "h-3 w-4"
         )}
       >

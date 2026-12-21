@@ -1,13 +1,12 @@
 import { useEffect, useRef } from "react"
 import { Link } from "react-router-dom"
-import { Archive, Check } from "lucide-react"
+import { Archive, Check } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { MentionIndicator } from "@/components/mention-indicator"
 import { EmojiText } from "@/components/workspace-emoji"
 import { useLongPress } from "@/hooks/use-long-press"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
-import { URGENCY_COLORS } from "@/components/layout/sidebar/config"
 import type { QuickSwitcherItem } from "./types"
 
 export interface ItemListSelection {
@@ -32,7 +31,7 @@ function SelectionToggle({ checked, large }: { checked: boolean; large?: boolean
       aria-hidden
       className={cn(
         "grid shrink-0 place-content-center border transition-colors",
-        large ? "h-7 w-7 rounded-md" : "h-4 w-4 rounded-full",
+        large ? "h-7 w-7 rounded-control" : "h-4 w-4 rounded-full",
         checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40 bg-transparent"
       )}
     >
@@ -212,17 +211,15 @@ function ItemRow({
   const iconFallback = Icon ? <Icon className="h-3.5 w-3.5 opacity-60" /> : item.label.slice(0, 1).toUpperCase()
 
   const hasUnread = (item.unreadCount ?? 0) > 0
-  const urgency = item.urgency ?? "quiet"
-  const showUrgencyStrip = urgency !== "quiet"
 
   let leadingVisual: React.ReactNode = null
   if (selectionEnabled) {
     leadingVisual = <SelectionToggle checked={isChecked} large={!!item.avatarUrl} />
   } else if (item.avatarUrl) {
     leadingVisual = (
-      <Avatar className="h-7 w-7 rounded-md">
+      <Avatar kind="person" className="h-7 w-7">
         <AvatarImage src={item.avatarUrl} alt={item.label} />
-        <AvatarFallback className="rounded-md">{iconFallback}</AvatarFallback>
+        <AvatarFallback>{iconFallback}</AvatarFallback>
       </Avatar>
     )
   } else if (Icon) {
@@ -231,12 +228,6 @@ function ItemRow({
 
   const itemContent = (
     <>
-      {showUrgencyStrip && (
-        <div
-          className="w-1 flex-shrink-0 rounded-l-[10px] transition-colors duration-300"
-          style={{ backgroundColor: URGENCY_COLORS[urgency] }}
-        />
-      )}
       <div className="flex items-center gap-3 flex-1 min-w-0 px-3 py-3">
         {leadingVisual}
         <div className="flex flex-col flex-1 min-w-0">
@@ -274,7 +265,7 @@ function ItemRow({
   )
 
   const className = cn(
-    "group reveal-host relative flex select-none items-stretch rounded-[10px] text-sm outline-none transition-colors",
+    "group reveal-host relative flex select-none items-stretch rounded-control text-sm outline-none transition-colors",
     selectionEnabled ? "cursor-pointer" : "cursor-default",
     isChecked && "bg-primary/[0.07] ring-1 ring-primary/45 ring-inset",
     !isChecked && selectionEnabled && "hover:bg-muted focus:bg-muted",

@@ -16,7 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { ArrowLeft, Archive, ArchiveRestore, Upload } from "lucide-react"
+import { BackIcon, Archive, ArchiveRestore, Upload } from "@/components/icons"
 import {
   SETTING_CONTROL_HEIGHT,
   SettingActions,
@@ -103,8 +103,8 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
   }
 
   const backButton = (
-    <Button variant="ghost" size="icon" onClick={onBack} aria-label="Back to bots" className={SETTING_ICON_BUTTON}>
-      <ArrowLeft aria-hidden />
+    <Button variant="ghost" size="icon-lg" onClick={onBack} aria-label="Back to bots" className={SETTING_ICON_BUTTON}>
+      <BackIcon aria-hidden />
     </Button>
   )
 
@@ -149,7 +149,6 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
             <SettingActions>
               <Button
                 variant="outline"
-                size="sm"
                 className={SETTING_CONTROL_HEIGHT}
                 onClick={() => avatarInputRef.current?.click()}
                 disabled={uploadAvatarMutation.isPending}
@@ -160,7 +159,6 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
               {bot.avatarUrl && (
                 <Button
                   variant="ghost"
-                  size="sm"
                   className={SETTING_CONTROL_HEIGHT}
                   onClick={() => removeAvatarMutation.mutate()}
                   disabled={removeAvatarMutation.isPending}
@@ -193,7 +191,7 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
         description={bot.description ?? "No description."}
         control={
           !isArchived && (
-            <Button variant="outline" size="sm" className={SETTING_CONTROL_HEIGHT} onClick={() => setEditing(true)}>
+            <Button variant="outline" className={SETTING_CONTROL_HEIGHT} onClick={() => setEditing(true)}>
               Edit
             </Button>
           )
@@ -251,7 +249,6 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
           isArchived ? (
             <Button
               variant="outline"
-              size="sm"
               className={SETTING_CONTROL_HEIGHT}
               onClick={() => restoreMutation.mutate()}
               disabled={restoreMutation.isPending}
@@ -262,7 +259,6 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
           ) : (
             <Button
               variant="outline"
-              size="sm"
               className={cn("text-destructive hover:text-destructive", SETTING_CONTROL_HEIGHT)}
               onClick={() => setArchiveTarget(true)}
             >

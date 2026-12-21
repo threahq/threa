@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { MoreHorizontal, type LucideIcon } from "lucide-react"
+import { OverflowIcon, type LucideIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
@@ -108,11 +108,11 @@ export function TimelineCardActionMenu({ actions }: { actions: TimelineCardActio
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          size="icon"
-          className="h-6 w-6 shrink-0 text-muted-foreground shadow-sm hover:border-primary/30"
+          size="icon-xs"
+          className="shrink-0 text-muted-foreground shadow-sm hover:border-primary/30"
           aria-label="Card actions"
         >
-          <MoreHorizontal className="h-3.5 w-3.5" />
+          <OverflowIcon className="h-3.5 w-3.5" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[220px]">
@@ -180,7 +180,7 @@ export function TimelineCardContextMenu({
 function DrawerAction({ action, onClose }: { action: TimelineCardAction; onClose: () => void }) {
   const destructive = action.variant === "destructive"
   const className = cn(
-    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
+    "flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm transition-colors",
     destructive ? "text-destructive active:bg-destructive/10" : "active:bg-muted/80",
     action.disabled && "cursor-default opacity-50"
   )
@@ -252,12 +252,7 @@ export function TimelineCardActionDrawer({
 function QuickAction({ action }: { action: TimelineCardAction }) {
   const Icon = action.icon
   const control = action.href ? (
-    <Button
-      asChild
-      variant="ghost"
-      size="icon"
-      className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
-    >
+    <Button asChild variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground hover:text-foreground">
       <Link to={action.href} aria-label={action.label}>
         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
@@ -266,9 +261,9 @@ function QuickAction({ action }: { action: TimelineCardAction }) {
     <Button
       type="button"
       variant="ghost"
-      size="icon"
+      size="icon-xs"
       disabled={action.disabled}
-      className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+      className="shrink-0 text-muted-foreground hover:text-foreground"
       aria-label={action.label}
       onClick={() => void runTimelineCardAction(action)}
     >
@@ -291,7 +286,7 @@ export function TimelineCardQuickActions({ actions }: { actions: TimelineCardAct
   return (
     <TooltipProvider delayDuration={300}>
       <div className="reveal-actions-hover-only absolute right-4 top-0 z-10 -translate-y-1/2">
-        <div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
+        <div className="flex items-center gap-0.5 rounded-control border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
           {quickActions.map((action) => (
             <span key={action.id} className="hidden sm:contents">
               <QuickAction action={action} />

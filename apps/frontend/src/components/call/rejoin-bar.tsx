@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Phone, Video } from "lucide-react"
+import { Phone, Video } from "@/components/icons"
 import { api } from "@/api/client"
 import { Button } from "@/components/ui/button"
 import { useStreamBootstrap } from "@/hooks"
@@ -37,12 +37,12 @@ export function RejoinBar({ workspaceId, streamId }: { workspaceId: string; stre
         You&rsquo;re still in this call
       </p>
       <div className="flex shrink-0 items-center gap-2">
-        <Button size="sm" variant="ghost" className="h-7 px-2 text-[12px]" onClick={handleLeave}>
+        <Button size="sm" variant="ghost" className="px-2 text-[12px]" onClick={handleLeave}>
           Leave
         </Button>
         <Button
           size="sm"
-          className="h-7 px-3 text-[12px]"
+          className="px-3 text-[12px]"
           title="Move this call to this device"
           onClick={() =>
             launch({

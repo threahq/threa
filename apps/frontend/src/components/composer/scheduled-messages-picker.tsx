@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, CalendarClock, ChevronDown, ChevronRight } from "lucide-react"
+import { BackIcon, CalendarClock, ChevronDown, ChevronRight } from "@/components/icons"
 import type { ScheduledMessageView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { EmojiText } from "@/components/workspace-emoji"
@@ -78,7 +78,7 @@ export function ScheduledMessagesPicker({
   useReportScheduledCount(count)
   const now = useMemo(() => new Date(), [open])
 
-  const triggerSizeClass = size === "fab" ? "h-[30px] w-[30px] rounded-md bg-background shadow-md" : "h-7 w-7"
+  const triggerSizeClass = size === "fab" ? "h-[30px] w-[30px] rounded-control bg-background shadow-md" : "h-7 w-7"
   const triggerIconClass = size === "fab" ? "h-4 w-4" : "h-3.5 w-3.5"
 
   const resetToList = () => {
@@ -170,7 +170,7 @@ export function ScheduledMessagesPicker({
                 ref={setTriggerRef}
                 type="button"
                 variant={size === "fab" ? "outline" : "ghost"}
-                size="icon"
+                size="icon-lg"
                 aria-label={count > 0 ? `Scheduled (${count} pending)` : "Scheduled"}
                 className={cn("relative shrink-0 p-0", triggerSizeClass)}
                 disabled={controlsDisabled}
@@ -304,7 +304,7 @@ function ListMode({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 px-2 gap-1 text-xs"
+          className="px-2 gap-1 text-xs"
           onClick={onSchedulePress}
           disabled={!canSchedule}
         >
@@ -390,8 +390,8 @@ function PickingMode({
   return (
     <>
       <div className="flex items-center gap-2 px-3 py-2 border-b">
-        <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label="Back" onClick={onBack}>
-          <ArrowLeft className="h-3.5 w-3.5" />
+        <Button type="button" variant="ghost" size="icon-xs" aria-label="Back" onClick={onBack}>
+          <BackIcon className="h-3.5 w-3.5" />
         </Button>
         <p className="text-sm font-medium">Schedule send</p>
       </div>
@@ -412,7 +412,7 @@ function PickingMode({
             type="button"
             onClick={onToggleDuration}
             aria-expanded={showDuration}
-            className="rounded-md mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
+            className="rounded-control mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
           >
             Custom duration…
           </button>
@@ -429,7 +429,7 @@ function PickingMode({
           <button
             type="button"
             onClick={onShowCustom}
-            className="rounded-md mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
+            className="rounded-control mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
           >
             Pick a time…
           </button>
@@ -446,7 +446,7 @@ function PickingMode({
           />
           {previewLabel && <div className="text-xs text-muted-foreground">Sends {previewLabel}</div>}
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" size="sm" onClick={onCustomSubmit} disabled={!canSubmit}>
+            <Button type="button" onClick={onCustomSubmit} disabled={!canSubmit}>
               Schedule
             </Button>
           </div>
@@ -484,7 +484,7 @@ function PresetRow({ preset, timezone, prefTimezone, workSchedule, onPreset }: P
       <button
         type="button"
         onClick={() => onPreset(preset)}
-        className="flex items-center justify-between rounded-md mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
+        className="flex items-center justify-between rounded-control mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
       >
         <span>{preset.label}</span>
         <span className="text-xs text-muted-foreground">{localLabel}</span>
@@ -497,7 +497,7 @@ function PresetRow({ preset, timezone, prefTimezone, workSchedule, onPreset }: P
       <button
         type="button"
         onClick={() => onPreset(preset)}
-        className="flex flex-1 items-center justify-between gap-2 rounded-md rounded-r-none px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus:outline-none"
+        className="flex flex-1 items-center justify-between gap-2 rounded-control rounded-r-none px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus:outline-none"
       >
         <span>{preset.label}</span>
         <span className="text-xs text-muted-foreground">{localLabel}</span>
@@ -507,7 +507,7 @@ function PresetRow({ preset, timezone, prefTimezone, workSchedule, onPreset }: P
           <button
             type="button"
             aria-label={`Other timezones for ${preset.label}`}
-            className="flex items-center justify-center rounded-md rounded-l-none border-l border-border/50 px-2 hover:bg-accent focus-visible:bg-accent focus:outline-none"
+            className="flex items-center justify-center rounded-control rounded-l-none border-l border-border/50 px-2 hover:bg-accent focus-visible:bg-accent focus:outline-none"
           >
             <ChevronDown className="h-4 w-4 text-muted-foreground" />
           </button>
@@ -561,7 +561,7 @@ function ScheduledRow({ scheduled, now, timezone, onEdit, onSendNow, onCancel, o
     <li>
       <div
         className={cn(
-          "group reveal-host flex items-start gap-2 px-3 py-2 hover:bg-muted/60 focus-within:bg-muted/60",
+          "group reveal-host flex items-start gap-2 px-3 py-2 hover:bg-row-hover focus-within:bg-row-hover",
           longPress.isPressed && "bg-muted/60"
         )}
         onTouchStart={longPress.handlers.onTouchStart}

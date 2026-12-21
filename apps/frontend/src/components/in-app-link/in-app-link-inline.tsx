@@ -1,5 +1,5 @@
 import { type MouseEvent } from "react"
-import { MessageSquare, MessagesSquare, Globe, Lock, TerminalSquare } from "lucide-react"
+import { MessageSquare, Globe, Lock, SquareTerminal, ConversationIcon } from "@/components/icons"
 import { useNavigate } from "react-router-dom"
 import { resolveInternalAppPath } from "@/lib/internal-url"
 import { useInAppLinkChip } from "@/hooks/use-in-app-link-chip"
@@ -65,7 +65,7 @@ export function ConversationLinkInline({ href, workspaceId }: { href: string; wo
           streams.find((stream) => stream.id === data.streamId)
         ) || "Conversation"
       : "Conversation"
-  const chip = <InAppLinkChip icon={MessagesSquare} label={label} />
+  const chip = <InAppLinkChip icon={ConversationIcon} label={label} />
 
   const internalPath = resolveInternalAppPath(href)
   if (!internalPath) return chip
@@ -95,7 +95,7 @@ export function DelegationLinkInline({ href, workspaceId }: { href: string; work
   }
 
   const label = (data?.kind === "delegation" && data.title) || "Delegation"
-  const chip = <InAppLinkChip icon={TerminalSquare} label={label} />
+  const chip = <InAppLinkChip icon={SquareTerminal} label={label} />
 
   let internalPath = resolveInternalAppPath(href)
   if (data?.kind === "delegation" && data.streamId) {

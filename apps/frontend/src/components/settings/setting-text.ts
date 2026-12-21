@@ -1,6 +1,6 @@
 export const SETTING_NOTE_TEXT = "text-[0.8125rem] leading-snug"
 
-export const SETTING_INPUT_FRAME = "rounded-lg border border-input bg-background p-3"
+export const SETTING_INPUT_FRAME = "rounded-control border border-input bg-background p-3"
 
 export const SETTING_LEGIBLE_MUTED = "[--muted-foreground:var(--muted-foreground-strong)]"
 

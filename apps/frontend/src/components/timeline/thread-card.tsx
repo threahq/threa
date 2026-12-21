@@ -1,6 +1,6 @@
 import { RollingNumber } from "@/components/rolling-number"
 import { Link } from "react-router-dom"
-import { Archive, ChevronRight, Pencil } from "lucide-react"
+import { Archive, ChevronRight, EditIcon } from "@/components/icons"
 import type { ReactNode } from "react"
 import type { ThreadSummary } from "@threahq/types"
 import { ActorAvatar } from "@/components/actor-avatar"
@@ -12,6 +12,7 @@ import { truncateContent } from "@/components/layout/sidebar/utils"
 import { draftEmptyBodyLabel } from "@/lib/drafts/decryption"
 import { cn } from "@/lib/utils"
 import { EmojiText } from "@/components/workspace-emoji"
+import { Dot } from "@/components/ui/dot"
 
 export interface ThreadCardDraft {
   preview: string
@@ -71,7 +72,7 @@ export function ThreadCard({
       to={getPanelUrl(panelId)}
       data-archived={archived || undefined}
       className={cn(
-        "group/thread relative flex flex-col gap-1 rounded-md py-1.5 pl-3 pr-2",
+        "group/thread relative flex flex-col gap-1 rounded-control py-1.5 pl-3 pr-2",
         ownsLeftLine && "mt-2",
         ownsLeftLine &&
           "before:content-[''] before:absolute before:left-0 before:top-[-4px] before:bottom-1 before:w-[2px] before:rounded-full",
@@ -87,7 +88,7 @@ export function ThreadCard({
       <div className="flex items-center gap-2 text-xs">
         {isDraftOnly && (
           <span className="flex items-center gap-1.5">
-            <Pencil aria-hidden className="h-3.5 w-3.5 text-primary" />
+            <EditIcon aria-hidden className="h-3.5 w-3.5 text-primary" />
             <span className="font-medium text-primary group-hover/thread:underline">Draft</span>
           </span>
         )}
@@ -113,13 +114,11 @@ export function ThreadCard({
             Archived
           </span>
         )}
-        {isActive && (
-          <span className="inline-flex h-1.5 w-1.5 rounded-full bg-gold" role="img" aria-label="Session active" />
-        )}
+        {isActive && <Dot kind="agent" label="Session active" />}
         {summary && <RelativeTime date={summary.lastReplyAt} terse className="ml-1 text-muted-foreground" />}
         {draft && !isDraftOnly && (
           <span className="ml-1 flex items-center gap-1 italic text-muted-foreground" aria-label="Unsent draft">
-            <Pencil aria-hidden className="h-3 w-3" />
+            <EditIcon aria-hidden className="h-3 w-3" />
             Draft
           </span>
         )}

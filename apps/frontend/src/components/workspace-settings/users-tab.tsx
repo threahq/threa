@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSearchParams } from "react-router-dom"
-import { Check, Copy, KeyRound, Link as LinkIcon, Mail, MoreHorizontal, Pencil } from "lucide-react"
+import { Check, Copy, KeyRound, Link as LinkIcon, Mail, OverflowIcon, EditIcon } from "@/components/icons"
 import { toast } from "sonner"
 import {
   roleDisplayName,
@@ -217,7 +217,6 @@ function InviteLinkRow({ invitation, actions }: { invitation: WorkspaceInvitatio
       <div className="flex shrink-0 items-center gap-1">
         {!state && (
           <Button
-            size="sm"
             variant="outline"
             className={SETTING_CONTROL_HEIGHT}
             onClick={() => actions.onCopy(invitation.id)}
@@ -228,13 +227,13 @@ function InviteLinkRow({ invitation, actions }: { invitation: WorkspaceInvitatio
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="icon" variant="ghost" className={SETTING_ICON_BUTTON} aria-label={`More for ${linkName}`}>
-              <MoreHorizontal aria-hidden />
+            <Button size="icon-lg" variant="ghost" className={SETTING_ICON_BUTTON} aria-label={`More for ${linkName}`}>
+              <OverflowIcon aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => actions.onEdit(invitation.id)}>
-              <Pencil aria-hidden />
+              <EditIcon aria-hidden />
               Edit
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -282,7 +281,6 @@ function EmailInvitationRow({
       {invitation.status === "pending" && (
         <div className="flex shrink-0 items-center gap-1">
           <Button
-            size="sm"
             variant="outline"
             className={SETTING_CONTROL_HEIGHT}
             onClick={() => actions.onResend(invitation.id)}
@@ -293,12 +291,12 @@ function EmailInvitationRow({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                size="icon"
+                size="icon-lg"
                 variant="ghost"
                 className={SETTING_ICON_BUTTON}
                 aria-label={`More for the invitation to ${invitation.email}`}
               >
-                <MoreHorizontal aria-hidden />
+                <OverflowIcon aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -510,12 +508,12 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
-                              size="icon"
+                              size="icon-lg"
                               variant="ghost"
                               className={SETTING_ICON_BUTTON}
                               aria-label={`Manage ${name}`}
                             >
-                              <MoreHorizontal aria-hidden />
+                              <OverflowIcon aria-hidden />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
@@ -553,7 +551,6 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
               ) : (
                 <>
                   <Button
-                    size="sm"
                     variant="outline"
                     className={SETTING_CONTROL_HEIGHT}
                     disabled={!canManageMembers}
@@ -564,7 +561,6 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
                     Invite by email
                   </Button>
                   <Button
-                    size="sm"
                     variant="outline"
                     className={SETTING_CONTROL_HEIGHT}
                     disabled={!canManageMembers}

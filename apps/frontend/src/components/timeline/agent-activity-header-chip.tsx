@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { Loader2 } from "lucide-react"
+import { LoaderCircle } from "@/components/icons"
 import type { ActiveAgentSession } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { useTrace } from "@/contexts"
@@ -49,9 +49,9 @@ export function AgentRunningChip({
       <Link
         to={getTraceUrl(target.sessionId)}
         aria-label={ariaLabel}
-        className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gold", focusRing)}
+        className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-gold", focusRing)}
       >
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
       </Link>
     )
   }
@@ -61,11 +61,11 @@ export function AgentRunningChip({
       to={getTraceUrl(target.sessionId)}
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex h-8 min-w-0 shrink-0 items-center gap-2 rounded-md px-1 text-xs font-semibold text-foreground",
+        "inline-flex h-8 min-w-0 shrink-0 items-center gap-2 rounded-control px-1 text-xs font-semibold text-foreground",
         focusRing
       )}
     >
-      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-gold" aria-hidden="true" />
+      <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-gold" aria-hidden="true" />
       <span className="truncate">{label}</span>
       {single && stepCount > 0 && (
         <span className="font-normal tabular-nums text-muted-foreground">

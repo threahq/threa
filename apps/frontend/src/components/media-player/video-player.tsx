@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react"
 import {
   FastForward,
-  Loader2,
+  LoaderCircle,
   Maximize,
   Minimize,
   Pause,
@@ -11,7 +11,7 @@ import {
   Volume1,
   Volume2,
   VolumeX,
-} from "lucide-react"
+} from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -63,7 +63,7 @@ function volumeIcon(level: number) {
   return level < 0.5 ? Volume1 : Volume2
 }
 
-const chromeButtonClass = "h-10 w-10 shrink-0 rounded-full text-white hover:bg-white/20 hover:text-white"
+const chromeButtonClass = "shrink-0 rounded-full text-white hover:bg-white/20 hover:text-white"
 
 function ChromeButton({
   label,
@@ -72,7 +72,7 @@ function ChromeButton({
   ...props
 }: React.ComponentProps<typeof Button> & { label: string }) {
   return (
-    <Button variant="ghost" size="icon" className={cn(chromeButtonClass, className)} {...props}>
+    <Button variant="ghost" size="icon-lg" className={cn(chromeButtonClass, className)} {...props}>
       {children}
       <span className="sr-only">{label}</span>
     </Button>
@@ -143,8 +143,9 @@ function SpeedMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          size="lg"
           variant="ghost"
-          className="h-10 w-14 shrink-0 rounded-md px-0 text-xs font-medium tabular-nums text-white hover:bg-white/20 hover:text-white"
+          className="min-w-14 shrink-0 rounded-control px-0 text-xs font-medium tabular-nums text-white hover:bg-white/20 hover:text-white"
           aria-label={`Playback speed ${label}`}
         >
           {label}
@@ -155,7 +156,7 @@ function SpeedMenu({
         side="top"
         align="end"
         sideOffset={6}
-        className="min-w-[6.5rem] rounded-lg border-white/10 bg-black/85 text-white shadow-lg backdrop-blur-md"
+        className="min-w-[6.5rem] rounded-surface border-white/10 bg-black/85 text-white shadow-lg backdrop-blur-md"
       >
         <DropdownMenuRadioGroup value={String(rate)} onValueChange={(v) => onSelect(Number(v))}>
           {PLAYBACK_RATES.map((r) => (
@@ -195,7 +196,7 @@ export function VideoPoster({ src, alt, loading = false }: { src?: string; alt: 
             <Play className="ml-0.5 h-7 w-7 text-white/60" fill="currentColor" />
           </div>
         )}
-        {loading && <Loader2 className="h-4 w-4 animate-spin text-white/40" />}
+        {loading && <LoaderCircle className="h-4 w-4 animate-spin text-white/40" />}
       </div>
       <div aria-hidden className={controlsStripClass(touch)} />
     </div>
@@ -366,7 +367,7 @@ export function VideoPlayer({
             }}
           >
             {buffering && (
-              <Loader2 className="absolute inset-0 h-full w-full animate-spin text-white/70" strokeWidth={1} />
+              <LoaderCircle className="absolute inset-0 h-full w-full animate-spin text-white/70" strokeWidth={1} />
             )}
             <CenterIcon
               className={cn(touch ? "h-9 w-9" : "h-7 w-7", playback.paused && "ml-0.5")}
@@ -377,7 +378,7 @@ export function VideoPlayer({
         )}
 
         {buffering && (!touch || centerHidden) && (
-          <Loader2 className="pointer-events-none absolute left-1/2 top-1/2 h-9 w-9 -translate-x-1/2 -translate-y-1/2 animate-spin text-white/80" />
+          <LoaderCircle className="pointer-events-none absolute left-1/2 top-1/2 h-9 w-9 -translate-x-1/2 -translate-y-1/2 animate-spin text-white/80" />
         )}
 
         <NudgeIndicator side={-1} chain={playback.nudge} visible={playback.nudgeVisible} />

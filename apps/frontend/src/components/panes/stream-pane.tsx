@@ -3,9 +3,9 @@ import { toast } from "sonner"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
   AppWindow,
-  ListChecks,
-  MoreHorizontal,
-  Pencil,
+  AgendaIcon,
+  OverflowIcon,
+  EditIcon,
   Archive,
   Search,
   Phone,
@@ -13,18 +13,18 @@ import {
   Video,
   CornerDownRight,
   Paperclip,
-  SlidersHorizontal,
   Lock,
   Tag,
   Users,
   Link2,
-  Layers,
+  ConversationIcon,
   PanelRight,
   ChevronDown,
-  UserRound,
+  UserIcon,
   MessageSquareDashed,
   FilePlus,
-} from "lucide-react"
+  SettingsIcon,
+} from "@/components/icons"
 import { ScratchpadAgentPill } from "@/components/stream-settings/agent-pill"
 import { agentConnectionLabel } from "@/components/stream-settings/companion-agent-select"
 import { Button } from "@/components/ui/button"
@@ -87,13 +87,13 @@ import {
   isTopLevelDoc as isTopLevelDocStream,
 } from "@threahq/types"
 import {
-  STREAM_ICONS,
   findDmPeerUserId,
   getStreamTypeLabel,
   offersArchiveToggle,
   streamFallbackLabel,
   streamLabel,
 } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { StreamSheet } from "@/components/stream-sheet"
 import { PaneHeader } from "./pane-header"
 import { PaneLanded } from "./pane-host"
@@ -298,7 +298,7 @@ export function StreamPane({
   const settingsAction: SidebarActionItem = {
     id: "stream-settings",
     label: "Settings",
-    icon: SlidersHorizontal,
+    icon: SettingsIcon,
     onSelect: () => openStreamSettings(streamId),
   }
   const streamMenuActions: SidebarActionItem[] = []
@@ -348,7 +348,7 @@ export function StreamPane({
     streamMenuActions.push({
       id: "view-outcomes",
       label: "Agent agenda…",
-      icon: ListChecks,
+      icon: AgendaIcon,
       onSelect: () => openOutcomes({ streamIds: [streamId] }),
     })
   }
@@ -356,7 +356,7 @@ export function StreamPane({
     streamMenuActions.push({
       id: "rename",
       label: "Rename",
-      icon: Pencil,
+      icon: EditIcon,
       onSelect: handleStartRename,
       separatorBefore: streamMenuActions.length > 0,
     })
@@ -398,7 +398,7 @@ export function StreamPane({
       sheetViewActions.push({
         id: "view-profile",
         label: "View profile",
-        icon: UserRound,
+        icon: UserIcon,
         onSelect: () => openUserProfile(dmPeerUserId),
       })
     }
@@ -416,7 +416,7 @@ export function StreamPane({
         id: "conversation-overlay",
         label: "Conversations",
         description: isConversationOverlayOn ? "On — tap to turn off" : null,
-        icon: Layers,
+        icon: ConversationIcon,
         onSelect: () => setConversationOverlayOn(!isConversationOverlayOn),
       })
     }
@@ -508,7 +508,7 @@ export function StreamPane({
       id: "settings",
       label: "Settings",
       ariaLabel: "Stream settings",
-      icon: SlidersHorizontal,
+      icon: SettingsIcon,
       onSelect: () => openStreamSettings(streamId),
     },
   ].filter((action) => !!action)
@@ -550,7 +550,7 @@ export function StreamPane({
             id: "conversation-overlay",
             label: "Conversations",
             description: isConversationOverlayOn ? "On" : null,
-            icon: Layers,
+            icon: ConversationIcon,
             onSelect: () => setConversationOverlayOn(!isConversationOverlayOn),
           },
         ]
@@ -610,7 +610,7 @@ export function StreamPane({
           onClick={() => setIsMenuDrawerOpen(true)}
           aria-label={`${streamName}${agentState}${isArchived ? ", Archived" : ""}${view === "board" ? ", Board" : ""} — stream details and actions`}
           aria-haspopup="dialog"
-          className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors active:bg-accent/50"
+          className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 py-1 text-left transition-colors active:bg-accent/50"
         >
           {nameDecrypting && !pendingName ? (
             <Skeleton className="h-5 w-40" />
@@ -754,11 +754,10 @@ export function StreamPane({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8"
                     aria-label="Stream actions"
                     onClick={() => setIsMenuDrawerOpen(true)}
                   >
-                    <MoreHorizontal className="h-4 w-4" />
+                    <OverflowIcon className="h-4 w-4" />
                   </Button>
                 )}
                 <StreamSheet
@@ -790,8 +789,8 @@ export function StreamPane({
                 ariaLabel="Stream actions"
                 contentClassName="w-auto min-w-40 max-w-64"
                 trigger={
-                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Stream actions">
-                    <MoreHorizontal className="h-4 w-4" />
+                  <Button variant="ghost" size="icon" aria-label="Stream actions">
+                    <OverflowIcon className="h-4 w-4" />
                   </Button>
                 }
               />
@@ -816,7 +815,6 @@ export function StreamPane({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
               title="Search in conversation"
               aria-label="Search in conversation"
               onClick={openSearch}
@@ -828,7 +826,7 @@ export function StreamPane({
             <Button
               variant="ghost"
               size="icon"
-              className={cn("h-8 w-8", isContextOpen && "bg-accent text-accent-foreground")}
+              className={cn(isContextOpen && "bg-accent text-accent-foreground")}
               title="In this stream — links, files & memories"
               aria-label="In this stream"
               aria-pressed={isContextOpen}
@@ -841,25 +839,24 @@ export function StreamPane({
             <Button
               variant="ghost"
               size="icon"
-              className={cn("h-8 w-8", isConversationOverlayOn && "bg-accent text-accent-foreground")}
+              className={cn(isConversationOverlayOn && "bg-accent text-accent-foreground")}
               title="Conversations"
               aria-label="Conversations"
               aria-pressed={isConversationOverlayOn}
               onClick={() => setConversationOverlayOn(!isConversationOverlayOn)}
             >
-              <Layers className="h-4 w-4" />
+              <ConversationIcon className="h-4 w-4" />
             </Button>
           )}
           {offersGear && !folded.has("settings") && !sheetHoldsControls && (
             <Button
               variant="ghost"
               size="icon"
-              className="relative h-8 w-8 [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-1.5 [@media(pointer:coarse)]:after:content-['']"
               title="Stream settings"
               aria-label="Stream settings"
               onClick={() => openStreamSettings(streamId, "general")}
             >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden />
+              <SettingsIcon className="h-4 w-4" aria-hidden />
             </Button>
           )}
         </div>

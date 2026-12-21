@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Bell, BellOff, Calendar as CalendarIcon, ChevronLeft, Clock } from "lucide-react"
+import { Bell, BellOff, Calendar as CalendarIcon, Clock, BackIcon } from "@/components/icons"
 import { toast } from "sonner"
 import type { SavedMessageView } from "@threahq/types"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
@@ -12,6 +12,8 @@ import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { DateTimeField } from "@/components/forms/date-time-field"
 import { CustomDurationPicker } from "@/components/scheduling/custom-duration-picker"
 import { deviceTimezone, parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
+
+const SHEET_PRIMARY_ACTION = "h-12 w-full text-base"
 
 interface ReminderPickerSheetProps {
   open: boolean
@@ -111,11 +113,11 @@ export function ReminderPickerSheet({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 -ml-2 rounded-full"
+                  className="-ml-2 rounded-full"
                   onClick={() => setMode("presets")}
                   aria-label="Back to presets"
                 >
-                  <ChevronLeft className="h-5 w-5" />
+                  <BackIcon className="h-5 w-5" />
                 </Button>
               )}
               <DrawerTitle className="text-lg font-semibold">{resolveTitle(mode, saved)}</DrawerTitle>
@@ -171,7 +173,7 @@ export function ReminderPickerSheet({
                 minDate={minDate}
               />
               <Button
-                className="w-full h-12 text-base"
+                className={SHEET_PRIMARY_ACTION}
                 onClick={handleCustom}
                 disabled={!customDate || !customTime || saveMutation.isPending || updateMutation.isPending}
               >
@@ -199,9 +201,10 @@ interface SheetMenuButtonProps {
 function SheetMenuButton({ children, onClick, className }: SheetMenuButtonProps) {
   return (
     <Button
+      size="lg"
       variant="ghost"
       onClick={onClick}
-      className={cn("w-full justify-start gap-3 h-11 text-sm font-normal px-3", className)}
+      className={cn("w-full justify-start gap-3 text-sm font-normal px-3", className)}
     >
       {children}
     </Button>

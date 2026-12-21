@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { categoryFromMime } from "@threahq/types"
-import { Hash, ExternalLink } from "lucide-react"
+import { ChannelIcon, OpenInAppIcon } from "@/components/icons"
 import { attachmentsApi, type AttachmentSearchItem } from "@/api/attachments"
 import { useFormattedDate } from "@/hooks"
 import { isRenderableImageAttachment } from "@/lib/attachment-kind"
@@ -50,7 +50,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
       type="button"
       onClick={() => (onSelectAttachment ? onSelectAttachment(item) : onSelect(item.id))}
       className={cn(
-        "group/row reveal-host flex w-full items-center gap-3 rounded-item px-3 py-2 text-left transition-colors",
+        "group/row reveal-host flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors",
         "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isSelected && "bg-muted"
       )}
@@ -58,7 +58,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
     >
       <div
         className={cn(
-          "flex h-8 w-8 flex-none items-center justify-center overflow-hidden rounded-md",
+          "flex h-8 w-8 flex-none items-center justify-center overflow-hidden rounded-control",
           !thumbnailUrl && "text-muted-foreground"
         )}
       >
@@ -73,7 +73,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
         <div className="flex items-center gap-2 truncate text-xs text-muted-foreground">
           {item.streamSlug ? (
             <span className="flex min-w-0 items-center gap-0.5">
-              <Hash className="h-3 w-3 flex-none" />
+              <ChannelIcon className="h-3 w-3 flex-none" />
               <span className="truncate">{item.streamSlug}</span>
             </span>
           ) : null}
@@ -91,11 +91,11 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
             e.stopPropagation()
             source.onFollow?.(e)
           }}
-          className="flex-none rounded p-1 text-muted-foreground reveal-actions hover:bg-background hover:text-foreground"
+          className="flex-none rounded-control p-1 text-muted-foreground reveal-actions hover:bg-background hover:text-foreground"
           aria-label={sourceLabel}
           title={sourceLabel}
         >
-          <ExternalLink className="h-3.5 w-3.5" />
+          <OpenInAppIcon className="h-3.5 w-3.5" />
         </Link>
       ) : null}
     </button>

@@ -1,4 +1,4 @@
-import { Bell, Link2Off, Lock } from "lucide-react"
+import { Bell, Link2Off, Lock } from "@/components/icons"
 import {
   StreamReadOnlyReasons,
   StreamTypes,

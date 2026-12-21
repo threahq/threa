@@ -59,7 +59,7 @@ export function PersonaEditorFooter({
       <div className="flex items-center gap-2">
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button type="button" variant="ghost" size="sm" disabled={discardDisabled}>
+            <Button type="button" variant="ghost" disabled={discardDisabled}>
               Discard
             </Button>
           </AlertDialogTrigger>
@@ -77,7 +77,7 @@ export function PersonaEditorFooter({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-        <Button type="button" size="sm" onClick={onSave} disabled={saveDisabled}>
+        <Button type="button" onClick={onSave} disabled={saveDisabled}>
           {savePending ? "Saving…" : "Save"}
         </Button>
       </div>

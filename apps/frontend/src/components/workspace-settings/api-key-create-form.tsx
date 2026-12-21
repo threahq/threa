@@ -284,10 +284,10 @@ function ApiKeyCreateFields({
 
       <ResponsiveDialogFooter className={API_KEY_DIALOG_FOOTER_CLASS}>
         <PermissionCount kind={kind} scopes={draft.scopes} />
-        <Button variant="outline" onClick={onCancel} disabled={isPending}>
+        <Button size="lg" variant="outline" onClick={onCancel} disabled={isPending}>
           Cancel
         </Button>
-        <Button onClick={() => input && onCreate(input)} disabled={!input || isPending}>
+        <Button size="lg" onClick={() => input && onCreate(input)} disabled={!input || isPending}>
           {isPending ? "Creating…" : "Create key"}
         </Button>
       </ResponsiveDialogFooter>

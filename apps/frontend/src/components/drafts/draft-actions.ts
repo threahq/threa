@@ -1,4 +1,4 @@
-import { ArrowUpRight, Trash2 } from "lucide-react"
+import { OpenInAppIcon, Trash2 } from "@/components/icons"
 import { type ActionDefinition, copyContentActions, filterVisibleActions } from "@/components/actions/action-model"
 import type { DraftPreviewStatus } from "@/lib/drafts/decryption"
 
@@ -20,7 +20,7 @@ export const draftActions: DraftAction[] = [
   {
     id: "open-draft",
     label: (ctx) => (ctx.isStashed ? "Restore draft" : "Open draft"),
-    icon: ArrowUpRight,
+    icon: OpenInAppIcon,
     when: (ctx) => !!ctx.href,
     getHref: (ctx) => ctx.href,
   },

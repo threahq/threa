@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { Clock, Check, Loader2 } from "lucide-react"
+import { Clock, Check, LoaderCircle } from "@/components/icons"
 import type { AgentFollowUpScheduledEventPayload, StreamEvent } from "@threahq/types"
 import { Link, useSearchParams } from "react-router-dom"
 import { agentFollowUpsApi } from "@/api"
@@ -30,7 +30,7 @@ export function FollowUpScheduledEvent({ event, workspaceId, cancelledByEvent = 
   const cancelled = cancelledByEvent || optimisticallyCancelled
 
   let statusIcon: ReactNode = null
-  if (cancelling) statusIcon = <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+  if (cancelling) statusIcon = <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
   else if (cancelled) statusIcon = <Check className="h-3 w-3" aria-hidden="true" />
 
   async function handleCancel() {
@@ -54,13 +54,13 @@ export function FollowUpScheduledEvent({ event, workspaceId, cancelledByEvent = 
     <div className="px-timeline-gutter py-1.5">
       <div
         className={cn(
-          "flex items-center gap-3 rounded-[10px] border px-3 py-2 transition-colors",
+          "flex items-center gap-3 rounded-surface border px-3 py-2 transition-colors",
           cancelled ? "border-border/60 bg-muted/20" : "border-border bg-muted/40"
         )}
       >
         <span
           className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-control transition-colors",
             cancelled ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
           )}
         >
@@ -95,7 +95,7 @@ export function FollowUpScheduledEvent({ event, workspaceId, cancelledByEvent = 
           aria-busy={cancelling}
           aria-live="polite"
           className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors",
+            "inline-flex shrink-0 items-center gap-1 rounded-control px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors",
             cancelled || cancelling ? "cursor-default" : "hover:bg-muted hover:text-foreground"
           )}
         >

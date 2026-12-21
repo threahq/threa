@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Document, Page, pdfjs } from "react-pdf"
-import { FileText } from "lucide-react"
+import { FileText } from "@/components/icons"
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url"
 import "react-pdf/dist/Page/AnnotationLayer.css"
 import "react-pdf/dist/Page/TextLayer.css"
@@ -93,7 +93,7 @@ export default function PdfPagesRenderer({ url, filename, variant }: PdfPagesRen
                   width={containerWidth - 16}
                   renderTextLayer={false}
                   renderAnnotationLayer={false}
-                  className="overflow-hidden rounded-lg bg-white shadow-md"
+                  className="overflow-hidden rounded-surface bg-white shadow-md"
                 />
               ))
             : null}

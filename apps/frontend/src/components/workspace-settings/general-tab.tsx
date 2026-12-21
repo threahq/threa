@@ -203,7 +203,6 @@ function WorkspaceIconField({
         <Button
           id={uploadId}
           variant="outline"
-          size="sm"
           className={cn("ml-auto", SETTING_CONTROL_HEIGHT)}
           aria-labelledby={`${ids.label} ${uploadId}`}
           aria-describedby={state.kind === "error" ? errorId : undefined}
@@ -217,7 +216,6 @@ function WorkspaceIconField({
           <Button
             id={removeId}
             variant="ghost"
-            size="sm"
             className={cn("text-muted-foreground", SETTING_CONTROL_HEIGHT)}
             aria-labelledby={`${ids.label} ${removeId}`}
             disabled={disabled || busy}

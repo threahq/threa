@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Check, Copy } from "lucide-react"
+import { Check, Copy } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 
 const COPY_CONFIRMATION_MS = 2_000
@@ -21,7 +21,7 @@ export function CopyableLink({ url, label }: { url: string; label: string }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 rounded-md border px-3 py-2">
+      <div className="flex items-center gap-2 rounded-control border px-3 py-2">
         <input
           readOnly
           value={url}
@@ -31,7 +31,6 @@ export function CopyableLink({ url, label }: { url: string; label: string }) {
         />
         <Button
           type="button"
-          size="sm"
           variant="outline"
           onClick={() => void copy()}
           aria-label={copied ? "Copied" : "Copy link"}

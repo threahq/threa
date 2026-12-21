@@ -1,9 +1,10 @@
 import { forwardRef, type ReactNode } from "react"
 import { useParams } from "react-router-dom"
 import type { Placement } from "@floating-ui/react"
-import { FilePlus, Loader2 } from "lucide-react"
+import { FilePlus, LoaderCircle } from "@/components/icons"
 import { StreamTypes } from "@threahq/types"
-import { STREAM_ICONS, streamLabel } from "@/lib/streams"
+import { streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 import { indexStreams, useWorkspaceStreams, type CachedStream } from "@/stores/workspace-store"
 import { SuggestionList, type SuggestionListRef } from "./suggestion-list"
@@ -38,7 +39,7 @@ function DocSuggestionRow({ item, host }: { item: DocSuggestionItem; host: Cache
 }
 
 function NewDocRow({ item, creating }: { item: NewDocItem; creating: boolean }) {
-  const Glyph = creating ? Loader2 : FilePlus
+  const Glyph = creating ? LoaderCircle : FilePlus
   return (
     <>
       <Glyph className={cn("h-4 w-4 shrink-0 text-muted-foreground", creating && "animate-spin")} aria-hidden="true" />

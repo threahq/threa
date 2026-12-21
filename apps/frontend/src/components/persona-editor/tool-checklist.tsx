@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { Info } from "lucide-react"
+import { Info } from "@/components/icons"
 import {
   AGENT_TOOL_NAMES,
   AgentToolNames,
@@ -83,7 +83,7 @@ export function ToolChecklist({ value, defaults, onChange, disabled }: ToolCheck
                 return (
                   <label
                     key={tool}
-                    className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50"
+                    className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm hover:bg-row-hover"
                   >
                     <Checkbox
                       checked={isEnabled}

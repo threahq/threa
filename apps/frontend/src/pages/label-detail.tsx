@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react"
 import { Link, useParams } from "react-router-dom"
-import { ChevronRight, Pencil, Tag } from "lucide-react"
+import { ChevronRight, EditIcon, Tag } from "@/components/icons"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -18,7 +18,8 @@ import { MessageItem } from "@/components/message/message-item"
 import { cn } from "@/lib/utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { truncateContent } from "@/components/layout/sidebar/utils"
-import { resolveStreamName, streamFallbackLabel, STREAM_ICONS } from "@/lib/streams"
+import { resolveStreamName, streamFallbackLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { formatRelativeTime } from "@/lib/dates"
 import {
   useActors,
@@ -213,8 +214,8 @@ function LabelHero({
           )}
         </div>
         {canEdit && (
-          <Button size="sm" variant="outline" className="h-8 shrink-0 gap-1.5 px-2.5 text-xs" onClick={onEdit}>
-            <Pencil className="h-3.5 w-3.5" />
+          <Button variant="outline" className="shrink-0 gap-1.5 px-2.5 text-xs" onClick={onEdit}>
+            <EditIcon className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Edit</span>
           </Button>
         )}
@@ -240,7 +241,7 @@ function StreamRow({
   return (
     <Link
       to={`/w/${workspaceId}/s/${stream.id}`}
-      className="group -mx-2 flex animate-in fade-in items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted/40"
+      className="group -mx-2 flex animate-in fade-in items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-row-hover"
       style={{ animationDelay: `${Math.min(index, 8) * 25}ms`, animationFillMode: "both" }}
     >
       <span className="shrink-0 text-muted-foreground" aria-hidden>
@@ -270,17 +271,17 @@ function LoadingState() {
     <div className="animate-pulse">
       <div className="border-b border-border pb-5">
         <div className="space-y-2 pt-1">
-          <div className="h-4 w-40 rounded bg-muted" />
-          <div className="h-3 w-24 rounded bg-muted" />
+          <div className="h-4 w-40 rounded-inline bg-muted" />
+          <div className="h-3 w-24 rounded-inline bg-muted" />
         </div>
       </div>
       <div className={cn("mt-8", RULED_ROWS)}>
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex items-center gap-3 py-3">
-            <div className="h-4 w-4 shrink-0 rounded bg-muted" />
+            <div className="h-4 w-4 shrink-0 rounded-inline bg-muted" />
             <div className="flex-1 space-y-1.5">
-              <div className="h-3.5 w-1/3 rounded bg-muted" />
-              <div className="h-3 w-2/3 rounded bg-muted" />
+              <div className="h-3.5 w-1/3 rounded-inline bg-muted" />
+              <div className="h-3 w-2/3 rounded-inline bg-muted" />
             </div>
           </div>
         ))}
@@ -341,8 +342,8 @@ function MessagesLoading() {
         <div key={i} className="flex animate-pulse gap-3 py-3">
           <div className="h-8 w-8 shrink-0 rounded-full bg-muted" />
           <div className="flex-1 space-y-2 pt-0.5">
-            <div className="h-3.5 w-1/3 rounded bg-muted" />
-            <div className="h-3 w-2/3 rounded bg-muted" />
+            <div className="h-3.5 w-1/3 rounded-inline bg-muted" />
+            <div className="h-3 w-2/3 rounded-inline bg-muted" />
           </div>
         </div>
       ))}
@@ -365,7 +366,7 @@ function NotFound({ workspaceId }: { workspaceId: string }) {
       <p className="mt-1 max-w-md text-sm text-muted-foreground">
         This label may have been deleted or is no longer shared with you.
       </p>
-      <Link to={`/w/${workspaceId}/labels`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4")}>
+      <Link to={`/w/${workspaceId}/labels`} className={cn(buttonVariants({ variant: "outline", size: "md" }), "mt-4")}>
         Back to labels
       </Link>
     </div>

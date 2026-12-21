@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { Clock } from "lucide-react"
+import { Clock } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -102,7 +102,7 @@ export function CustomDurationPicker({
         </SelectContent>
       </Select>
       {showSubmit && (
-        <Button size="sm" className={cn("h-8 px-2 text-xs", buttonClassName)} onClick={submit} disabled={!canSubmit}>
+        <Button className={cn("px-2 text-xs", buttonClassName)} onClick={submit} disabled={!canSubmit}>
           {submitLabel}
         </Button>
       )}

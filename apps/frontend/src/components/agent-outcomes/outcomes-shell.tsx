@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, Search, X } from "lucide-react"
+import { BackIcon, Search, X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PanelResizeHandle } from "@/components/layout/panel-resize-handle"
@@ -126,13 +126,12 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
       <div className="flex items-center gap-2 border-b px-3 py-2">
         {showDetailOnly ? (
           <Button
-            size="icon"
+            size="icon-sm"
             variant="ghost"
             onClick={() => update({ selectedOutcomeId: null })}
             aria-label="Back to the agenda list"
-            className="h-7 w-7"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <BackIcon className="h-4 w-4" />
           </Button>
         ) : (
           <Search className="h-4 w-4 flex-none text-muted-foreground" aria-hidden />
@@ -146,7 +145,7 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
           aria-label="Search the agenda"
         />
         {mode === "modal" ? (
-          <Button size="icon" variant="ghost" onClick={close} aria-label="Close" className="h-7 w-7">
+          <Button size="icon-sm" variant="ghost" onClick={close} aria-label="Close">
             <X className="h-4 w-4" />
           </Button>
         ) : null}

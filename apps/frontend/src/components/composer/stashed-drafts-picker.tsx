@@ -7,7 +7,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
-import { FileEdit, FilePlus, Trash2 } from "lucide-react"
+import { FilePlus, Trash2, DraftIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { useNavigate } from "react-router-dom"
 import { requestConversationReplyOpen } from "@/stores/conversation-reply-open-store"
@@ -208,7 +208,7 @@ export function StashedDraftsPicker({
     [requestDelete]
   )
 
-  const triggerSizeClass = size === "fab" ? "h-[30px] w-[30px] rounded-md bg-background shadow-md" : "h-7 w-7"
+  const triggerSizeClass = size === "fab" ? "h-[30px] w-[30px] rounded-control bg-background shadow-md" : "h-7 w-7"
   const triggerIconClass = size === "fab" ? "h-4 w-4" : "h-3.5 w-3.5"
 
   return (
@@ -222,13 +222,13 @@ export function StashedDraftsPicker({
                 ref={setTriggerRef}
                 type="button"
                 variant={size === "fab" ? "outline" : "ghost"}
-                size="icon"
+                size="icon-lg"
                 aria-label={count > 0 ? `Drafts (${count} saved)` : "Drafts"}
                 className={cn("relative shrink-0 p-0", triggerSizeClass)}
                 disabled={controlsDisabled}
                 onPointerDown={size === "fab" ? (e) => e.preventDefault() : undefined}
               >
-                <FileEdit className={triggerIconClass} />
+                <DraftIcon className={triggerIconClass} />
                 {count > 0 && (
                   <span
                     className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-muted-foreground/60 pointer-events-none"
@@ -279,7 +279,7 @@ export function StashedDraftsPicker({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 px-2 gap-1 text-xs"
+              className="px-2 gap-1 text-xs"
               onClick={handleStashCurrent}
               disabled={!canStashCurrent}
             >
@@ -326,7 +326,7 @@ export function StashedDraftsPicker({
                       </li>
                     )}
                     <li className="group/row reveal-host">
-                      <div className="flex items-start gap-2 px-3 py-2 hover:bg-muted/60 focus-within:bg-muted/60">
+                      <div className="flex items-start gap-2 px-3 py-2 hover:bg-row-hover focus-within:bg-row-hover">
                         <button
                           type="button"
                           data-draft-row={draft.id}
@@ -375,9 +375,9 @@ export function StashedDraftsPicker({
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon"
+                          size="icon-sm"
                           aria-label="Delete saved draft"
-                          className="h-7 w-7 shrink-0 reveal-actions"
+                          className="shrink-0 reveal-actions"
                           onClick={(e) => {
                             e.stopPropagation()
                             requestDelete(draft.id, false)

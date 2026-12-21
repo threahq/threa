@@ -3,17 +3,17 @@ import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
 import {
   MessageSquare,
-  MessagesSquare,
-  Hash,
-  Brain,
+  ChannelIcon,
+  MemoryIcon,
   Lock,
   Globe,
-  NotebookPen,
-  ArrowUpRight,
-  CheckCircle2,
-  TerminalSquare,
+  OpenInAppIcon,
+  CircleCheck,
+  SquareTerminal,
   X,
-} from "lucide-react"
+  ConversationIcon,
+} from "@/components/icons"
+import { streamTypeIcon } from "@/lib/stream-visuals"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ActorAvatar } from "@/components/actor-avatar"
@@ -39,6 +39,8 @@ import type {
   ConversationStatus,
   StreamType,
 } from "@threahq/types"
+import { Meta } from "@/components/ui/meta"
+import { surfaceVariants } from "@/components/ui/surface"
 
 export function useResolvedInAppLink(
   workspaceId: string,
@@ -245,14 +247,8 @@ function streamKindLabel(streamType?: StreamType): string {
 }
 
 function streamKindIcon(streamType?: StreamType): ReactNode {
-  switch (streamType) {
-    case "scratchpad":
-      return <NotebookPen />
-    case "channel":
-      return <Hash />
-    default:
-      return <MessageSquare />
-  }
+  const Icon = streamTypeIcon(streamType)
+  return <Icon />
 }
 
 function StreamLinkCard({
@@ -271,14 +267,19 @@ function StreamLinkCard({
 
   if (data.accessTier === "cross_workspace") {
     return (
-      <MinimalCard kindIcon={<Hash />} kindLabel="Conversation" label="In another workspace" onDismiss={onDismiss} />
+      <MinimalCard
+        kindIcon={<ChannelIcon />}
+        kindLabel="Conversation"
+        label="In another workspace"
+        onDismiss={onDismiss}
+      />
     )
   }
 
   if (data.accessTier === "private") {
     return (
       <MinimalCard
-        kindIcon={<Hash />}
+        kindIcon={<ChannelIcon />}
         kindLabel="Conversation"
         bodyIcon={<Lock />}
         label="Private conversation"
@@ -331,7 +332,7 @@ function MemoLinkCard({
   if (data.accessTier === "cross_workspace") {
     return (
       <MinimalCard
-        kindIcon={<Brain />}
+        kindIcon={<MemoryIcon />}
         kindLabel="Memory"
         label="In another workspace"
         variant="memo"
@@ -344,7 +345,7 @@ function MemoLinkCard({
   if (data.accessTier === "private") {
     return (
       <MinimalCard
-        kindIcon={<Brain />}
+        kindIcon={<MemoryIcon />}
         kindLabel="Memory"
         bodyIcon={<Lock />}
         label="From a private conversation"
@@ -360,7 +361,7 @@ function MemoLinkCard({
     <CardBody className={reserve ? CARD_BODY_MEMO : undefined}>
       <div className="flex items-start gap-3">
         <IconTile>
-          <Brain />
+          <MemoryIcon />
         </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -375,10 +376,9 @@ function MemoLinkCard({
             </p>
           )}
           {data.sourceStreamName && (
-            <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-              <Hash className="h-3 w-3 shrink-0" />
+            <Meta icon={ChannelIcon} className="mt-1.5 text-[11px]">
               From #{data.sourceStreamName}
-            </span>
+            </Meta>
           )}
         </div>
       </div>
@@ -395,7 +395,7 @@ function MemoLinkCard({
 const CONVERSATION_MAX_AVATARS = 5
 
 function conversationStatusBadge(status?: ConversationStatus): ReactNode {
-  if (status === "resolved") return <MetaBadge icon={<CheckCircle2 />}>Resolved</MetaBadge>
+  if (status === "resolved") return <MetaBadge icon={<CircleCheck />}>Resolved</MetaBadge>
   if (status === "stalled") return <MetaBadge>Stalled</MetaBadge>
   return null
 }
@@ -420,7 +420,7 @@ function ConversationLinkCard({
   if (data.accessTier === "cross_workspace") {
     return (
       <MinimalCard
-        kindIcon={<MessagesSquare />}
+        kindIcon={<ConversationIcon />}
         kindLabel="Conversation"
         label="In another workspace"
         variant="conversation"
@@ -433,7 +433,7 @@ function ConversationLinkCard({
   if (data.accessTier === "private") {
     return (
       <MinimalCard
-        kindIcon={<MessagesSquare />}
+        kindIcon={<ConversationIcon />}
         kindLabel="Conversation"
         bodyIcon={<Lock />}
         label="Private conversation"
@@ -454,7 +454,7 @@ function ConversationLinkCard({
     <CardBody className={reserve ? CARD_BODY_CONVERSATION : undefined}>
       <div className="flex items-start gap-3">
         <IconTile>
-          <MessagesSquare />
+          <ConversationIcon />
         </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -531,7 +531,7 @@ function DelegationLinkCard({
   if (data.accessTier === "cross_workspace") {
     return (
       <MinimalCard
-        kindIcon={<TerminalSquare />}
+        kindIcon={<SquareTerminal />}
         kindLabel="Delegation"
         label="In another workspace"
         variant="delegation"
@@ -544,7 +544,7 @@ function DelegationLinkCard({
   if (data.accessTier === "private") {
     return (
       <MinimalCard
-        kindIcon={<TerminalSquare />}
+        kindIcon={<SquareTerminal />}
         kindLabel="Delegation"
         bodyIcon={<Lock />}
         label="Private delegation"
@@ -565,7 +565,7 @@ function DelegationLinkCard({
     <CardBody className={reserve ? CARD_BODY_DELEGATION : undefined}>
       <div className="flex items-start gap-3">
         <IconTile>
-          <TerminalSquare />
+          <SquareTerminal />
         </IconTile>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -597,7 +597,7 @@ function DelegationLinkCard({
 
 function IconTile({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary/10 text-primary [&>svg]:h-[18px] [&>svg]:w-[18px]">
+    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-primary/15 bg-primary/10 text-primary [&>svg]:h-[18px] [&>svg]:w-[18px]">
       {children}
     </div>
   )
@@ -616,7 +616,7 @@ function CardHeader({ label, onDismiss }: { label: string; onDismiss?: () => voi
   return (
     <>
       <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
-      <ArrowUpRight className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />
+      <OpenInAppIcon className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />
       <DismissButton onDismiss={onDismiss} />
     </>
   )
@@ -643,7 +643,8 @@ function CardShell({ header, children }: { header: ReactNode; children: ReactNod
   return (
     <div
       className={cn(
-        "group/preview reveal-host relative overflow-hidden rounded-lg border bg-card transition-all hover:border-primary/50 hover:shadow-sm",
+        surfaceVariants({ kind: "raised" }),
+        "group/preview reveal-host relative overflow-hidden transition-all hover:border-primary/50 hover:shadow-sm",
         PREVIEW_CARD_WIDTH
       )}
     >
@@ -655,15 +656,15 @@ function CardShell({ header, children }: { header: ReactNode; children: ReactNod
 
 function CardSkeleton({ variant }: { variant: CardVariant }) {
   return (
-    <div className={cn("animate-pulse overflow-hidden rounded-lg border bg-card", PREVIEW_CARD_WIDTH)}>
+    <div className={cn(surfaceVariants({ kind: "raised" }), "animate-pulse overflow-hidden", PREVIEW_CARD_WIDTH)}>
       <div className={cn("flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5", CARD_HEADER_H)}>
-        <div className="h-3 w-20 rounded bg-muted" />
+        <div className="h-3 w-20 rounded-inline bg-muted" />
       </div>
       <div className={cn("flex items-start gap-3 px-3.5 py-3", cardBodyHeight(variant))}>
-        <div className="h-9 w-9 shrink-0 rounded-lg bg-muted" />
+        <div className="h-9 w-9 shrink-0 rounded-control bg-muted" />
         <div className="flex-1 space-y-1.5 pt-0.5">
-          <div className="h-3.5 w-32 rounded bg-muted" />
-          <div className="h-3 w-full rounded bg-muted" />
+          <div className="h-3.5 w-32 rounded-inline bg-muted" />
+          <div className="h-3 w-full rounded-inline bg-muted" />
         </div>
       </div>
     </div>
@@ -691,7 +692,11 @@ function MinimalCard({
 }) {
   return (
     <div
-      className={cn("group/preview reveal-host relative overflow-hidden rounded-lg border bg-card", PREVIEW_CARD_WIDTH)}
+      className={cn(
+        surfaceVariants({ kind: "raised" }),
+        "group/preview reveal-host relative overflow-hidden",
+        PREVIEW_CARD_WIDTH
+      )}
     >
       <div
         className={cn("flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5 text-muted-foreground", CARD_HEADER_H)}
@@ -703,7 +708,7 @@ function MinimalCard({
       <div
         className={cn("flex items-center gap-3 px-3.5 py-3 text-muted-foreground", reserve && cardBodyHeight(variant))}
       >
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-muted/40 [&>svg]:h-[18px] [&>svg]:w-[18px]">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border bg-muted/40 [&>svg]:h-[18px] [&>svg]:w-[18px]">
           {bodyIcon ?? kindIcon}
         </div>
         <span className={italic ? "text-sm italic" : "text-sm"}>{label}</span>
@@ -727,8 +732,8 @@ function DismissButton({ onDismiss }: { onDismiss?: () => void }) {
   return (
     <Button
       variant="ghost"
-      size="icon"
-      className="reveal-actions ml-auto h-5 w-5"
+      size="icon-xs"
+      className="reveal-actions ml-auto"
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()

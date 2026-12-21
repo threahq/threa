@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
-import { AlertCircle, Archive, Check, ChevronDown, Filter, Plus, Search } from "lucide-react"
+import { CircleAlert, Archive, Check, ChevronDown, Funnel, Plus, Search } from "@/components/icons"
 import { StreamTypes, type DocEditor } from "@threahq/types"
 import { PagePaneHeader } from "@/components/panes"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -35,7 +35,8 @@ import { useActors, useArchivedStreams, type ActorLookup } from "@/hooks"
 import { useDebouncedUrlText } from "@/hooks/use-debounced-url-text"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
 import { useCreateTopLevelDoc } from "@/hooks/use-create-doc"
-import { STREAM_ICONS, resolveDmDisplayName, streamLabel } from "@/lib/streams"
+import { resolveDmDisplayName, streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { cn } from "@/lib/utils"
 import {
   useWorkspaceDmPeers,
@@ -155,7 +156,7 @@ function DocsPageInner({ workspaceId }: { workspaceId: string }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-11 w-11 shrink-0 text-muted-foreground sm:h-8 sm:w-8"
+                className="shrink-0 text-muted-foreground"
                 aria-label="New doc"
                 disabled={createDoc.pending}
                 onClick={() => void createDoc.run()}
@@ -293,8 +294,7 @@ function FilterMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant={selected === null ? "ghost" : "secondary"}
-          size="sm"
-          className="h-9 min-w-0 gap-1 px-2.5 text-xs"
+          className="min-w-0 gap-1 px-2.5 text-xs"
           aria-label={selected === null ? `Filter by ${name.toLowerCase()}` : `${name}: ${valueLabel}`}
         >
           <span className="max-w-[7rem] truncate">{selected === null ? name : valueLabel}</span>
@@ -344,7 +344,7 @@ const DocListRow = memo(function DocListRow({
     <li className="px-2">
       <Link
         to={getPanelUrl(row.doc.id)}
-        className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/60"
+        className="flex min-w-0 items-center gap-3 rounded-control px-2 py-2.5 hover:bg-row-hover"
       >
         <DocGlyph className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1">
@@ -417,13 +417,13 @@ const EMPTY_COPY = {
   filtered: {
     title: "No docs match",
     body: "Try a different search or clear the filters.",
-    icon: Filter,
+    icon: Funnel,
     accent: "bg-muted text-muted-foreground",
   },
   error: {
     title: "Couldn't load docs",
     body: "Something went wrong loading your docs. Try again in a moment.",
-    icon: AlertCircle,
+    icon: CircleAlert,
     accent: "bg-destructive/10 text-destructive",
   },
 }
@@ -432,7 +432,7 @@ function DocsEmpty({ kind, clearHref }: { kind: keyof typeof EMPTY_COPY; clearHr
   const { title, body, icon: Icon, accent } = EMPTY_COPY[kind]
   return (
     <div role="status" className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center">
-      <div className={cn("flex h-12 w-12 items-center justify-center rounded-card", accent)}>
+      <div className={cn("flex h-12 w-12 items-center justify-center rounded-surface", accent)}>
         <Icon className="h-5 w-5" aria-hidden />
       </div>
       <div className="space-y-1">
@@ -440,7 +440,7 @@ function DocsEmpty({ kind, clearHref }: { kind: keyof typeof EMPTY_COPY; clearHr
         <p className="max-w-[28ch] text-xs text-muted-foreground">{body}</p>
       </div>
       {clearHref && (
-        <Link to={clearHref} replace className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <Link to={clearHref} replace className={buttonVariants({ variant: "outline", size: "md" })}>
           Clear filters
         </Link>
       )}

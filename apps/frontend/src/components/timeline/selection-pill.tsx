@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { createPortal } from "react-dom"
-import { GripVertical, Quote, Share2 } from "lucide-react"
+import { GripVertical, Quote, Share2 } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import {
   clampToBounds,
@@ -208,7 +208,7 @@ export function SelectionPill({
       data-testid="selection-pill"
       data-vaul-no-drag
       className={cn(
-        "absolute z-[60] flex h-11 touch-none select-none items-stretch overflow-hidden rounded-md",
+        "absolute z-[60] flex h-11 touch-none select-none items-stretch overflow-hidden rounded-control",
         "bg-foreground text-background shadow-md",
         "transition-opacity duration-100",
         dragging && "cursor-grabbing will-change-transform",

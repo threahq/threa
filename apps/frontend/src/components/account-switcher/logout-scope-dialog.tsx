@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { useCoverClose } from "@/hooks/use-cover-close"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { LogOut, Users } from "lucide-react"
+import { LogOut, Users } from "@/components/icons"
 import { ACCOUNTS_LIST_KEY, accountsApi } from "@/api"
 import { useAuth } from "@/auth"
 import { Button } from "@/components/ui/button"
@@ -92,7 +92,7 @@ export function LogoutScopeDialog() {
               <button
                 type="button"
                 onClick={() => logout({ scope: "current" })}
-                className="flex w-full items-start gap-3 rounded-lg border bg-card px-4 py-3 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="flex w-full items-start gap-3 rounded-control border bg-card px-4 py-3 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <LogOut className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
@@ -108,7 +108,7 @@ export function LogoutScopeDialog() {
               <button
                 type="button"
                 onClick={() => logout({ scope: "all" })}
-                className="flex w-full items-start gap-3 rounded-lg border bg-card px-4 py-3 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="flex w-full items-start gap-3 rounded-control border bg-card px-4 py-3 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <Users className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
@@ -117,7 +117,7 @@ export function LogoutScopeDialog() {
                 </div>
               </button>
 
-              <Button variant="ghost" className="mt-1 w-full" onClick={close}>
+              <Button size="lg" variant="ghost" className="mt-1 w-full" onClick={close}>
                 Cancel
               </Button>
             </>

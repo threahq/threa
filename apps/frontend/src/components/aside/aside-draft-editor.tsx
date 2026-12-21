@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { ArrowLeft, Send, X } from "lucide-react"
+import { BackIcon, Send, X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { MessageComposer, type ComposerControlHandle } from "@/components/composer"
 import { appendAgentBlockNode, type AgentBlockData } from "@/components/timeline/agent-block-context"
@@ -51,21 +51,21 @@ export function AsideDraftEditor({
         {takeover && (
           <Button
             variant="ghost"
-            size="icon"
-            className="-ml-1.5 h-6 w-6 shrink-0 text-muted-foreground"
+            size="icon-xs"
+            className="-ml-1.5 shrink-0 text-muted-foreground"
             aria-label="Back to drafts"
             disabled={busy}
             onClick={() => void leave()}
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <BackIcon className="h-3.5 w-3.5" />
           </Button>
         )}
         <span className={ASIDE_LABEL}>Draft</span>
         <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{title || "Empty"}</span>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-6 shrink-0 gap-1.5 rounded-md bg-primary/10 px-2.5 text-[11px] font-medium text-primary hover:bg-primary/15 hover:text-primary"
+          size="xs"
+          className="shrink-0 gap-1.5 rounded-control bg-primary/10 px-2.5 text-[11px] font-medium text-primary hover:bg-primary/15 hover:text-primary"
           disabled={!canSend || busy}
           onClick={() => void send()}
         >
@@ -75,8 +75,8 @@ export function AsideDraftEditor({
         {!takeover && (
           <Button
             variant="ghost"
-            size="icon"
-            className="h-6 w-6 shrink-0 text-muted-foreground"
+            size="icon-xs"
+            className="shrink-0 text-muted-foreground"
             aria-label="Close draft"
             disabled={busy}
             onClick={() => void leave()}

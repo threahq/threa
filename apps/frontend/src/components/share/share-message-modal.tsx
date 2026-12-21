@@ -11,7 +11,8 @@ import {
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { StreamSortToggle } from "@/components/composer/stream-sort-toggle"
-import { streamLabel, STREAM_ICONS } from "@/lib/streams"
+import { streamLabel } from "@/lib/streams"
+import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { useStoredStreamSortMode } from "@/lib/stream-sort"
 import { useStreamPickerGroups } from "@/hooks/use-stream-picker-groups"
 import { queueShareHandoff, queuePlaintextShareHandoff } from "@/stores/composer-handoff-store"
@@ -28,6 +29,7 @@ import {
   ResponsiveAlertDialogTitle,
 } from "@/components/ui/responsive-alert-dialog"
 import type { SharedMessageAttrs } from "@/components/editor/shared-message-extension"
+import { Surface } from "@/components/ui/surface"
 
 const TARGET_GROUPS: { id: "channel" | "dm" | "scratchpad"; heading: string; type: StreamType }[] = [
   { id: "channel", heading: "Channels", type: StreamTypes.CHANNEL },
@@ -109,9 +111,9 @@ export function ShareMessageModal({
         </ResponsiveDialogHeader>
         {previewMarkdown && (
           <div className="border-b px-4 py-3">
-            <div className="max-h-24 overflow-hidden rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+            <Surface kind="sunken" className="max-h-24 overflow-hidden px-3 py-2">
               <MarkdownContent content={previewMarkdown} className="text-sm leading-relaxed" />
-            </div>
+            </Surface>
           </div>
         )}
         <Command shouldFilter={false} className="rounded-none">

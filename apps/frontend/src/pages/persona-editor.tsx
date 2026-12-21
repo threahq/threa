@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { Navigate, useParams } from "react-router-dom"
-import { MessageSquare } from "lucide-react"
+import { MessageSquare } from "@/components/icons"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { PagePaneHeader } from "@/components/panes"
@@ -51,7 +51,7 @@ export function PersonaEditorPage() {
     body = (
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">Couldn&apos;t load this persona&apos;s configuration.</p>
-        <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+        <Button type="button" variant="outline" onClick={() => void refetch()}>
           Retry
         </Button>
       </div>
@@ -123,14 +123,7 @@ function PersonaEditorHeader({ workspaceId, personaId, title, backTo, backLabel,
   return (
     <PagePaneHeader workspaceId={workspaceId} back={{ to: backTo, label: backLabel }} title={title}>
       {testable && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          aria-pressed={testOnShow}
-          onClick={toggleTest}
-        >
+        <Button type="button" variant="outline" className="shrink-0" aria-pressed={testOnShow} onClick={toggleTest}>
           <MessageSquare className="h-4 w-4" />
           Test draft
         </Button>

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChevronDown, ChevronRight, Hash, MessageSquareQuote } from "lucide-react"
+import { ChevronDown, ChevronRight, ChannelIcon, MessageSquareQuote } from "@/components/icons"
 import { Link } from "react-router-dom"
 import { capture } from "@/lib/analytics/posthog"
 import { RelativeTime } from "@/components/relative-time"
@@ -37,8 +37,8 @@ export function MemoResultItem({
     <div className="py-1 [overflow-wrap:anywhere]">
       <div
         className={cn(
-          "group -mx-2 overflow-hidden rounded-md transition-colors",
-          isActive ? "bg-muted" : "hover:bg-muted/60"
+          "group -mx-2 overflow-hidden rounded-control transition-colors",
+          isActive ? "bg-muted" : "hover:bg-row-hover"
         )}
       >
         <Link to={href} onClick={() => capture("memo_opened")} className="block min-w-0 px-2 pt-2 pb-1.5">
@@ -75,7 +75,7 @@ export function MemoResultItem({
                       key={tag}
                       className="inline-flex min-w-0 items-center gap-0.5 text-[10px] text-muted-foreground/70"
                     >
-                      <Hash className="h-2.5 w-2.5 shrink-0" />
+                      <ChannelIcon className="h-2.5 w-2.5 shrink-0" />
                       <span className="truncate">{tag}</span>
                     </span>
                   ))}
@@ -107,7 +107,7 @@ export function MemoResultItem({
                 onClick={() => setSourcesOpen((open) => !open)}
                 aria-expanded={sourcesOpen}
                 aria-label={sourcesOpen ? "Hide source messages" : "Show source messages"}
-                className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-muted/60 hover:text-foreground"
+                className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-control hover:bg-muted/60 hover:text-foreground"
               >
                 {sourcesOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
               </button>
@@ -154,8 +154,8 @@ function MemoSourceMessages({ workspaceId, memoId }: { workspaceId: string; memo
   if (isLoading || !data) {
     return (
       <div className="flex flex-col gap-1 px-2 pb-2.5">
-        <Skeleton className="h-8 rounded-md" />
-        <Skeleton className="h-8 rounded-md" />
+        <Skeleton className="h-8 rounded-control" />
+        <Skeleton className="h-8 rounded-control" />
       </div>
     )
   }
@@ -170,7 +170,7 @@ function MemoSourceMessages({ workspaceId, memoId }: { workspaceId: string; memo
         <li key={message.id}>
           <Link
             to={`/w/${workspaceId}/s/${message.streamId}?m=${message.id}`}
-            className="block rounded-md py-1 pl-2 pr-1.5 transition-colors hover:bg-muted/60"
+            className="block rounded-control py-1 pl-2 pr-1.5 transition-colors hover:bg-row-hover"
           >
             <p className="text-xs leading-snug text-foreground/90 line-clamp-2">
               <EmojiText>{stripMarkdownToInline(message.content)}</EmojiText>

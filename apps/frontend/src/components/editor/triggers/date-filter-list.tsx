@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useState, useImperativeHandle, useEffect, useRef } from "react"
 import { formatISODate } from "@/lib/dates"
-import { Calendar as CalendarIcon } from "lucide-react"
+import { Calendar as CalendarIcon } from "@/components/icons"
 import { Calendar } from "@/components/ui/calendar"
 import { useFloating, offset, flip, shift, autoUpdate } from "@floating-ui/react"
 import { cn } from "@/lib/utils"
@@ -86,11 +86,14 @@ export const DateFilterList = forwardRef<SuggestionListRef, DateFilterListProps>
       <div
         ref={refs.setFloating}
         style={floatingStyles}
-        className={cn("z-50 rounded-md border bg-popover text-popover-foreground shadow-md", "p-0 overflow-hidden")}
+        className={cn(
+          "z-50 rounded-surface border bg-popover text-popover-foreground shadow-md",
+          "p-0 overflow-hidden"
+        )}
         role="dialog"
         aria-label="Date picker"
       >
-        <Calendar mode="single" onSelect={handleDateSelect} className="rounded-md" defaultMonth={new Date()} />
+        <Calendar mode="single" onSelect={handleDateSelect} className="rounded-control" defaultMonth={new Date()} />
       </div>
     )
   }
@@ -113,7 +116,7 @@ export const DateFilterList = forwardRef<SuggestionListRef, DateFilterListProps>
 function DateFilterItemContent({ item }: { item: DateFilterItem }) {
   return (
     <>
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-muted">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-muted">
         <CalendarIcon className="h-4 w-4 text-muted-foreground" />
       </div>
       <div className="flex flex-1 flex-col items-start min-w-0">

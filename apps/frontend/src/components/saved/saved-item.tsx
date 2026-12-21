@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { Archive, Bell, Check, CircleAlert, Pencil, Trash2, Undo2 } from "lucide-react"
+import { Archive, Bell, Check, CircleAlert, EditIcon, Trash2, Undo2 } from "@/components/icons"
 import {
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   ENCRYPTED_MESSAGE_PREVIEW_LABEL,
@@ -89,7 +89,7 @@ export function SavedItem({ saved, workspaceId, onMarkDone, onArchive, onRestore
   return (
     <div
       className={cn(
-        "group reveal-host flex items-start gap-3 px-4 py-3 hover:bg-muted/40 border-b border-border/50",
+        "group reveal-host flex items-start gap-3 px-4 py-3 hover:bg-row-hover border-b border-border/50",
         isUnavailable && "opacity-75"
       )}
     >
@@ -135,13 +135,7 @@ function SavedRowActions({ workspaceId, saved, onMarkDone, onArchive, onRestore,
       {status === "saved" &&
         (isTouch ? (
           <>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7"
-              title="Set reminder"
-              onClick={() => setSheetOpen(true)}
-            >
+            <Button size="icon-sm" variant="ghost" title="Set reminder" onClick={() => setSheetOpen(true)}>
               <Bell className="h-3.5 w-3.5" />
             </Button>
             <ReminderPickerSheet
@@ -155,7 +149,7 @@ function SavedRowActions({ workspaceId, saved, onMarkDone, onArchive, onRestore,
         ) : (
           <Popover>
             <PopoverTrigger asChild>
-              <Button size="icon" variant="ghost" className="h-7 w-7" title="Set reminder">
+              <Button size="icon-sm" variant="ghost" title="Set reminder">
                 <Bell className="h-3.5 w-3.5" />
               </Button>
             </PopoverTrigger>
@@ -167,13 +161,12 @@ function SavedRowActions({ workspaceId, saved, onMarkDone, onArchive, onRestore,
       {status === "saved" && (
         <>
           <Button
-            size="icon"
+            size="icon-sm"
             variant="ghost"
-            className="h-7 w-7"
             title={saved.messageId === null ? "Edit to-do" : "Edit note"}
             onClick={() => setEditOpen(true)}
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <EditIcon className="h-3.5 w-3.5" />
           </Button>
           {editOpen && (
             <SavedEditDialog open={editOpen} onOpenChange={setEditOpen} workspaceId={workspaceId} saved={saved} />
@@ -181,25 +174,25 @@ function SavedRowActions({ workspaceId, saved, onMarkDone, onArchive, onRestore,
         </>
       )}
       {status === "saved" && onMarkDone && (
-        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onMarkDone} title="Mark done">
+        <Button size="icon-sm" variant="ghost" onClick={onMarkDone} title="Mark done">
           <Check className="h-3.5 w-3.5" />
         </Button>
       )}
       {status === "saved" && onArchive && (
-        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onArchive} title="Archive">
+        <Button size="icon-sm" variant="ghost" onClick={onArchive} title="Archive">
           <Archive className="h-3.5 w-3.5" />
         </Button>
       )}
       {status !== "saved" && onRestore && (
-        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onRestore} title="Restore to saved">
+        <Button size="icon-sm" variant="ghost" onClick={onRestore} title="Restore to saved">
           <Undo2 className="h-3.5 w-3.5" />
         </Button>
       )}
       {onDelete && (
         <Button
-          size="icon"
+          size="icon-sm"
           variant="ghost"
-          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+          className="text-muted-foreground hover:text-destructive"
           onClick={onDelete}
           title="Remove saved item"
         >

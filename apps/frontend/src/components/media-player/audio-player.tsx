@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react"
-import { AlertCircle, Download, Loader2, Maximize2, Pause, Play } from "lucide-react"
+import { CircleAlert, Download, LoaderCircle, Maximize2, Pause, Play } from "@/components/icons"
 import type { AttachmentAudioSummary, ProcessingStatus } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import {
@@ -26,6 +26,7 @@ import { PLAYBACK_RATES, formatPlaybackRate } from "@/stores/media-prefs-store"
 import { useMediaPlayback } from "./use-media-playback"
 import { SCRUB_SELECTOR } from "./use-scrub"
 import { WaveformScrub } from "./waveform"
+import { surfaceVariants } from "@/components/ui/surface"
 
 export function playableAudioVariant(status: ProcessingStatus | undefined): "processed" | "raw" {
   return status === "completed" ? "processed" : "raw"
@@ -46,7 +47,8 @@ export interface AudioPlayerProps {
   ref?: React.Ref<MediaKeyHandle>
 }
 
-const iconButtonClass = "h-10 w-10 shrink-0 rounded-full"
+const iconButtonClass = "shrink-0 rounded-full"
+const STAGE_PLAY_BUTTON = "size-12"
 
 function SpeedMenu({ rate }: { rate: number }) {
   const label = formatPlaybackRate(rate)
@@ -54,8 +56,9 @@ function SpeedMenu({ rate }: { rate: number }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          size="lg"
           variant="ghost"
-          className="h-10 min-w-10 shrink-0 rounded-md px-2 text-xs font-medium tabular-nums"
+          className="min-w-10 shrink-0 rounded-control px-2 text-xs font-medium tabular-nums"
           aria-label={`Playback speed ${label}`}
         >
           {label}
@@ -93,13 +96,13 @@ function DownloadButton({ filename, onDownload, onDownloadProcessed }: DownloadB
   const button = (
     <Button
       variant="ghost"
-      size="icon"
+      size="icon-lg"
       className={iconButtonClass}
       aria-label={`Download ${filename}`}
       disabled={busy}
       onClick={onDownloadProcessed ? undefined : () => run(onDownload)}
     >
-      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+      {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
     </Button>
   )
   if (!onDownloadProcessed) return button
@@ -111,7 +114,7 @@ function DownloadButton({ filename, onDownload, onDownloadProcessed }: DownloadB
 }
 
 function PlayButtonIcon({ waiting, playing }: { waiting: boolean; playing: boolean }) {
-  if (waiting) return <Loader2 className="h-5 w-5 animate-spin" />
+  if (waiting) return <LoaderCircle className="h-5 w-5 animate-spin" />
   if (playing) return <Pause className="h-5 w-5" fill="currentColor" />
   return <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
 }
@@ -241,8 +244,8 @@ export function AudioPlayer({
   const playButton = (
     <Button
       variant="secondary"
-      size="icon"
-      className={cn("shrink-0 rounded-full", stage ? "h-12 w-12" : "h-10 w-10")}
+      size="icon-lg"
+      className={cn(iconButtonClass, stage && STAGE_PLAY_BUTTON)}
       aria-label={playing ? "Pause" : "Play"}
       disabled={playDisabled}
       onClick={handlePlay}
@@ -252,7 +255,7 @@ export function AudioPlayer({
   )
   const scrub = failed ? (
     <div role="alert" className="flex h-10 items-center gap-1.5 text-xs text-muted-foreground">
-      <AlertCircle className="h-4 w-4 shrink-0" />
+      <CircleAlert className="h-4 w-4 shrink-0" />
       <span className="truncate">Can't play this file</span>
     </div>
   ) : (
@@ -280,7 +283,7 @@ export function AudioPlayer({
       <div
         data-audio-player=""
         data-gallery-owns-touch=""
-        className={cn("flex w-full max-w-2xl flex-col gap-2 rounded-lg border bg-card p-4 shadow-2xl", className)}
+        className={cn("flex w-full max-w-2xl flex-col gap-2 rounded-surface border bg-card p-4 shadow-2xl", className)}
       >
         {scrub}
         <div className="flex items-center gap-3">
@@ -298,7 +301,8 @@ export function AudioPlayer({
       data-audio-player=""
       data-highlighted={isHighlighted || undefined}
       className={cn(
-        "flex w-full max-w-sm flex-col rounded-lg border bg-muted/30 px-1.5 transition-shadow",
+        surfaceVariants({ kind: "raised" }),
+        "flex w-full max-w-sm flex-col px-1.5 transition-shadow",
         onDownload ? "pb-1.5" : "py-1.5",
         isHighlighted && "ring-2 ring-primary border-primary shadow-sm",
         className
@@ -316,7 +320,7 @@ export function AudioPlayer({
           {onExpand && (
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-lg"
               className={iconButtonClass}
               aria-label={`Open ${filename}`}
               onClick={onExpand}

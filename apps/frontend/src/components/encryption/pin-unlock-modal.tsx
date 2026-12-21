@@ -86,10 +86,10 @@ export function PinUnlockModal({
             {session.error && <p className="text-center text-xs text-destructive">{session.error}</p>}
           </ResponsiveDialogBody>
           <ResponsiveDialogFooter className="gap-2 px-6 pb-6">
-            <Button type="button" variant="ghost" onClick={onUsePassphrase} disabled={submitting}>
+            <Button size="lg" type="button" variant="ghost" onClick={onUsePassphrase} disabled={submitting}>
               Use passphrase
             </Button>
-            <Button type="submit" disabled={submitting || !isValidPin(pin)}>
+            <Button size="lg" type="submit" disabled={submitting || !isValidPin(pin)}>
               {submitting ? "Unlocking…" : "Unlock"}
             </Button>
           </ResponsiveDialogFooter>

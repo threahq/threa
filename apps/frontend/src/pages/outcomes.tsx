@@ -1,4 +1,4 @@
-import { ListChecks } from "lucide-react"
+import { AgendaIcon } from "@/components/icons"
 import { useParams } from "react-router-dom"
 import { PagePaneHeader } from "@/components/panes"
 import { OutcomesShell } from "@/components/agent-outcomes/outcomes-shell"
@@ -12,7 +12,7 @@ export function OutcomesPage() {
       <PagePaneHeader
         workspaceId={workspaceId}
         back={{ to: `/w/${workspaceId}`, label: "Back to workspace" }}
-        icon={<ListChecks className="h-5 w-5 shrink-0 text-muted-foreground" />}
+        icon={<AgendaIcon className="h-5 w-5 shrink-0 text-muted-foreground" />}
         title="Agent agenda"
       />
       <main className="flex-1 overflow-hidden">
