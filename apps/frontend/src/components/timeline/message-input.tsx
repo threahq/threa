@@ -34,7 +34,7 @@ import {
   MessageComposer,
   ScheduledMessagesPicker,
 } from "@/components/composer"
-import type { ComposerControlHandle, ComposerSubmitOptions } from "@/components/composer"
+import type { ComposerControlHandle, ComposerDisabledReason, ComposerSubmitOptions } from "@/components/composer"
 import { useScheduleMessage } from "@/hooks"
 import { EMPTY_DOC } from "@/lib/prosemirror-utils"
 import { useLatest } from "@/hooks/use-latest"
@@ -65,7 +65,7 @@ interface MessageInputProps {
   workspaceId: string
   streamId: string
   disabled?: boolean
-  disabledReason?: string
+  disabledReason?: ComposerDisabledReason
   sharedCopy?: boolean
   autoFocus?: boolean
   onComposerHeightChange?: (px: number, opts: { initial: boolean }) => void

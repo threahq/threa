@@ -18,4 +18,8 @@ export { MessageContextBadge } from "./message-context-badge"
 export { StreamTargetList, StreamTargetPicker } from "./stream-target-picker"
 
 export { ConversationReplyStrip, ConversationReplyStripPlaceholder } from "./conversation-reply-strip"
-export { ComposerDisabledNotice, conversationArchivedReason } from "./composer-disabled-notice"
+export {
+  ComposerDisabledNotice,
+  conversationArchivedReason,
+  type ComposerDisabledReason,
+} from "./composer-disabled-notice"

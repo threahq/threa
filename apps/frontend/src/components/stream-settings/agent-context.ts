@@ -63,7 +63,7 @@ export function briefSharedWith(root: { type: StreamType; slug?: string | null }
   return `the parent ${streamFallbackLabel(root.type, "noun")}`
 }
 
-function toolsValue(policy: ToolPrivacyPolicy): string {
+export function toolsValue(policy: ToolPrivacyPolicy): string {
   if (policy === null) return "All tools"
   if (policy.length === 0) return "Replies only"
   return policy.map((category) => TOOL_PRIVACY_CATEGORY_LABELS[category]).join(", ")

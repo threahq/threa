@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { BoardReplyComposer } from "./board-reply-composer"
+import { ARCHIVED_REASON } from "@/components/composer/composer-disabled-notice"
 import { PanelProvider } from "@/contexts"
 import { QuoteReplyProvider, useQuoteReply } from "@/components/timeline/quote-reply-context"
 import { spyOnExport } from "@/test"
@@ -105,17 +106,13 @@ describe("BoardReplyComposer alwaysDocked (docked-composer semantics)", () => {
 })
 
 describe("BoardReplyComposer archived (read-only conversation)", () => {
-  it("replaces the docked form with the notice", () => {
+  it("replaces the docked form with a disabled composer that only states the reason", () => {
     vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-    mount({
-      alwaysDocked: true,
-      disabled: true,
-      disabledReason: "This conversation has been archived. It can be read but not extended.",
-    })
-    expect(
-      screen.getByText("This conversation has been archived. It can be read but not extended.")
-    ).toBeInTheDocument()
+    mount({ alwaysDocked: true, disabled: true, disabledReason: ARCHIVED_REASON })
+    expect(screen.getByText("Archived, so you can read but not reply")).toBeInTheDocument()
     expect(screen.queryByTestId("form-stub")).toBeNull()
+    expect(screen.queryByRole("button")).toBeNull()
+    expect(screen.queryByRole("textbox")).toBeNull()
   })
 })
 

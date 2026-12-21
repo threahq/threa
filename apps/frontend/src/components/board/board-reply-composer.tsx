@@ -4,7 +4,7 @@ import { useReplyToBoardPost } from "@/hooks/use-conversations"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useScopeDraftPreview } from "@/hooks"
 import { CollapsedComposerBar } from "@/components/composer/collapsed-composer-bar"
-import { ComposerDisabledNotice } from "@/components/composer/composer-disabled-notice"
+import { ComposerDisabledNotice, type ComposerDisabledReason } from "@/components/composer/composer-disabled-notice"
 import { InlineComposerForm, type InlineComposerSubmit } from "@/components/board/board-inline-composer"
 import { useComposePaneOpen } from "@/components/composer/compose-pane"
 import { boardReplyDraftKey } from "@/lib/board/draft-keys"
@@ -22,7 +22,7 @@ interface BoardReplyComposerProps {
   alwaysDocked?: boolean
   armedReply?: ArmedReply
   disabled?: boolean
-  disabledReason?: string
+  disabledReason?: ComposerDisabledReason
 }
 
 export interface ArmedReply {
@@ -97,7 +97,7 @@ export function BoardReplyComposer(props: BoardReplyComposerProps) {
   const noopClose = useCallback(() => {}, [])
 
   if (disabled && disabledReason) {
-    return <ComposerDisabledNotice reason={disabledReason} />
+    return <ComposerDisabledNotice reason={disabledReason} singleRow />
   }
 
   if (alwaysDocked) {

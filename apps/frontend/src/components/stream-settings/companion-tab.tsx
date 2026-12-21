@@ -26,7 +26,7 @@ import {
 } from "@threahq/types"
 import { CompanionAgentSelect, resolveCompanionSelection } from "./companion-agent-select"
 import { ToolPolicyPicker } from "./tool-policy-picker"
-import { agentControls } from "./agent-settings-panel"
+import { agentControls, answererName } from "./agent-settings-panel"
 import { useLiveAgentControl } from "./live-agent-settings"
 import { BriefSection } from "./brief-section"
 import { AgentContextSummary } from "./agent-context-summary"
@@ -75,14 +75,12 @@ export function CompanionTab({
     isScratchpad || (stream.type === StreamTypes.THREAD && rootStream?.type === StreamTypes.SCRATCHPAD)
 
   const { selectedPersonaId, companionName } = resolveCompanionSelection(personas, stream.companionPersonaId)
-  const rosterReady = personas.length > 0
   const { botAnswers, repliesValue, agentValue, pickReplies, pickAgent } = agentControls(
     agent,
     selectedPersonaId,
     (pick) => void handlePick(pick)
   )
-  const personaName = rosterReady ? companionName : undefined
-  const answererName = botAnswers ? currentBot?.bot.name : personaName
+  const answerer = answererName(agent, currentBot, personas, companionName)
 
   const agentIds = settingIds("stream-agent")
   const hasContext = !isE2e || followsInstructions
@@ -98,7 +96,7 @@ export function CompanionTab({
             {
               value: CompanionModes.ON,
               label: SETTING_CHOICE_LABELS["stream-replies"].on,
-              description: `${answererName ?? "Your agent"} answers each new message in this ${noun}.`,
+              description: `${answerer ?? "Your agent"} answers each new message in this ${noun}.`,
             },
             {
               value: CompanionModes.OFF,

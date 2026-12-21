@@ -81,7 +81,11 @@ async function setUpGroup(browser: Browser, size: number): Promise<GroupFixture>
   }
   for (const page of pages) {
     await page.goto(`/w/${workspaceId}/s/${streamId}`)
-    await expect(page.getByRole("button", { name: "Start a call" })).toBeVisible({ timeout: 40_000 })
+    const phone = (page.viewportSize()?.width ?? 0) < 640
+    const ready = phone
+      ? page.getByRole("button", { name: /stream details and actions/ })
+      : page.getByRole("button", { name: "Start a call" })
+    await expect(ready).toBeVisible({ timeout: 40_000 })
   }
   return { contexts, pages, memberEmails, workspaceId, streamId, testId }
 }

@@ -49,7 +49,11 @@ import type { ComposerSendWarning } from "@/lib/reference-audience"
 import { useEditorSendAsk } from "./use-editor-send-ask"
 import type { DraftContextRef } from "@/lib/context-bag/types"
 import { cn } from "@/lib/utils"
-import { COLLAPSED_COMPOSER_ROW, COLLAPSED_COMPOSER_SHADOW } from "@/components/composer/collapsed-composer-bar"
+import {
+  COLLAPSED_COMPOSER_ROW,
+  COLLAPSED_COMPOSER_SHADOW,
+  COMPOSER_FRAME,
+} from "@/components/composer/collapsed-composer-bar"
 import { isEmptyContent } from "@/lib/prosemirror-utils"
 import { capture } from "@/lib/analytics/posthog"
 import {
@@ -1481,7 +1485,8 @@ export function MessageComposer({
               <div
                 data-composer-card
                 className={cn(
-                  "relative rounded-[16px] border border-input flex flex-col flex-1 min-h-0",
+                  COMPOSER_FRAME,
+                  "relative flex flex-col flex-1 min-h-0",
                   !mobileExpanded && COLLAPSED_COMPOSER_SHADOW,
                   !mobileExpanded && !isMobile ? "bg-card/75 backdrop-blur-md" : "bg-card",
                   isMobile && !mobileChromeOpen ? "px-3 py-2" : "p-3 gap-2",

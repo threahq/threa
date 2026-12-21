@@ -61,13 +61,27 @@ interface AgentControls {
   pickAgent: (value: string) => void
 }
 
+export function repliesValueOf(agent: ScratchpadAgent): CompanionMode {
+  return agent.agentBotId !== null ? CompanionModes.ON : agent.companionMode
+}
+
+export function answererName(
+  agent: ScratchpadAgent,
+  currentBot: AgentBot | null | undefined,
+  personas: readonly CompanionPersona[],
+  companionName: string
+): string | undefined {
+  if (agent.agentBotId !== null) return currentBot?.bot.name
+  return personas.length > 0 ? companionName : undefined
+}
+
 export function agentControls(
   agent: ScratchpadAgent,
   selectedPersonaId: string | undefined,
   onPick: (pick: AgentPick) => void
 ): AgentControls {
   const botAnswers = agent.agentBotId !== null
-  const repliesValue = botAnswers ? CompanionModes.ON : agent.companionMode
+  const repliesValue = repliesValueOf(agent)
   const agentValue = agent.agentBotId !== null ? botPickerValue(agent.agentBotId) : selectedPersonaId
   return {
     botAnswers,
@@ -210,7 +224,7 @@ export function AgentSettingsPanel({
   )
 }
 
-function SessionCommandRow({
+export function SessionCommandRow({
   label,
   picker,
   disabled,

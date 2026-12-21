@@ -717,9 +717,7 @@ describe("BoardCard — archived is read-only (INV-62)", () => {
         ? { id: STREAM, workspaceId: WS, type: "channel", archivedAt: "2026-06-23T12:00:00.000Z" }
         : undefined) as never)
     mountCard()
-    expect(
-      await screen.findByText("This conversation has been archived. It can be read but not extended.")
-    ).toBeTruthy()
+    expect(await screen.findByText("Archived, so you can read but not reply")).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Write a reply…" })).toBeNull()
   })
 })
@@ -727,11 +725,7 @@ describe("BoardCard — archived is read-only (INV-62)", () => {
 describe("BoardCard — archived gating with no anchor stream row", () => {
   it("seals the card from the post's rootArchived verdict when the anchor row is absent", async () => {
     mountCard({ ...makePost(), rootArchived: true } as BoardViewPost)
-    expect(
-      await screen.findByText(
-        "The stream this conversation belongs to has been archived. It can be read but not extended."
-      )
-    ).toBeTruthy()
+    expect(await screen.findByText("Archived with its parent, so you can read but not reply")).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Write a reply…" })).toBeNull()
   })
 })
