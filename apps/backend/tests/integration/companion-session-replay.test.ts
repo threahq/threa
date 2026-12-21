@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test"
 import type { Pool } from "pg"
 import type { ModelMessage } from "ai"
 import { AgentSessionStatuses, AuthorTypes, StreamTypes, Visibilities } from "@threahq/types"
@@ -21,6 +21,7 @@ import {
   type CompactionSummaryRequest,
 } from "../../src/features/agents/session-compaction-service"
 import { summaryTurn } from "../../src/features/agents/companion/conversation-replay"
+import { isTurnContextMessage, TURN_CONTEXT_HEADER } from "../../src/features/agents/companion/turn-context"
 import { ConversationRepository } from "@threahq/memory"
 import { agentConversationSummaryId, botId, conversationId, streamId, userId, workspaceId } from "../../src/lib/id"
 
@@ -75,7 +76,8 @@ function scriptedAi(steps: ScriptedStep[], calls: ModelCall[]) {
   }
 }
 
-const turnContext = { role: "user", content: expect.stringMatching(/^\[Context for this turn, from Threa/) }
+const turnContext = { role: "user", content: expect.arrayContaining([{ type: "text", text: TURN_CONTEXT_HEADER }]) }
+const STANDING = "[Standing context. A section left out here still holds as last given in an earlier turn:]"
 
 describe("Ariadne replays her own session", () => {
   let pool: Pool
@@ -84,6 +86,14 @@ describe("Ariadne replays her own session", () => {
   beforeAll(async () => {
     pool = await setupTestDatabase()
     events = new EventService(pool)
+  })
+
+  beforeEach(() => {
+    setSystemTime(new Date("2026-12-21T10:00:00Z"))
+  })
+
+  afterEach(() => {
+    setSystemTime()
   })
 
   afterAll(async () => {
@@ -136,7 +146,7 @@ describe("Ariadne replays her own session", () => {
       createdBy: member.id,
     })
     await StreamMemberRepository.insert(pool, workspace, thread, member.id)
-    return { workspace, channel, thread, bot, member }
+    return { workspace, channel, thread, bot, member, anchor }
   }
 
   async function post(workspace: string, stream: string, authorId: string, authorType: string, content: string) {
@@ -413,10 +423,11 @@ describe("Ariadne replays her own session", () => {
         return requests.length === 1 ? "Summary one" : "Summary two"
       },
     }
-    const compaction = new SessionCompactionService({ pool, summarizer, budgetChars: 6_000 })
+    const compaction = new SessionCompactionService({ pool, summarizer, budgetChars: 4_000 })
     const compact = (n: number) => compaction.compact({ workspaceId: seeded.workspace, sessionId: sessions[n - 1]! })
 
     async function turn(n: number) {
+      setSystemTime(new Date(Date.UTC(2026, 11, 21, 10, 0, n)))
       const ask = await post(seeded.workspace, seeded.thread, seeded.member.id, AuthorTypes.USER, `Question ${n}`)
       const calls: ModelCall[] = []
       const result = await runTurn(seeded, ask, [{ kind: "reply", text: `Answer ${n}: ${"x".repeat(1_000)}` }], calls)
@@ -425,7 +436,7 @@ describe("Ariadne replays her own session", () => {
     }
     const transcripts = async (...turns: number[]) =>
       (await Promise.all(turns.map((n) => storedTranscript(sessions[n - 1]!)))).flat()
-    const question = (n: number) => [turnContext, { role: "user", content: expect.stringContaining(`Question ${n}`) }]
+    const question = (n: number) => ({ role: "user", content: expect.stringContaining(`Question ${n}`) })
 
     await turn(1)
     const afterOne = await compact(1)
@@ -488,9 +499,9 @@ describe("Ariadne replays her own session", () => {
           messages: await transcripts(3, 4),
         },
       ],
-      turnFour: [...(await transcripts(1, 2, 3)), ...question(4)],
-      turnFive: [summaryTurn("Summary one"), ...(await transcripts(3, 4)), ...question(5)],
-      turnSix: [summaryTurn("Summary two"), ...(await transcripts(5)), ...question(6)],
+      turnFour: [...(await transcripts(1, 2, 3)), turnContext, question(4)],
+      turnFive: [summaryTurn("Summary one"), ...(await transcripts(3, 4)), turnContext, question(5)],
+      turnSix: [summaryTurn("Summary two"), ...(await transcripts(5)), turnContext, question(6)],
     })
 
     for (const deleted of [sessions[3]!, sessions[4]!]) {
@@ -505,7 +516,7 @@ describe("Ariadne replays her own session", () => {
       request: { previousSummary: requests[2]?.previousSummary, messages: requests[2]?.messages },
     }).toEqual({
       written: true,
-      turnSeven: [summaryTurn("Summary two"), ...(await transcripts(6)), ...question(7)],
+      turnSeven: [summaryTurn("Summary two"), ...(await transcripts(6)), turnContext, question(7)],
       request: { previousSummary: "Summary two", messages: await transcripts(6, 7) },
     })
   })
@@ -536,32 +547,50 @@ describe("Ariadne replays her own session", () => {
     })
   })
 
-  test("should keep her system prompt fixed and open each stored turn with its own context when turn two runs", async () => {
+  test("should keep her system prompt fixed and store the thread's origin once when ten turns run in a minute apart", async () => {
     const seeded = await seed()
-    const first = await ask(seeded, "Is the launch ready?", researchThenReply("Yes, signed off on Monday."))
-    const second = await ask(seeded, "Who signed it off?", [{ kind: "reply", text: "Kim did." }])
-
-    const turnOne = await storedTranscript(first.sessionId)
-    const [turnOneCall] = first.calls
-    const [turnTwoCall] = second.calls
-    const freshContext = {
-      role: "user",
-      content: expect.stringMatching(/^\[Context for this turn, from Threa[^\n]*\]\n\n## Invocation Context/),
+    const reply = await post(
+      seeded.workspace,
+      seeded.channel,
+      seeded.member.id,
+      AuthorTypes.USER,
+      "Friday works for me"
+    )
+    await withTransaction(pool, async (client) => {
+      const id = conversationId()
+      await ConversationRepository.insert(client, { id, streamId: seeded.channel, workspaceId: seeded.workspace })
+      await ConversationRepository.addPrimaryMessages(
+        client,
+        seeded.workspace,
+        id,
+        [seeded.anchor, reply],
+        [seeded.member.id]
+      )
+    })
+    const turns = []
+    for (let n = 0; n < 10; n++) {
+      setSystemTime(new Date(Date.UTC(2026, 11, 21, 10, n)))
+      turns.push(await ask(seeded, `Question ${n}`, [{ kind: "reply", text: `Answer ${n}` }]))
     }
+
+    const stored = await Promise.all(turns.map((turn) => storedTranscript(turn.sessionId)))
+    const headingsOf = (transcript: ModelMessage[]) => {
+      const [opening] = transcript
+      if (!opening || !isTurnContextMessage(opening) || typeof opening.content === "string") return []
+      return opening.content.slice(1).flatMap((part) => (part.type === "text" ? [part.text.split("\n", 1)[0]] : []))
+    }
+    const lastCall = turns.at(-1)!.calls[0]!
     expect({
-      system: turnTwoCall!.system,
-      volatileSystem: turnTwoCall!.volatileSystem,
-      storedOpening: turnOne[0],
-      replayed: turnTwoCall!.messages.slice(0, turnOne.length),
-      historyEnd: turnTwoCall!.historyEnd,
-      freshContext: turnTwoCall!.messages[turnOne.length],
+      systemPrompts: new Set(turns.map((turn) => turn.calls[0]!.system)).size,
+      headings: stored.map(headingsOf),
+      historyEnd: lastCall.historyEnd,
     }).toEqual({
-      system: turnOneCall!.system,
-      volatileSystem: undefined,
-      storedOpening: freshContext,
-      replayed: turnOne,
-      historyEnd: turnOne.length - 1,
-      freshContext,
+      systemPrompts: 1,
+      headings: [
+        ["## Invocation Context", STANDING, "## Discussion This Thread Was Spawned From", "## Current Time"],
+        ...Array.from({ length: 9 }, () => ["## Invocation Context", STANDING, "## Current Time"]),
+      ],
+      historyEnd: stored.slice(0, 9).flat().length - 1,
     })
   })
 
@@ -573,7 +602,10 @@ describe("Ariadne replays her own session", () => {
       deploys.push(await post(seeded.workspace, seeded.thread, seeded.bot, AuthorTypes.BOT, `Deploy ${n} finished`))
     }
     await pool.query("UPDATE messages SET created_at = $1 WHERE id = $2", ["2026-09-03T10:00Z", deploys[0]])
-    await pool.query("UPDATE messages SET created_at = $1 WHERE id = ANY($2)", ["2026-12-02T09:01Z", deploys.slice(1, 6)])
+    await pool.query("UPDATE messages SET created_at = $1 WHERE id = ANY($2)", [
+      "2026-12-02T09:01Z",
+      deploys.slice(1, 6),
+    ])
     const conversations = [deploys.slice(0, 3), deploys.slice(3, 6), deploys.slice(6, 9)]
     for (const messageIds of conversations) {
       await withTransaction(pool, async (client) => {

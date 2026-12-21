@@ -22,7 +22,8 @@ import type { SubagentRun } from "../subagents"
 import { SessionAbortRegistry } from "./session-abort-registry"
 import { TraceEmitter } from "./trace-emitter"
 import { ONBOARDING_GREETING_OPENER } from "./companion/prompt/turn-purpose-prompt"
-import { TURN_CONTEXT_HEADER } from "./companion/turn-context"
+import type { ModelMessage, TextPart } from "ai"
+import { isTurnContextMessage } from "./companion/turn-context"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import { SearchRepository } from "../search"
 
@@ -281,9 +282,11 @@ async function runSupersedeRerun(params: {
       const turn = capturedModelStrings.length
       capturedModelStrings.push(opts.modelString ?? "unknown")
       capturedToolNames.push(Object.keys(opts.tools ?? {}))
-      const opening = opts.messages?.[0]?.content
+      const opening = opts.messages?.[0]
       capturedTurnContexts.push(
-        typeof opening === "string" && opening.startsWith(TURN_CONTEXT_HEADER) && !opts.volatileSystem ? opening : ""
+        opening && isTurnContextMessage(opening as ModelMessage) && !opts.volatileSystem
+          ? (opening.content as TextPart[]).map((part) => part.text).join("\n\n")
+          : ""
       )
       capturedStablePrompts.push(opts.system ?? "")
       capturedMessages.push(opts.messages ?? [])
@@ -471,10 +474,7 @@ describe("PersonaAgent subagent kickoff", () => {
     })
 
     expect(result.status).toBe("completed")
-    expect(capturedMessages[0]).toEqual([
-      { role: "user", content: capturedTurnContexts[0] },
-      { role: "user", content: ONBOARDING_GREETING_OPENER },
-    ])
+    expect(capturedMessages[0]?.slice(1)).toEqual([{ role: "user", content: ONBOARDING_GREETING_OPENER }])
     expect(capturedTurnContexts[0]).toContain("## First meeting")
     expect(preferenceUserIds).toEqual(["usr_1"])
   })

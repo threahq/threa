@@ -15,7 +15,11 @@ const PREFS = { scratchpadCustomPrompt: null } as never
 describe("buildEnclaveSystemPrompt", () => {
   it("appends the encrypted-scratchpad limits clause after the shared prompt (UX-7)", async () => {
     spyOn(contextBuilder, "buildStreamContext").mockResolvedValue({} as never)
-    spyOn(systemPrompt, "buildSystemPrompt").mockReturnValue({ stable: "BASE_PROMPT", volatile: "_BODY" })
+    spyOn(systemPrompt, "buildSystemPrompt").mockReturnValue({
+      stable: "BASE_PROMPT",
+      purpose: [],
+      volatile: ["## Body"],
+    })
 
     const result = await buildEnclaveSystemPrompt({
       pool: {} as Pool,
@@ -28,7 +32,7 @@ describe("buildEnclaveSystemPrompt", () => {
     expect(result.stable).toContain("## Encrypted scratchpad limits")
     expect(result.stable).toContain("workspace memory (GAM)")
     expect(result.stable).toMatch(/do not guess or invent/i)
-    expect(result.volatile).toBe("_BODY")
+    expect(result.volatile).toBe("\n\n## Body")
     expect(result.stable).not.toContain("_BODY")
   })
 })

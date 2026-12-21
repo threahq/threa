@@ -1256,7 +1256,7 @@ export class PersonaAgent {
 
         const withBag = appendBagToSystemPrompt(agentContext.composeSystemPrompt(tools, effectivePurpose), resolvedBag)
         const composedPrompt = asideDrafts
-          ? { stable: withBag.stable, volatile: [withBag.volatile, asideDrafts].filter(Boolean).join("\n\n") }
+          ? { ...withBag, volatile: [...withBag.volatile, asideDrafts.trim()].filter(Boolean) }
           : withBag
 
         let newInput = agentContext.newInput
@@ -1271,7 +1271,14 @@ export class PersonaAgent {
         } else if (effectivePurpose.kind === "onboarding_greeting") {
           newInput = [{ role: "user" as const, content: ONBOARDING_GREETING_OPENER }, ...newInput]
         }
-        newInput = [...turnContextMessage(composedPrompt.volatile), ...newInput]
+        const turnContext = {
+          purpose: composedPrompt.purpose,
+          state: composedPrompt.volatile,
+          recalled: [agentContext.recalledMemosSection, resolvedBag?.delta.trim()].filter(
+            (section): section is string => !!section
+          ),
+        }
+        newInput = [...turnContextMessage(turnContext, agentContext.replayedMessages), ...newInput]
 
         const turnRequest: TurnRequest = {
           delivery: TurnDeliveries.PLAINTEXT,

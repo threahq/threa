@@ -116,7 +116,7 @@ describe("renderGuardianConversation", () => {
 
   test("should leave Threa's per-turn context out so it neither reads as a user nor crowds out what people said", () => {
     const turns = Array.from({ length: 12 }, (_, i): ModelMessage[] => [
-      ...turnContextMessage(`## Current time\nturn ${i}`),
+      ...turnContextMessage({ purpose: [], state: [`## Current time\nturn ${i}`], recalled: [] }, []),
       { role: "user", content: `[msg:msg_${i} author:usr_1] message ${i}` },
     ]).flat()
 
