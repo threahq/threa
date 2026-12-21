@@ -39,7 +39,7 @@ export function ComposerDisabledNotice({ reason, singleRow }: { reason: Composer
   const send = (
     <span
       aria-hidden="true"
-      className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-control bg-muted text-muted-foreground"
+      className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-control bg-background/60 text-muted-foreground"
     >
       <ArrowUp className="h-4 w-4" />
     </span>
@@ -47,7 +47,7 @@ export function ComposerDisabledNotice({ reason, singleRow }: { reason: Composer
   return (
     <div
       data-testid="composer-disabled"
-      className={cn(COMPOSER_FRAME, "flex select-none flex-col bg-card", isMobile ? "px-3 py-2" : "gap-2 p-3")}
+      className={cn(COMPOSER_FRAME, "flex select-none flex-col", isMobile ? "px-3 py-2" : "gap-2 p-3")}
     >
       <div className={cn(COLLAPSED_COMPOSER_ROW, "text-sm text-muted-foreground")}>
         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />

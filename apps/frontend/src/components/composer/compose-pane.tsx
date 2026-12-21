@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { EmojiText } from "@/components/workspace-emoji"
 import { useStableCallback } from "@/hooks/use-stable-callback"
+import { cn } from "@/lib/utils"
+import { COMPOSER_FRAME } from "./collapsed-composer-bar"
 import { collapsedComposerPreview } from "@/lib/drafts/collapsed-composer-preview"
 import { panelIdsOf } from "@/lib/panel-tabs"
 import type { JSONContent } from "@threahq/types"
@@ -90,7 +92,7 @@ export function ComposingInPaneBar({
 }) {
   const preview = useMemo(() => collapsedComposerPreview(draft), [draft])
   return (
-    <div className="flex h-10 items-center gap-1 rounded-surface border border-input bg-card/75 pr-1 backdrop-blur-md">
+    <div className={cn(COMPOSER_FRAME, "flex h-10 items-center gap-1 pr-1")}>
       <button
         type="button"
         aria-label="Go to draft"

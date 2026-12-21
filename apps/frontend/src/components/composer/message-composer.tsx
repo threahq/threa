@@ -49,11 +49,7 @@ import type { ComposerSendWarning } from "@/lib/reference-audience"
 import { useEditorSendAsk } from "./use-editor-send-ask"
 import type { DraftContextRef } from "@/lib/context-bag/types"
 import { cn } from "@/lib/utils"
-import {
-  COLLAPSED_COMPOSER_ROW,
-  COLLAPSED_COMPOSER_SHADOW,
-  COMPOSER_FRAME,
-} from "@/components/composer/collapsed-composer-bar"
+import { COLLAPSED_COMPOSER_ROW, COMPOSER_FRAME } from "@/components/composer/collapsed-composer-bar"
 import { isEmptyContent } from "@/lib/prosemirror-utils"
 import { capture } from "@/lib/analytics/posthog"
 import {
@@ -1487,9 +1483,7 @@ export function MessageComposer({
                 data-composer-card
                 className={cn(
                   COMPOSER_FRAME,
-                  "relative flex flex-col flex-1 min-h-0 transition-colors focus-within:border-primary/60",
-                  !mobileExpanded && COLLAPSED_COMPOSER_SHADOW,
-                  !mobileExpanded && !isMobile ? "bg-card/75 backdrop-blur-md" : "bg-card",
+                  "relative flex flex-col flex-1 min-h-0",
                   isMobile && !mobileChromeOpen ? "px-3 py-2" : "p-3 gap-2",
                   isMobile && mobileChromeOpen && "[&_.tiptap]:max-h-none"
                 )}
@@ -1519,7 +1513,7 @@ export function MessageComposer({
                     onLostPointerCapture={handleResizePointerEnd}
                     className="absolute -top-2 left-1/2 z-10 flex h-7 w-16 -translate-x-1/2 touch-none cursor-ns-resize items-center justify-center"
                   >
-                    <div className="rounded-full bg-card px-1.5 py-1">
+                    <div className="rounded-full bg-muted px-1.5 py-1">
                       <div className="h-1 w-8 rounded-full bg-muted-foreground/30" />
                     </div>
                   </div>
@@ -1552,7 +1546,7 @@ export function MessageComposer({
                     type="button"
                     onClick={() => setFormatOpen(true)}
                     onMouseDown={(e) => e.preventDefault()}
-                    className="flex items-center gap-2 self-start rounded-control bg-muted/60 px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+                    className="flex items-center gap-2 self-start rounded-control bg-background/70 px-2 py-1 text-xs text-muted-foreground hover:bg-background"
                   >
                     Editing table — tap{" "}
                     <span className="rounded-inline bg-background px-1 py-0.5 text-[11px] font-bold leading-none">
