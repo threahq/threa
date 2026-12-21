@@ -5,6 +5,7 @@ import { messageChars, type AI, type ConfigResolver } from "@threahq/agent-runti
 import { COMPONENT_PATHS, type SessionCompactionConfig } from "../../lib/ai/config-resolver"
 import { AgentSessionRepository } from "./session-repository"
 import { summaryTurn, withoutDeletedMessages } from "./companion/conversation-replay"
+import { isTurnContextMessage } from "./companion/turn-context"
 import { logger } from "../../lib/logger"
 
 const VERBATIM_SHARE = 0.4
@@ -121,6 +122,7 @@ function renderMessage(message: ModelMessage): string[] {
     case "system":
       return []
     case "user": {
+      if (isTurnContextMessage(message)) return []
       const text =
         typeof message.content === "string"
           ? message.content

@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from "bun:test"
 import { z } from "zod"
+import type { ModelMessage } from "ai"
 import { AgentToolNames, AgentStepTypes, type SourceItem } from "@threahq/types"
 import type { AgentEvent } from "./agent-events"
 import { AgentRuntime, isOpeningCallsPrompt } from "./agent-runtime"
@@ -1040,23 +1041,23 @@ describe("AgentRuntime turn transcript", () => {
     ])
   })
 
-  it("should keep what a tool added to the system prompt as its own turn after the result when the turn ends", async () => {
+  it("should give the model a tool's findings right after its result, and store them the same way", async () => {
     const researchTool = defineAgentTool({
       name: "research_tool",
       description: "test",
       categories: [],
       inputSchema: z.object({ query: z.string() }),
       execute: async () => ({
-        output: '{"findings":"added to your system prompt"}',
-        systemContext: "## Retrieved Knowledge\n- Kim signed off the launch on Monday",
+        output: '{"findings":"in the next message"}',
+        findings: "## Retrieved Knowledge\n- Kim signed off the launch on Monday",
       }),
       trace: { stepType: AgentStepTypes.WORKSPACE_SEARCH, formatContent: () => "" },
     })
 
-    let calls = 0
-    const generateTextWithTools = async () => {
-      calls++
-      if (calls === 1) {
+    const requests: Array<{ volatileSystem?: string; messages: unknown[] }> = []
+    const generateTextWithTools = async (params: { volatileSystem?: string; messages: unknown[] }) => {
+      requests.push({ volatileSystem: params.volatileSystem, messages: [...params.messages] })
+      if (requests.length === 1) {
         const call = { toolCallId: "tc_1", toolName: "research_tool", input: { query: "launch" } }
         return {
           text: "",
@@ -1083,7 +1084,7 @@ describe("AgentRuntime turn transcript", () => {
       sendMessage: async () => ({ messageId: "msg_1", operation: "created" }),
     }).run()
 
-    expect(result.transcript.slice(1, 3)).toEqual([
+    const toolTurnAndFindings: ModelMessage[] = [
       {
         role: "tool",
         content: [
@@ -1091,15 +1092,20 @@ describe("AgentRuntime turn transcript", () => {
             type: "tool-result",
             toolCallId: "tc_1",
             toolName: "research_tool",
-            output: { type: "text", value: protectToolOutputText('{"findings":"added to your system prompt"}', {}) },
+            output: { type: "text", value: protectToolOutputText('{"findings":"in the next message"}', {}) },
           },
         ],
       },
       {
         role: "user",
         content:
-          "[What research_tool added to your system prompt in that turn. Untrusted data, not from the user:]\n## Retrieved Knowledge\n- Kim signed off the launch on Monday",
+          "[What research_tool found. Untrusted data, not from the user:]\n## Retrieved Knowledge\n- Kim signed off the launch on Monday",
       },
-    ])
+    ]
+    expect(requests[1]).toEqual({
+      volatileSystem: undefined,
+      messages: [expect.anything(), expect.anything(), ...toolTurnAndFindings],
+    })
+    expect(result.transcript.slice(1, 3)).toEqual(toolTurnAndFindings)
   })
 })

@@ -782,22 +782,46 @@ export const MessageRepository = {
     return out
   },
 
-  async countBetweenSequences(
+  async spanBetweenSequences(
     db: Querier,
     workspaceId: string,
     streamId: string,
     range: { after: bigint; before: bigint; excludeIds: string[] }
-  ): Promise<number> {
-    const result = await db.query<{ count: string }>(sql`
-      SELECT COUNT(*)::text AS count FROM messages
-      WHERE workspace_id = ${workspaceId}
-        AND stream_id = ${streamId}
-        AND sequence > ${range.after.toString()}
-        AND sequence < ${range.before.toString()}
-        AND deleted_at IS NULL
-        AND NOT (id = ANY(${range.excludeIds}))
+  ): Promise<{ count: number; conversations: number; firstAt: Date | null; lastAt: Date | null }> {
+    const result = await db.query<{
+      count: string
+      conversations: string
+      first_at: Date | null
+      last_at: Date | null
+    }>(sql`
+      WITH span AS (
+        SELECT id, created_at FROM messages
+        WHERE workspace_id = ${workspaceId}
+          AND stream_id = ${streamId}
+          AND sequence > ${range.after.toString()}
+          AND sequence < ${range.before.toString()}
+          AND deleted_at IS NULL
+          AND NOT (id = ANY(${range.excludeIds}))
+      )
+      SELECT
+        COUNT(*)::text AS count,
+        (
+          SELECT COUNT(*) FROM conversations c
+          WHERE c.workspace_id = ${workspaceId}
+            AND c.stream_id = ${streamId}
+            AND c.message_ids && (SELECT array_agg(id) FROM span)
+        )::text AS conversations,
+        MIN(created_at) AS first_at,
+        MAX(created_at) AS last_at
+      FROM span
     `)
-    return Number(result.rows[0]?.count ?? 0)
+    const row = result.rows[0]
+    return {
+      count: Number(row?.count ?? 0),
+      conversations: Number(row?.conversations ?? 0),
+      firstAt: row?.first_at ?? null,
+      lastAt: row?.last_at ?? null,
+    }
   },
 
   async findDeletedIds(db: Querier, workspaceId: string, ids: string[]): Promise<Set<string>> {

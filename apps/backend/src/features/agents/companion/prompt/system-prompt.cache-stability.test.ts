@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test"
 import { DEFAULT_USER_PREFERENCES, StreamTypes, type UserPreferences } from "@threahq/types"
 import type { Persona } from "../../persona-repository"
 import type { StreamContext } from "../../context-builder"
-import { buildSystemPrompt, SYSTEM_PROMPT_INPUT_STABILITY, type SystemPromptInputs } from "./system-prompt"
+import {
+  buildSystemPrompt,
+  joinSystemPrompt,
+  volatileText,
+  SYSTEM_PROMPT_INPUT_STABILITY,
+  type SystemPromptInputs,
+} from "./system-prompt"
 
 const SENTINEL = "__PER_TURN_SENTINEL__"
 
@@ -102,7 +108,7 @@ describe("system prompt cache stability", () => {
 
       const built = buildSystemPrompt({ ...BASE, ...overrides })
 
-      expect(built.stable + built.volatile).toContain(SENTINEL)
+      expect(joinSystemPrompt(built)).toContain(SENTINEL)
       expect(built.stable).not.toContain(SENTINEL)
     })
   }
@@ -111,7 +117,7 @@ describe("system prompt cache stability", () => {
     const built = buildSystemPrompt(BASE)
 
     expect(built.stable).not.toContain("## Current Time")
-    expect(built.volatile).toContain("## Current Time")
+    expect(volatileText(built)).toContain("## Current Time")
   })
 
   test("the cached half is byte-identical across two fully-different turns", () => {

@@ -145,7 +145,7 @@ describe("buildAgentContext stream brief (roadmap 4.1)", () => {
 describe("buildAgentContext prepared recall", () => {
   afterEach(() => mock.restore())
 
-  it("recalls against the invoking user's message and puts the memos the window doesn't carry in the volatile prompt", async () => {
+  it("recalls against the invoking user's message and offers the memos the window doesn't carry as recalled context", async () => {
     const trigger = {
       id: "msg_1",
       streamId: "stream_pad",
@@ -211,7 +211,7 @@ describe("buildAgentContext prepared recall", () => {
 
     expect({
       query: recall.mock.calls[0]?.[0],
-      volatile: context.composeSystemPrompt([], { kind: "catch_up" }).volatile,
+      recalledSection: context.recalledMemosSection,
       recalled: context.recalledMemos.map((m) => m.id),
     }).toEqual({
       query: expect.objectContaining({
@@ -219,7 +219,7 @@ describe("buildAgentContext prepared recall", () => {
         query: "What should I bring to the picnic?",
         asker: { name: "Alice Ek", askedAt: new Date("2026-10-08T09:00:00Z"), timezone: "America/New_York" },
       }),
-      volatile: expect.stringMatching(/## Recalled from memory[\s\S]*<memo id="memo_allergy"/),
+      recalledSection: expect.stringMatching(/## Recalled from memory[\s\S]*<memo id="memo_allergy"/),
       recalled: ["memo_allergy", "memo_reversal"],
     })
   })

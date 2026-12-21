@@ -17,12 +17,13 @@ function makeBag(overrides: Partial<ResolvedBag> = {}): ResolvedBag {
 }
 
 describe("appendBagToSystemPrompt", () => {
-  const base = { stable: "You are Ariadne.", volatile: "## Current Time\n\n10:00" }
+  const base = { stable: "You are Ariadne.", purpose: [], volatile: ["## Current Time\n\n10:00"] }
 
-  it("routes the stable region into the cached half and the delta into the volatile half", () => {
+  it("should route the stable region into the cached half and leave the turn's sections alone", () => {
     expect(appendBagToSystemPrompt(base, makeBag({ delta: "## Since last turn\n- msg_x edited" }))).toEqual({
       stable: "You are Ariadne.\n\nSTABLE REGION",
-      volatile: "## Current Time\n\n10:00\n\n## Since last turn\n- msg_x edited",
+      purpose: [],
+      volatile: ["## Current Time\n\n10:00"],
     })
   })
 })

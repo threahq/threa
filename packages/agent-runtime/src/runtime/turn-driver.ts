@@ -61,6 +61,7 @@ export interface TurnRequest {
   systemPrompt: string
   volatileSystemPrompt?: string
   messages: ModelMessage[]
+  replayedMessageCount?: number
   tools: AgentTool[]
   maxTokens?: number | null
   temperature?: number | null
@@ -148,6 +149,7 @@ function runTurnOnAgentRuntime(ai: AgentRuntimeAI, request: TurnRequest, sink: T
     systemPrompt: request.systemPrompt,
     volatileSystemPrompt: request.volatileSystemPrompt,
     messages: request.messages,
+    replayedMessageCount: request.replayedMessageCount,
     tools: request.tools,
     maxTokens: request.maxTokens,
     temperature: request.temperature,

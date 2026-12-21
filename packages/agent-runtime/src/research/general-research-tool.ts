@@ -64,7 +64,7 @@ Do not judge whether the question is "complex enough" or "spans multiple sources
 
 ${simplerToolSentence} Do not reach for general_research for greetings, small talk, or questions you can already answer from your own knowledge.
 
-Pass a fully self-contained \`query\`: the researcher does not see this conversation, only the query you give it. The brief is added to this system prompt under \`${BRIEF_HEADING}\`. The tool result carries only status. Read the brief and answer the user directly from it, in your own voice, keeping its cited sources. Never tell the user the brief was "attached to system context" or otherwise narrate the plumbing; just give them the answer. The brief may come back \`partial: true\` if the user stopped it or it ran out of time — answer with what it found and note that the view may be incomplete.`
+Pass a fully self-contained \`query\`: the researcher does not see this conversation, only the query you give it. The brief comes back as a message right after the tool result, under \`${BRIEF_HEADING}\`. The tool result carries only status. Read the brief and answer the user directly from it, in your own voice, keeping its cited sources. Never tell the user the brief was "attached" or otherwise narrate the plumbing; just give them the answer. The brief may come back \`partial: true\` if the user stopped it or it ran out of time — answer with what it found and note that the view may be incomplete.`
 }
 
 const NEVER_SIGNAL = new AbortController().signal
@@ -97,7 +97,7 @@ export function createGeneralResearchTool(callbacks: GeneralResearchCallbacks) {
         partial,
         partialReason: partial ? (result.partialReason ?? null) : null,
         briefAdded: Boolean(brief),
-        briefLocation: brief ? "your system prompt, under the Research Brief heading" : null,
+        briefLocation: brief ? "the message after this tool result, under the Research Brief heading" : null,
         sourceCount: sourceItems.length,
         substeps: result.substeps,
       })
@@ -106,7 +106,7 @@ export function createGeneralResearchTool(callbacks: GeneralResearchCallbacks) {
         output,
         provenanceStreamIds: result.provenanceStreamIds,
         sources: sourceItems,
-        systemContext: brief ? `${BRIEF_HEADING}\n\n${brief}` : undefined,
+        findings: brief ? `${BRIEF_HEADING}\n\n${brief}` : undefined,
       }
     },
 
@@ -115,7 +115,7 @@ export function createGeneralResearchTool(callbacks: GeneralResearchCallbacks) {
       formatContent: (_input, result) => {
         try {
           const summary = JSON.parse(result.output) as Record<string, unknown>
-          const brief = result.systemContext?.slice(BRIEF_HEADING.length).trim()
+          const brief = result.findings?.slice(BRIEF_HEADING.length).trim()
           return JSON.stringify(brief ? { ...summary, brief } : summary)
         } catch {
           return result.output

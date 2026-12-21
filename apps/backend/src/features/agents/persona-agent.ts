@@ -73,6 +73,7 @@ import {
 } from "./companion"
 import { deriveTurnFlags, type TurnPurpose } from "./turn-purpose"
 import { ONBOARDING_GREETING_OPENER } from "./companion/prompt/turn-purpose-prompt"
+import { turnContextMessage } from "./companion/turn-context"
 import { loadModelPlacement, resolveTurnModel, type ModelEntitlements } from "./turn-model"
 import { listStreamMessageChanges } from "./companion/stream-changes"
 import { atLeast } from "./companion/conversation-replay"
@@ -1255,7 +1256,7 @@ export class PersonaAgent {
 
         const withBag = appendBagToSystemPrompt(agentContext.composeSystemPrompt(tools, effectivePurpose), resolvedBag)
         const composedPrompt = asideDrafts
-          ? { stable: withBag.stable, volatile: [withBag.volatile, asideDrafts].filter(Boolean).join("\n\n") }
+          ? { ...withBag, volatile: [...withBag.volatile, asideDrafts.trim()].filter(Boolean) }
           : withBag
 
         let newInput = agentContext.newInput
@@ -1270,6 +1271,14 @@ export class PersonaAgent {
         } else if (effectivePurpose.kind === "onboarding_greeting") {
           newInput = [{ role: "user" as const, content: ONBOARDING_GREETING_OPENER }, ...newInput]
         }
+        const turnContext = {
+          purpose: composedPrompt.purpose,
+          state: composedPrompt.volatile,
+          recalled: [agentContext.recalledMemosSection, resolvedBag?.delta.trim()].filter(
+            (section): section is string => !!section
+          ),
+        }
+        newInput = [...turnContextMessage(turnContext, agentContext.replayedMessages), ...newInput]
 
         const turnRequest: TurnRequest = {
           delivery: TurnDeliveries.PLAINTEXT,
@@ -1282,8 +1291,8 @@ export class PersonaAgent {
             origin: agentContext.invokingUserId ? "user" : "system",
           },
           systemPrompt: composedPrompt.stable,
-          volatileSystemPrompt: composedPrompt.volatile,
           messages: [...agentContext.replayedMessages, ...newInput],
+          replayedMessageCount: agentContext.replayedMessages.length,
           initialContext,
           tools,
           openingCalls:
@@ -1477,7 +1486,12 @@ export class PersonaAgent {
               messages: [...newInput, ...loopResult.transcript],
               afterSequence: agentContext.transcriptAfterSequence,
               sourceStreamIds: [
-                ...new Set([...agentContext.carriedSourceStreamIds, ...digestCollector.provenanceStreamIds]),
+                ...new Set([
+                  ...agentContext.carriedSourceStreamIds,
+                  ...digestCollector.provenanceStreamIds,
+                  ...agentContext.recalledSourceStreamIds,
+                  ...(resolvedBag?.refs ?? []).map((ref) => ref.streamId),
+                ]),
               ],
               audienceBrowses,
             },

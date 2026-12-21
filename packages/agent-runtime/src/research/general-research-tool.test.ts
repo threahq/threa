@@ -17,14 +17,14 @@ function buildResult(overrides: Partial<GeneralResearchResult> = {}): GeneralRes
 }
 
 describe("general_research tool", () => {
-  test("folds the brief into systemContext and returns a compact status output", async () => {
+  test("folds the brief into findings and returns a compact status output", async () => {
     const runGeneralResearch = mock(async (_query: string, _opts: RunGeneralResearchOptions) => buildResult())
     const tool = createGeneralResearchTool({ runGeneralResearch, scope: "workspace-web-integrations" })
 
     const result = await tool.config.execute({ query: "Is the auth PR merged?" }, { toolCallId: "tc_1" })
 
     expect(tool.config.trace.stepType).toBe(AgentStepTypes.RESEARCH)
-    expect(result.systemContext).toBe("## Research Brief\n\nSynthesised, cited research brief.")
+    expect(result.findings).toBe("## Research Brief\n\nSynthesised, cited research brief.")
     expect(result.sources).toEqual([{ type: "web", title: "Docs", url: "https://example.com/docs", snippet: "…" }])
 
     const output = JSON.parse(result.output)
@@ -32,7 +32,7 @@ describe("general_research tool", () => {
       status: "ok",
       partial: false,
       briefAdded: true,
-      briefLocation: "your system prompt, under the Research Brief heading",
+      briefLocation: "the message after this tool result, under the Research Brief heading",
       sourceCount: 1,
     })
     expect(output.substeps[0].text).toBe("Searching the web…")
@@ -63,6 +63,6 @@ describe("general_research tool", () => {
       briefAdded: false,
       briefLocation: null,
     })
-    expect(result.systemContext).toBeUndefined()
+    expect(result.findings).toBeUndefined()
   })
 })
