@@ -41,7 +41,8 @@ color, you almost certainly want ink (`--primary`) instead.
 **Restraint, not minimalism.** Threa is information-dense — power users
 spend hours here — but the density comes from tight spacing and quiet
 chrome, not from cramming. Use Shadcn primitives. Use the four named radii
-(§3). Use lucide stroke icons in `currentColor`. Editorial typography
+(§3). Use lucide stroke icons in `currentColor`, from the icon dictionary
+(§15). Editorial typography
 (serif, italic-for-emphasis, oldstyle figures) is explicitly _not_ used for
 functional UI; it reads as decorative on a surface that needs to be
 scannable. Switzer + Commit Mono is the entire type system in the app and
@@ -81,7 +82,8 @@ Sidebar urgency colors live in `sidebar/config.ts`. Step colors live in
 `step-config.ts`. Actor theming lives in `ACTOR_ROW_THEME`. When you need a
 new variant, _extend the config_ and let every consumer pick it up — do not
 hand-roll a one-off color or icon at the call site. Drift is the failure
-mode this doc exists to prevent.
+mode this doc exists to prevent. §3.3 maps every token and shared primitive
+to the rule that guards it.
 
 ---
 
@@ -192,7 +194,7 @@ Tailwind utilities read `hsl(var(--token))`. Both light (`:root`) and dark
 | `--secondary`                                          | `227 3% 93%`                    | `222 3% 16%`                | Less prominent actions                                                                                   |
 | `--muted`                                              | `227 3% 94%`                    | `222 3% 13%`                | Subdued bg                                                                                               |
 | `--muted-foreground`                                   | `222 2% 45%`                    | `227 3% 55%`                | Subdued text                                                                                             |
-| `--accent`                                             | `224 6% 95%`                    | `222 5% 16%`                | Hover highlights                                                                                         |
+| `--accent`                                             | `224 6% 95%`                    | `222 5% 16%`                | Hover on ghost and outline buttons; rows use `row-hover`                                                 |
 | `--accent-foreground`                                  | `219 7% 35%`                    | `227 8% 70%`                | Text on accent                                                                                           |
 | `--destructive`                                        | `8 70% 55%`                     | `5 65% 48%`                 | Errors / dangerous                                                                                       |
 | `--warning`                                            | `38 92% 50%`                    | `38 92% 50%`                | Amber: an interrupted agent session                                                                      |
@@ -281,7 +283,7 @@ yellow, `::highlight(stream-search-active)` orange), wrapped in `@supports`.
 - No cards for page sections. A section is a heading, an optional one-line muted note, then rows ruled by `divide-y divide-border border-y border-border`, with no horizontal row padding so rows align with the heading. Hover fills bleed out with `-mx-2 rounded-control px-2` on the inner control so the rules stay aligned. Cards stay only for objects you open or move: board cards, link previews, attachments, players, code blocks, quoted messages and embeds, calls, the composer, agent cards, drag ghosts, dialogs and popovers.
 - Boxes come in two kinds, owned by `Surface` / `surfaceVariants` (`components/ui/surface.tsx`): `raised` is a border on the card fill, for cards, previews, attachments and embeds; `sunken` is a soft `--muted` fill with no border, for quotes, code blocks, inset previews and drawer headers. Both take `rounded-surface`, or `radius="control"` for small inline boxes such as quote replies. Popovers and menus keep their own shadowed `bg-popover` shells.
 - Banners are `Notice` (`components/ui/notice.tsx`): a `rounded-control` tint with no border, `tone` `neutral` (grey) or `danger` (red), and an optional leading icon.
-- `Meta` (`components/ui/meta.tsx`) is an icon beside muted `text-xs`, such as Archived or About you. `MetaLine` joins several meta parts.
+- `Meta` (`components/ui/meta.tsx`) is an icon beside muted `text-xs`, such as Archived or About you. `MetaLine` (`components/ui/meta-line.tsx`) joins several meta parts with spacing, never a middle dot.
 - `Dot` (`components/ui/dot.tsx`) is the 6px status dot: `unread` ink, `agent` gold, `live` (a call in progress) gold. Pass `label` when the dot is the only signal.
 - Pull-to-refresh has three modes — see §5.
 - Reduced-motion users get a CSS class (`.reduced-motion`) that collapses all animation/transition durations to 0.01ms. See `index.css`.
@@ -305,10 +307,42 @@ form-like or admin surface. The rules live in `setting-text.ts` and
 `apps/backoffice` is its own Vite app and does not import frontend
 components, so it mirrors the system instead of sharing it:
 
-- Same fonts (copied into `apps/backoffice/public/fonts/`), the same colour, control and radius tokens in `src/index.css` / `tailwind.config.js`. Its `--muted-foreground` is the settings shade (`--muted-foreground-strong`) everywhere, because every page is settings-dense meta.
+- Same fonts (copied into `apps/backoffice/public/fonts/`), the same colour and control tokens in `src/index.css` / `tailwind.config.js`. Radius is not yet aligned: the back office still uses the old `--radius` base and named radii (`rounded-card`, `rounded-button`, …), and neither the radius nor the button-size lint runs there (§3.3). Its `--muted-foreground` is the settings shade (`--muted-foreground-strong`) everywhere, because every page is settings-dense meta.
 - Layout pieces follow §3.1: `components/layout/section.tsx` (heading + note text), `rows.tsx` (`RULED_ROWS`, `ROW_PADDING`, `RowList`, `LinkRow`, `RowText`, `MetaLine`, `ListPlaceholder`), `stat.tsx`, and one `Page` column (`max-w-5xl`).
 - No Radix select, switch or radio group here: `components/ui/native-select.tsx`, `switch.tsx` and `segmented-control.tsx` are native elements styled like their settings counterparts, keeping platform pickers on phones.
 - Flag names and descriptions come from `FEATURE_FLAG_COPY` in `@threahq/types`, the same copy the app's settings use; values stay raw, in mono, because admins set exact values.
+
+### 3.3 Map: tokens, primitives and their guards
+
+Every token family and shared primitive, why it exists, and what stops drift. Lint rules live in `eslint/patterns.js` and run in the frontend's ESLint and oxlint configs. "Type" means a required prop the compiler checks. "Convention" means review is the only guard.
+
+| Thing                      | What and when                                                                                    | Why                                                                                     | Guard                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Colour tokens (§2.1)       | Ink for emphasis, gold for the main action and the agent, `--destructive`, `--warning`           | Gold keeps its meaning only if it is rare (§0)                                          | Convention                                                                              |
+| Hard-coded accents (§2.2)  | `URGENCY_COLORS`, `BADGE_CONFIG`, step hues                                                      | Signals the token system doesn't express                                                | Convention: each lives in one config file                                               |
+| Radius (§3)                | `rounded-inline` / `-control` / `-surface` / `-sheet` / `-full`                                  | A button, an input and a card were each a different radius                              | `radiusRestrictedSyntax`; `tailwind.config.js` defines no other names                   |
+| Row hover (§2.1)           | `hover:bg-row-hover` on list rows, sidebar items, pickers, table rows                            | Rows used ten different hover fills                                                     | Convention                                                                              |
+| `Button` sizes (§3)        | `xs` / `sm` / `md` / `lg`, `icon-xs` / `icon-sm` / `icon` / `icon-lg`, 44px coarse-pointer touch | Icon buttons came in nine sizes and a hundred call sites patched their own touch height | `buttonSizeRestrictedSyntax`; `size` is typed                                           |
+| `Avatar` (§3)              | `kind` `person` (circle) or `agent` (rounded square)                                             | The same person was a circle in one place and a square in another                       | Type: `kind` is required; the shape is an inline style a className can't override       |
+| `Surface` (§3)             | `raised` for objects, `sunken` for insets                                                        | Embedded objects used five greys                                                        | Type: `kind` is required. Hand-built boxes are convention                               |
+| `Notice` (§3)              | One banner, `tone` `neutral` or `danger`, optional icon                                          | Banners were assembled per screen                                                       | Type: `tone` is required. Hand-built banners are convention                             |
+| `Meta` / `MetaLine` (§3)   | Icon beside muted `text-xs`; several parts in a row                                              | One meta line instead of per-screen spans and separators                                | `decorativeStyleRestrictedSyntax` fails middle dots between words; otherwise convention |
+| `Dot` (§3)                 | 6px `unread` (ink), `agent` (gold), `live` (gold)                                                | One status dot, one meaning per colour                                                  | Type: `kind` is a closed set                                                            |
+| Icon dictionary (§15)      | `components/icons.ts`, one export per concept                                                    | One concept, one glyph                                                                  | `lucideRestrictedImportPattern`; `icons.test.ts` fails a glyph exported twice           |
+| Stream-type visuals (§2.2) | `STREAM_ICONS`, `streamTypeIcon`, `streamTypeVisual` in `lib/stream-visuals.ts`                  | A scratchpad, DM or thread shows the same glyph everywhere                              | Convention: no local maps                                                               |
+| Decoration                 | No sparkles, `animate-ping`, glows, radial gradients, tracked uppercase                          | Decoration that says nothing (§0)                                                       | `decorativeStyleRestrictedSyntax`, also in the back office                              |
+
+**Escape hatches.** Deliberate exceptions are named so a reader can see they are deliberate:
+
+- Controls meant to be bigger on phones take their size from a named constant: `SETTING_CONTROL_HEIGHT` and `SETTING_ICON_BUTTON` (44px settings controls, §3.1), `FOOTER_TOUCH_TARGETS` (44px buttons in dialog and drawer footers), `FOOT_MENU_ROW` (composer menu rows), and 48px sheet actions and the stage play button (`SHEET_PRIMARY_ACTION`, `DRAWER_ACTION_ROW`, `STAGE_PLAY_BUTTON`). The button-size lint reads literals only, so a new constant is reviewed, not linted.
+- `radiusGeometryAllowlist` names the arbitrary radii that are geometry, each with its reason: `rounded-[1px]` (tooltip arrow), `rounded-[2px]` (chart swatches, the conversation strip's segment bar), `rounded-[inherit]` (the ScrollArea viewport).
+
+**Known follow-ups.**
+
+- Collapse `--secondary`, `--muted` and `--accent` into one grey.
+- Rem text-size tokens instead of the few hundred arbitrary `text-[…px]` sizes, so Text size scales them.
+- A lint for hand-built surfaces and raw hover greys (`bg-muted/50`, `hover:bg-accent` on rows).
+- Back office radii still differ from the app (§3.2).
 
 ---
 
@@ -675,7 +709,7 @@ Folder: `apps/frontend/src/components/trace/`. Entry: `<TraceDialog />`, gated b
 | `message_sent`     | Response         | Sending response…     | `MessageSquare` | 142/76/36   |
 | `message_edited`   | Response Updated | Updating response…    | `MessageSquare` | 142/76/36   |
 | `tool_call`        | Tool Call        | Using tools…          | `Wrench`        | 200/70/50   |
-| `tool_error`       | Error            | Encountered an error… | `AlertTriangle` | 0/72/51     |
+| `tool_error`       | Error            | Encountered an error… | `TriangleAlert` | 0/72/51     |
 
 Fallback (`getStepInlineLabel(null)`) returns `"Working…"`.
 
@@ -811,34 +845,6 @@ A new surface reuses a concept's export. A new concept or glyph is added to the 
 | Linear                                | `CircleDot`         | `CircleDot`          |
 
 `Sparkle` glyphs stay banned as decoration (`decorativeStyleRestrictedSyntax`), so AI features use `AiIcon` or the feature's own icon.
-
------------------ | --------------------------------------------------------------------- |
-| Scratchpad | `FileEdit` |
-| Channel | `Hash` |
-| Private channel | `Lock` |
-| DM | `User` |
-| Thread | `MessageSquareText` (sidebar) / `MessageSquareReply` (composer reply) |
-| Mention | `AtSign` |
-| Command | `Slash` / `Terminal` |
-| Search | `Search` |
-| Attach | `Paperclip` |
-| Add / new | `Plus` |
-| Close / dismiss | `X` |
-| Send | `ArrowUp` |
-| Maximize composer | `Maximize2` |
-| Notifications | `Bell` |
-| Settings | `Settings` |
-| Refresh | `RotateCcw` (reconsider step) / `RefreshCw` (pull-to-refresh) |
-| Saved / done | `Check` |
-| Quote | `Quote` |
-| Inbox / context | `Inbox` |
-| Thinking | `Lightbulb` |
-| Page | `FileText` |
-| Workspace | `Building2` |
-| GitHub | `Github` |
-| Linear | `CircleDot` |
-| Tool call | `Wrench` |
-| Error | `AlertTriangle` |
 
 ---
 
