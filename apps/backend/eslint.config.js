@@ -10,6 +10,8 @@ import threaPlugin, {
   TRANSACTION_OWNER_RULE,
   timestampPredicateExemptions,
   streamMembershipOwnerExemptions,
+  messageAnchorOwnerExemptions,
+  messageWindowOwnerExemptions,
   thinHandlerExemptions,
   QUERY_IN_REPOSITORY_RULE,
   queryInRepositoryExemptions,
@@ -159,6 +161,17 @@ export default [
       "threa/no-inline-id-minting": "error",
       "threa/no-coalesce-root-stream-id": "error",
     },
+  },
+
+  {
+    files: ["src/**/*.ts", "scripts/**/*.ts"],
+    ignores: ["src/**/*.test.ts", ...messageAnchorOwnerExemptions("apps/backend")],
+    rules: { "threa/message-anchor-owner": "error" },
+  },
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts", ...messageWindowOwnerExemptions("apps/backend")],
+    rules: { "threa/message-window-owner": "error" },
   },
 
   {
