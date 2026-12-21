@@ -114,7 +114,7 @@ describe("WorkspaceDetailFlagsPage", () => {
       within(flagCard(group))
         .getByText(/^Default/)
         .closest("p")
-    ).toHaveTextContent("Default on·Workspace and members")
+    ).toHaveTextContent("Default on Workspace and members")
     expect(within(flagCard(group)).queryByText("Changed")).not.toBeInTheDocument()
   })
 

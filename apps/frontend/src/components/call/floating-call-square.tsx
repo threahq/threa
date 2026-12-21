@@ -35,9 +35,6 @@ import { publishFloatingSurfaceGeometry } from "@/stores/floating-surface-geomet
 import type { DesktopSurface } from "@/stores/call-prefs-store"
 import { DesktopCallSurfacePicker } from "./desktop-call-surface-picker"
 
-const REDUCED_MOTION =
-  typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-
 const SQUARE_WIDTH = 340
 const MARGIN = 8
 const NOMINAL_HEIGHT = 320
@@ -235,10 +232,7 @@ function MinimizedBar({
         <GripHorizontal className="h-3.5 w-3.5 rotate-90" aria-hidden />
       </Button>
       <div className="flex min-w-0 flex-1 items-center gap-1" data-testid="minimized-call-content">
-        <span
-          className={cn("h-2 w-2 shrink-0 rounded-full bg-primary", !REDUCED_MOTION && "animate-pulse")}
-          aria-hidden
-        />
+        <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
         <CallTimer connectedAt={connectedAt} className="mr-auto text-xs" />
         <div className="flex shrink-0 items-center gap-1" data-testid="minimized-call-controls">
           <MuteButton />

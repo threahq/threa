@@ -13,6 +13,7 @@ import {
 import type { AuthorType } from "@threahq/types"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { MetaLine } from "@/components/ui/meta-line"
 import { useActors } from "@/hooks/use-actors"
 import type { ViewportReading } from "@/hooks/use-timeline-scroll"
 import { stripMarkdownToInline } from "@/lib/markdown"
@@ -506,7 +507,7 @@ const StripRows = memo(function StripRows({
               data-strip-label={segment.kind}
               className={cn(
                 "absolute left-0 whitespace-nowrap font-mono text-[9px] leading-[14px]",
-                segment.kind === "unread" ? "font-medium uppercase text-primary" : "text-muted-foreground",
+                segment.kind === "unread" ? "font-medium text-primary" : "text-muted-foreground",
                 segment.kind === "heading" && "max-w-full overflow-hidden text-ellipsis"
               )}
               style={{ top: row.top }}
@@ -643,10 +644,10 @@ function StripTip({
     const detail = source.describeItem(target.target.index + itemOffset)
     body = (
       <>
-        <span className="text-[11px] text-muted-foreground">
-          {dayWords(target.day)}
-          {detail && ` · ${formatTime(new Date(detail.createdAt))}`}
-        </span>
+        <MetaLine
+          className="text-[11px] text-muted-foreground"
+          parts={[dayWords(target.day), detail && formatTime(new Date(detail.createdAt))]}
+        />
         <span className="flex min-w-0 items-center gap-1.5 font-medium">
           {dot(target.conversationId)}
           <span className="truncate">

@@ -2,6 +2,7 @@ import tsParser from "@typescript-eslint/parser"
 import threaPlugin, {
   bootstrapCacheOwnerPaths,
   componentApiCallExemptions,
+  decorativeStyleRestrictedSyntax,
   dotenvRestrictedImportPattern,
   exemptionBlock,
   floatingUiRestrictedImportPattern,
@@ -70,6 +71,7 @@ export default [
     },
     rules: {
       "no-restricted-imports": restrictedImports(primitiveRestrictedImportPattern, floatingUiRestrictedImportPattern),
+      "no-restricted-syntax": ["error", ...decorativeStyleRestrictedSyntax],
     },
   },
   {
@@ -90,6 +92,7 @@ export default [
       ],
       "no-restricted-syntax": [
         "error",
+        ...decorativeStyleRestrictedSyntax,
         {
           selector: "CallExpression[callee.name='getDb'], CallExpression[callee.property.name='getDb']",
           message: "INV-15: components never open the database. Read it through a store hook.",
@@ -228,6 +231,7 @@ export default [
     rules: {
       "no-restricted-syntax": [
         "error",
+        ...decorativeStyleRestrictedSyntax,
         {
           selector: "CallExpression[callee.name='getDb'], CallExpression[callee.property.name='getDb']",
           message: "INV-15: components never open the database. Read it through a store hook.",

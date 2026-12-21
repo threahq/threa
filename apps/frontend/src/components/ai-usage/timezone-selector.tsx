@@ -10,7 +10,7 @@ interface UsageTimezoneSelectorProps {
 }
 
 function zoneHint(timezone: string): string {
-  return `${timezone.replace(/_/g, " ")} · ${getUtcOffset(timezone)}`
+  return `${timezone.replace(/_/g, " ")} (${getUtcOffset(timezone)})`
 }
 
 export function UsageTimezoneSelector({

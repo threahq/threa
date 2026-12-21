@@ -151,7 +151,7 @@ function DetailSection({
 }) {
   return (
     <section className={cn("space-y-3", className)}>
-      <h3 className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">{title}</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
   )
@@ -211,7 +211,7 @@ function MemoEditForm({
   return (
     <div className="min-w-0 space-y-4">
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">Title</label>
+        <label className="text-xs font-medium text-muted-foreground">Title</label>
         <Input
           value={title}
           maxLength={MEMO_TITLE_MAX_CHARS}
@@ -222,9 +222,7 @@ function MemoEditForm({
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <label className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
-            Abstract
-          </label>
+          <label className="text-xs font-medium text-muted-foreground">Abstract</label>
           <span className="text-[10px] tabular-nums text-muted-foreground/50">
             {trimmedAbstract.length}/{MEMO_ABSTRACT_MAX_CHARS}
           </span>
@@ -238,15 +236,15 @@ function MemoEditForm({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
-          Key points <span className="font-normal normal-case text-muted-foreground/40">(one per line)</span>
+        <label className="text-xs font-medium text-muted-foreground">
+          Key points <span className="font-normal text-muted-foreground/70">(one per line)</span>
         </label>
         <Textarea value={keyPointsText} rows={4} onChange={(event) => setKeyPointsText(event.target.value)} />
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/60">
-          Tags <span className="font-normal normal-case text-muted-foreground/40">(comma separated)</span>
+        <label className="text-xs font-medium text-muted-foreground">
+          Tags <span className="font-normal text-muted-foreground/70">(comma separated)</span>
         </label>
         <Input value={tagsText} onChange={(event) => setTagsText(event.target.value)} />
       </div>

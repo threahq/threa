@@ -1,4 +1,7 @@
-import { Globe, Lock } from "lucide-react"
+import { useId } from "react"
+import { Globe, Lock, type LucideIcon } from "lucide-react"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 import { cn } from "@/lib/utils"
 import { GuestPublicIcon, VISIBILITY_LABELS } from "@/lib/stream-visuals"
 import type { Visibility } from "@threahq/types"
@@ -9,6 +12,12 @@ export const VISIBILITY_HINTS: Record<Visibility, string> = {
   private: "Only invited members can access.",
 }
 
+const VISIBILITY_OPTIONS: readonly { value: Visibility; icon: LucideIcon }[] = [
+  { value: "public", icon: Globe },
+  { value: "guest_public", icon: GuestPublicIcon },
+  { value: "private", icon: Lock },
+]
+
 interface VisibilityPickerProps {
   value: Visibility
   onChange: (value: Visibility) => void
@@ -16,67 +25,45 @@ interface VisibilityPickerProps {
 }
 
 export function VisibilityPicker({ value, onChange, disabled }: VisibilityPickerProps) {
+  const baseId = useId()
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-      <VisibilityOption
-        selected={value === "public"}
-        onSelect={() => onChange("public")}
-        icon={Globe}
-        label={VISIBILITY_LABELS.public}
-        hint={VISIBILITY_HINTS.public}
-        disabled={disabled}
-      />
-      <VisibilityOption
-        selected={value === "guest_public"}
-        onSelect={() => onChange("guest_public")}
-        icon={GuestPublicIcon}
-        label={VISIBILITY_LABELS.guest_public}
-        hint={VISIBILITY_HINTS.guest_public}
-        disabled={disabled}
-      />
-      <VisibilityOption
-        selected={value === "private"}
-        onSelect={() => onChange("private")}
-        icon={Lock}
-        label={VISIBILITY_LABELS.private}
-        hint={VISIBILITY_HINTS.private}
-        disabled={disabled}
-      />
-    </div>
-  )
-}
-
-interface VisibilityOptionProps {
-  selected: boolean
-  onSelect: () => void
-  icon: React.ComponentType<{ className?: string }>
-  label: string
-  hint: string
-  disabled?: boolean
-}
-
-function VisibilityOption({ selected, onSelect, icon: Icon, label, hint, disabled }: VisibilityOptionProps) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onSelect}
+    <RadioGroup
+      aria-label="Visibility"
+      value={value}
       disabled={disabled}
-      className={cn(
-        "flex flex-col items-start gap-1.5 rounded-lg border p-3 text-left transition-all",
-        disabled && "opacity-50 cursor-not-allowed",
-        selected
-          ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-          : "border-border hover:border-muted-foreground/30 hover:bg-accent/50"
-      )}
+      onValueChange={(next) => {
+        const option = VISIBILITY_OPTIONS.find((candidate) => candidate.value === next)
+        if (option) onChange(option.value)
+      }}
+      className={cn("gap-0", RULED_ROWS)}
     >
-      <div className="flex items-center gap-2">
-        <Icon className={cn("h-3.5 w-3.5", selected ? "text-primary" : "text-muted-foreground")} />
-        <span className={cn("text-sm font-medium", selected ? "text-foreground" : "text-muted-foreground")}>
-          {label}
-        </span>
-      </div>
-      <span className="text-xs leading-snug text-muted-foreground">{hint}</span>
-    </button>
+      {VISIBILITY_OPTIONS.map(({ value: option, icon: Icon }) => {
+        const id = `${baseId}-${option}`
+        return (
+          <label
+            key={option}
+            htmlFor={id}
+            className="flex min-h-11 cursor-pointer items-center gap-3 py-2.5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
+          >
+            <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+              <span id={`${id}-label`} className="block text-sm font-medium leading-snug">
+                {VISIBILITY_LABELS[option]}
+              </span>
+              <span id={`${id}-hint`} className="block text-xs leading-snug text-muted-foreground">
+                {VISIBILITY_HINTS[option]}
+              </span>
+            </span>
+            <RadioGroupItem
+              id={id}
+              value={option}
+              aria-labelledby={`${id}-label`}
+              aria-describedby={`${id}-hint`}
+              className="shrink-0"
+            />
+          </label>
+        )
+      })}
+    </RadioGroup>
   )
 }

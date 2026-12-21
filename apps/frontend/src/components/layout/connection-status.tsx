@@ -77,7 +77,7 @@ export function ConnectionStatus() {
           "text-[11px] font-medium tracking-wide",
           "shadow-sm backdrop-blur-md",
           "animate-in fade-in slide-in-from-top-2 duration-200",
-          state === "offline" && "bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/20",
+          state === "offline" && "bg-background text-foreground ring-1 ring-border",
           (state === "reconnecting" || state === "storage") && "bg-muted/80 text-muted-foreground ring-1 ring-border",
           state === "disconnected" && "bg-background text-foreground ring-1 ring-destructive/40"
         )}

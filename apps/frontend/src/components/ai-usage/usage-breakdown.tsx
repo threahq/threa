@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import { Bot, Cog, SlidersHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -40,7 +41,7 @@ export function UsageSplitCard({
   const assistantPct = totalCost > 0 ? (assistantCost / totalCost) * 100 : 0
 
   return (
-    <UsageSection label="Split by source" title="Where the spend is going">
+    <UsageSection title="Where the spend is going">
       <div className="space-y-5">
         <div className="space-y-2">
           <div className="relative h-3 overflow-hidden rounded-full bg-muted">
@@ -72,7 +73,7 @@ export function UsageSplitCard({
               Assistant
             </div>
             <div className="text-xl font-semibold tabular-nums">{formatCurrency(assistantCost)}</div>
-            <div className="text-[11px] text-muted-foreground">{assistantPct.toFixed(1)}% · companion responses</div>
+            <div className="text-[11px] text-muted-foreground">{assistantPct.toFixed(1)}% from companion responses</div>
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -80,7 +81,7 @@ export function UsageSplitCard({
               System
             </div>
             <div className="text-xl font-semibold tabular-nums">{formatCurrency(systemCost)}</div>
-            <div className="text-[11px] text-muted-foreground">{systemPct.toFixed(1)}% • background jobs</div>
+            <div className="text-[11px] text-muted-foreground">{systemPct.toFixed(1)}% from background jobs</div>
           </div>
         </div>
       </div>
@@ -145,7 +146,6 @@ export function TopSpendersCard({
 
   return (
     <UsageSection
-      label="Top spenders"
       title="Assistant usage by member"
       note={`${activeCount} ${activeCount === 1 ? "member" : "members"} active this cycle`}
       aside={
@@ -185,7 +185,7 @@ export function TopSpendersCard({
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate font-medium">{item.name}</span>
                         {limitParts.length > 0 && (
-                          <span className="truncate text-[11px] text-muted-foreground">{limitParts.join(" · ")}</span>
+                          <MetaLine truncate className="text-[11px] text-muted-foreground" parts={limitParts} />
                         )}
                       </span>
                     </div>

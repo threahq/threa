@@ -573,7 +573,7 @@ describe("StreamPane Timeline | Board", () => {
 
       expect(await screen.findByRole("button", { name: "Conversations" })).toHaveAttribute("aria-pressed", "true")
       const panel = within(await screen.findByRole("region", { name: "Conversations" }))
-      expect(await panel.findByRole("heading", { name: "#general · 3 conversations" })).toBeInTheDocument()
+      expect(await panel.findByRole("heading", { name: "3 conversations in #general" })).toBeInTheDocument()
       await screen.findByText("Card body 3.")
 
       await user.click(panel.getByRole("button", { name: /^Topic 1/ }))

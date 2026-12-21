@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Sparkles } from "lucide-react"
+import { Brain } from "lucide-react"
 import type { MemosCapturedEventPayload, StreamEvent } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { MemoPreviewDialog } from "@/components/memo/memo-preview-dialog"
@@ -17,7 +17,7 @@ export function MemoCapturedEvent({ event, workspaceId }: MemoCapturedEventProps
   return (
     <div className="py-2 px-timeline-gutter text-center">
       <p className="text-sm text-muted-foreground">
-        <Sparkles className="inline-block h-3.5 w-3.5 mr-1.5 -mt-0.5 text-amber-500" aria-hidden="true" />
+        <Brain className="inline-block h-3.5 w-3.5 mr-1.5 -mt-0.5" aria-hidden="true" />
         Saved to memory:{" "}
         {payload.memos.map((memo, index) => (
           <span key={memo.memoId}>

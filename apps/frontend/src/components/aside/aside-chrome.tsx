@@ -9,8 +9,7 @@ export const ASIDE_TRAY = "flex shrink-0 items-start gap-2 px-3 py-1.5"
 
 export const ASIDE_META = "font-mono text-[10px] leading-none text-muted-foreground/80"
 
-export const ASIDE_LABEL =
-  "font-mono text-[10px] font-medium uppercase leading-none tracking-[0.11em] text-muted-foreground/80"
+export const ASIDE_LABEL = "text-xs font-medium leading-none text-muted-foreground"
 
 export function AsidePrivateBadge({ compact = false }: { compact?: boolean }) {
   return (

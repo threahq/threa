@@ -588,7 +588,7 @@ export function BoardFeed({
             <h2
               key={row.key}
               className={cn(
-                "flex items-center gap-3 px-1 pb-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground",
+                "flex items-center gap-3 px-1 pb-1.5 text-xs font-medium text-muted-foreground",
                 row.first ? "pt-2" : "pt-6"
               )}
             >

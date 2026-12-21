@@ -3,6 +3,7 @@ import type { Placement } from "@floating-ui/react"
 import { SuggestionList, type SuggestionListRef } from "./suggestion-list"
 import type { ChannelItem } from "./types"
 import { STREAM_ICONS } from "@/lib/streams"
+import { MetaLine } from "@/components/ui/meta-line"
 
 export type ChannelListRef = SuggestionListRef
 
@@ -21,10 +22,10 @@ function ChannelItemContent({ item }: { item: ChannelItem }) {
       <Icon className="h-4 w-4 text-green-600 dark:text-green-400" />
       <div className="flex flex-1 flex-col items-start">
         <span className="font-medium">{item.name ?? item.slug}</span>
-        <span className="text-xs text-muted-foreground">
-          #{item.slug}
-          {item.memberCount !== undefined && ` · ${item.memberCount} members`}
-        </span>
+        <MetaLine
+          className="text-xs text-muted-foreground"
+          parts={[`#${item.slug}`, item.memberCount !== undefined && `${item.memberCount} members`]}
+        />
       </div>
     </>
   )

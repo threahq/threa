@@ -11,7 +11,7 @@ import {
   type RefObject,
   type UIEvent,
 } from "react"
-import { Check, ChevronRight, ChevronUp, Layers, Loader2, Plus, Sparkles, X } from "lucide-react"
+import { Check, ChevronRight, ChevronUp, Layers, Loader2, Plus, Split, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -441,9 +441,9 @@ export function ConversationOverlayPanel({
           )}
         >
           <div className="flex items-center gap-0.5 border-b border-border/40 py-1 pl-3 pr-1">
-            <h2 className="flex-1 truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <h2 className="flex-1 truncate text-xs font-medium text-muted-foreground">
               {listed && streamName
-                ? `${streamName} · ${conversationCountLabel(model.conversations.length)}`
+                ? `${conversationCountLabel(model.conversations.length)} in ${streamName}`
                 : "Conversations in view"}
             </h2>
             <Button
@@ -783,7 +783,7 @@ const ConversationRow = memo(function ConversationRow({
             isMobile ? "opacity-100" : "opacity-0 group-hover/row:opacity-100"
           )}
         >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden />
+          <Split className="h-3.5 w-3.5" aria-hidden />
         </button>
       </div>
       {stepper}

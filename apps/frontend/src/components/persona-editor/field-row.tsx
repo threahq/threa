@@ -32,9 +32,7 @@ export function FieldRow({
             <Label htmlFor={htmlFor} className="text-sm font-medium">
               {label}
             </Label>
-            {overridden && (
-              <span className="text-[11px] font-normal text-amber-600 dark:text-amber-500">Customized</span>
-            )}
+            {overridden && <span className="text-[11px] font-normal text-muted-foreground">Customized</span>}
           </div>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>

@@ -228,7 +228,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
   it("should list every conversation of a stream with more than 50, with those on screen lit", async () => {
     renderTimeline()
 
-    expect(await screen.findByRole("heading", { name: "#design · 60 conversations" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "60 conversations in #design" })).toBeInTheDocument()
     await rowsObserved(12)
     scrollTimelineTo(58, 59)
 
@@ -249,7 +249,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
 
   it("should tint and light a loaded message of a conversation outside the 50 most recently active", async () => {
     const { getById } = renderTimeline({ loadedMessages: loaded(3) })
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await waitFor(() => expect(getById).toHaveBeenCalledWith(WORKSPACE_ID, conversationId(3)))
 
     await rowsObserved(3)
@@ -268,7 +268,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
         new Promise((resolve) => answers.push(() => resolve(readMember(workspaceId, id))))
     )
     renderTimeline({ loadedMessages: loaded(0, 1, 2, 3, 4, 5, 6, 7, 8, 9), getById })
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await waitFor(() => expect(getById).toHaveBeenCalledTimes(4))
 
     await act(async () => answers.splice(0, 2).forEach((answer) => answer()))
@@ -286,7 +286,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
   it("should keep opened months and the find text when the panel folds to its pill and back", async () => {
     const user = userEvent.setup()
     renderTimeline()
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await user.click(monthButton("July 2026"))
     await user.type(panel().getByRole("searchbox", { name: "Find a conversation" }), "topic 1")
 
@@ -301,7 +301,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
   it("should open the month scrolled into, keep a month closed by hand shut while it stays on screen, and fold nothing back", async () => {
     const user = userEvent.setup()
     renderTimeline({ loadedMessages: loaded(3, 40) })
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await waitFor(() => expect(panel().queryByText(/^August 2026/)).toBeInTheDocument())
     await rowsObserved(6)
 
@@ -333,7 +333,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
   it("should narrow the list as the person types, open months holding matches, and restore it when cleared", async () => {
     const user = userEvent.setup()
     renderTimeline()
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     const find = panel().getByRole("searchbox", { name: "Find a conversation" })
     expect(find).not.toHaveFocus()
 
@@ -360,7 +360,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
   it("should keep the find box while it holds text after the list shrinks below the size that offers it", async () => {
     const user = userEvent.setup()
     const { queryClient } = renderTimeline()
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     const find = () => panel().queryByRole("searchbox", { name: "Find a conversation" })
     await user.type(find()!, "nothing like this")
 
@@ -376,7 +376,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
         }
       })
     )
-    await screen.findByRole("heading", { name: "#design · 8 conversations" })
+    await screen.findByRole("heading", { name: "8 conversations in #design" })
     const whileFinding = {
       find: (find() as HTMLInputElement | null)?.value,
       empty: panel().queryByText("No conversations match") !== null,
@@ -398,7 +398,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
       ),
     }
     renderTimeline({ getStreamMap: vi.fn(async () => accented) })
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
 
     await user.type(panel().getByRole("searchbox", { name: "Find a conversation" }), "cafe")
 
@@ -412,7 +412,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
   it("should jump to the first message of a conversation that is not loaded, and only on a click", async () => {
     const user = userEvent.setup()
     const { jumpToMessage } = renderTimeline()
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await rowsObserved(12)
     scrollTimelineTo(59)
     await user.type(panel().getByRole("searchbox", { name: "Find a conversation" }), "topic")
@@ -432,7 +432,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
     const user = userEvent.setup()
     let settle: (result: JumpResult) => void = () => {}
     renderTimeline({ jumpToMessage: () => new Promise<JumpResult>((resolve) => (settle = resolve)) })
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await user.click(monthButton("July 2026"))
 
     await user.click(conversationRow(5))
@@ -456,7 +456,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
   it("should cancel a row's pending jump when the row is pressed again", async () => {
     const user = userEvent.setup()
     const { cancelJump } = renderTimeline({ jumpToMessage: () => new Promise<JumpResult>(() => {}) })
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await user.click(monthButton("July 2026"))
 
     await user.click(conversationRow(5))
@@ -473,7 +473,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
   it("should cancel a row's pending jump when another conversation is focused", async () => {
     const user = userEvent.setup()
     const { cancelJump } = renderTimeline({ jumpToMessage: () => new Promise<JumpResult>(() => {}) })
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await user.click(monthButton("July 2026"))
 
     await user.click(conversationRow(5))
@@ -489,7 +489,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
     const user = userEvent.setup()
     const jumpToMessage = vi.fn<(messageId: string) => Promise<JumpResult>>().mockResolvedValue("unreachable")
     renderTimeline({ jumpToMessage })
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await user.click(monthButton("July 2026"))
     await user.click(conversationRow(5))
     await within(conversationRow(5)).findByRole("status")
@@ -527,7 +527,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
     }).toEqual({ heading: "Conversations in view", rows: [title(59)], loading: true })
 
     await act(async () => answer(streamMap))
-    expect(await screen.findByRole("heading", { name: "#design · 60 conversations" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "60 conversations in #design" })).toBeInTheDocument()
   })
 
   it("should say in place when the whole list cannot load, keep the on-screen list, and retry", async () => {
@@ -544,7 +544,7 @@ describe("ConversationOverlayPanel on the Timeline", () => {
     })
 
     await user.click(within(alert).getByRole("button", { name: "Retry" }))
-    expect(await screen.findByRole("heading", { name: "#design · 60 conversations" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "60 conversations in #design" })).toBeInTheDocument()
   })
 })
 
@@ -573,7 +573,7 @@ describe("Following the reader in the list", () => {
 
   async function renderScrolledAway() {
     renderTimeline({ loadedMessages: loaded(3, 59) })
-    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await screen.findByRole("heading", { name: "60 conversations in #design" })
     await rowsObserved(6)
     scrollTimelineTo(59)
     return trackListScroll()

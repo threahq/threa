@@ -27,7 +27,7 @@ export function LoginPage() {
         <div className="flex flex-col items-center gap-4">
           <ThreaLogo size="xl" />
           <div className="text-center">
-            <h1 className="text-2xl font-light tracking-[0.15em] uppercase text-primary">Threa</h1>
+            <h1 className="text-2xl font-semibold text-primary">Threa</h1>
             <p className="mt-2 text-muted-foreground text-sm">AI-powered knowledge chat</p>
           </div>
         </div>

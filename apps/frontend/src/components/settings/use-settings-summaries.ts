@@ -192,7 +192,7 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
     values["font-family"] = SETTING_CHOICE_LABELS["font-family"][p.accessibility.fontFamily]
     values["reduce-motion"] = onOff(p.accessibility.reducedMotion)
     values["high-contrast"] = onOff(p.accessibility.highContrast)
-    pages.appearance = `${values.theme} · ${lowerFirst(values.density)}`
+    pages.appearance = `${values.theme}, ${lowerFirst(values.density)}`
 
     values["notification-level"] = SETTING_CHOICE_LABELS["notification-level"][p.notificationLevel]
     values["quiet-hours"] = p.quietOutsideWorkingHours ? "Quiet outside working hours" : "Off"
@@ -207,7 +207,7 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
     pages.notifications =
       input.pushDevice === "server-off"
         ? "Push isn't set up on this server"
-        : [values["notification-level"], ...holds].join(" · ")
+        : [values["notification-level"], ...holds].join(", ")
 
     const previews =
       p.linkPreviewDefault === "collapsed" ? 0 : (p.linkPreviewOpenCount ?? DEFAULT_LINK_PREVIEW_OPEN_COUNT)
@@ -227,7 +227,7 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
       (p.jumboEmojiEnabled ?? DEFAULT_USER_PREFERENCES.jumboEmojiEnabled) ? `Up to ${jumboEmojiMax} emoji` : "Off"
     values["jumbo-emoji-max"] = `${jumboEmojiMax} emoji`
     values["unread-landing"] = SETTING_CHOICE_LABELS["unread-landing"][p.unreadOpenPosition]
-    pages.messages = `${linkPreviewsPhrase(previews)} · long messages ${p.messageCollapseEnabled ? "collapse" : "in full"}`
+    pages.messages = `${linkPreviewsPhrase(previews)}, long messages ${p.messageCollapseEnabled ? "collapse" : "in full"}`
 
     values.settling = SETTING_CHOICE_LABELS.settling[p.inboxClearMode]
     values["label-move"] = SETTING_CHOICE_LABELS["label-move"][p.labelRemoveOnMove]
@@ -251,16 +251,16 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
       SETTING_CHOICE_LABELS["block-exit"][p.blockExitMode ?? DEFAULT_USER_PREFERENCES.blockExitMode]
     const rebound = SHORTCUT_ACTIONS.filter((action) => isCustomBinding(action, p.keyboardShortcuts ?? {})).length
     values.shortcuts = rebound === 0 ? "Defaults" : count(rebound, "changed", "changed")
-    pages.keyboard = `Enter: ${values["send-key"].toLowerCase()} · ${values["send-side"].toLowerCase()}`
+    pages.keyboard = `Enter: ${values["send-key"].toLowerCase()}, ${values["send-side"].toLowerCase()}`
 
     values.timezone = timezoneCity(p.timezone)
     values["time-format"] = SETTING_CHOICE_LABELS["time-format"][p.timeFormat]
     values["date-format"] = p.dateFormat
-    pages.datetime = `${values.timezone} · ${values["time-format"]} · ${values["working-hours"]}`
+    pages.datetime = `${values.timezone}, ${values["time-format"]}, ${values["working-hours"]}`
 
     values["ai-instructions"] = p.scratchpadCustomPrompt?.trim() ? "Set" : "None"
     const models = subagentModelsState(input.workspaceSubagentModels, p.subagentModels)
-    if (!models.hasSubset) values["subagent-models"] = `Workspace models · ${models.selected.length}`
+    if (!models.hasSubset) values["subagent-models"] = `Workspace models (${models.selected.length})`
     else if (models.delegationOff) values["subagent-models"] = "None allowed"
     else values["subagent-models"] = count(models.selected.length, "model", "models")
 
@@ -268,7 +268,7 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
     values["dictation-model"] = model?.name ?? "Automatic"
     values["dictation-polish"] = SETTING_CHOICE_LABELS["dictation-polish"][p.voicePolishLevel]
     values["steering-words"] = count(p.voiceSteeringWords.length, "word", "words")
-    pages.voice = `Dictation: ${lowerFirst(values["dictation-polish"])} · ${values["call-layout"].toLowerCase()} layout`
+    pages.voice = `Dictation: ${lowerFirst(values["dictation-polish"])}, ${values["call-layout"].toLowerCase()} layout`
 
     if (input.analyticsConfigured !== undefined) {
       const sharing = effectiveDataSharing(input.analyticsConfigured, p)
@@ -281,7 +281,7 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
     values.diagnostics = onOff(p.performanceDiagnosticsOptIn)
     const deviceSharing = `${deviceShared ? "device" : "device not"} shared with agents`
     const encryptionPage = ENCRYPTION_PAGE_VALUES[input.encryption]
-    pages.privacy = encryptionPage ? `${encryptionPage} · ${deviceSharing}` : upperFirst(deviceSharing)
+    pages.privacy = encryptionPage ? `${encryptionPage}, ${deviceSharing}` : upperFirst(deviceSharing)
   }
 
   if (input.defaultAgent) {
@@ -301,7 +301,7 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
   }
 
   if (input.profile) {
-    pages.profile = [input.profile.name, input.profile.status].filter(Boolean).join(" · ")
+    pages.profile = [input.profile.name, input.profile.status].filter(Boolean).join(", ")
   }
   if (input.workspaceName) {
     values["workspace-name"] = input.workspaceName
@@ -322,7 +322,7 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
   pages.bots = countOrNone(input.sharedBots, "bot", "bots")
   const bots = countOrNone(input.personalBots, "bot", "bots")
   pages.developer =
-    input.apiKeys === undefined ? bots : `${countOrNone(input.apiKeys, "API key", "API keys")} · ${lowerFirst(bots)}`
+    input.apiKeys === undefined ? bots : `${countOrNone(input.apiKeys, "API key", "API keys")}, ${lowerFirst(bots)}`
   if (input.earlyFeatures > 0) pages["early-access"] = `${count(input.earlyFeatures, "feature", "features")} on`
 
   if (input.stream) {

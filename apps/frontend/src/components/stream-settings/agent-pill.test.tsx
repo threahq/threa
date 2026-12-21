@@ -706,7 +706,7 @@ describe("ScratchpadAgentPill", () => {
 
       await waitFor(async () => expect(await storedModel()).toBe("opencode::fable"))
       expect({ before, offered, narrowed, after: model.textContent }).toEqual({
-        before: "Sol · Codex",
+        before: "Sol (Codex)",
         offered: [
           "SolCodex",
           "Kimigo",
@@ -717,7 +717,7 @@ describe("ScratchpadAgentPill", () => {
           "HaikuFastest for quick answers",
         ],
         narrowed: ["FableOpenCode"],
-        after: "Fable · OpenCode",
+        after: "Fable (OpenCode)",
       })
     })
 

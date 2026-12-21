@@ -233,9 +233,7 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
 
         <ResponsiveDialogBody data-vaul-no-drag className="py-4 sm:min-h-[24rem]">
           {body}
-          <p className="mt-5 text-center text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground/45">
-            Powered by GIPHY
-          </p>
+          <p className="mt-5 text-center text-xs text-muted-foreground">Powered by GIPHY</p>
         </ResponsiveDialogBody>
       </ResponsiveDialogContent>
     </ResponsiveDialog>

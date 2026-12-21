@@ -36,7 +36,7 @@ const RUNTIME_KIND_LABELS: Record<BotRuntimeKind, string> = {
 
 const RUNTIME_STATUS: Record<BotRuntimeStatus, { label: string; dotClassName: string }> = {
   available: { label: "Available", dotClassName: "bg-emerald-500" },
-  busy: { label: "Busy", dotClassName: "bg-amber-500" },
+  busy: { label: "Busy", dotClassName: "bg-gold" },
   offline: { label: "Offline", dotClassName: "bg-muted-foreground/40" },
   error: { label: "Error", dotClassName: "bg-destructive" },
 }

@@ -114,25 +114,14 @@ export function ThreadCard({
           </span>
         )}
         {isActive && (
-          <span className="relative flex h-1.5 w-1.5" aria-label="Session active">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold/60 opacity-75" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-gold" />
-          </span>
+          <span className="inline-flex h-1.5 w-1.5 rounded-full bg-gold" role="img" aria-label="Session active" />
         )}
-        {summary && (
-          <>
-            <span className="text-muted-foreground/40">·</span>
-            <RelativeTime date={summary.lastReplyAt} terse className="text-muted-foreground" />
-          </>
-        )}
+        {summary && <RelativeTime date={summary.lastReplyAt} terse className="ml-1 text-muted-foreground" />}
         {draft && !isDraftOnly && (
-          <>
-            <span className="text-muted-foreground/40">·</span>
-            <span className="flex items-center gap-1 italic text-muted-foreground" aria-label="Unsent draft">
-              <Pencil aria-hidden className="h-3 w-3" />
-              Draft
-            </span>
-          </>
+          <span className="ml-1 flex items-center gap-1 italic text-muted-foreground" aria-label="Unsent draft">
+            <Pencil aria-hidden className="h-3 w-3" />
+            Draft
+          </span>
         )}
         <ChevronRight className="ml-auto h-3.5 w-3.5 text-muted-foreground/50 transition-transform group-hover/thread:translate-x-0.5 group-hover/thread:text-muted-foreground" />
       </div>

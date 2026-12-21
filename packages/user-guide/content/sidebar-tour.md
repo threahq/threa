@@ -1,6 +1,6 @@
 ---
 title: A tour of the sidebar
-summary: What each part of the sidebar shows, from the header and Quick Links to the stream sections, the Getting started checklist and the user menu.
+summary: What each part of the sidebar shows, from the header and Quick links to the stream sections, the Getting started checklist and the user menu.
 section: getting-started
 order: 7
 ---
@@ -16,9 +16,9 @@ The sidebar lists your streams and the standing views of your workspace. Its lay
 - The search icon, labelled "Search messages", opens [Search](app:search). See [Search basics](/guide/search-basics).
 - The command icon, labelled "Jump to stream or command", opens a menu with **Jump to stream**, **Commands** and **Browse Streams**. The first two open the [quick switcher](/guide/quick-switcher-and-command-palette).
 
-## Quick Links
+## Quick links
 
-The **Quick Links** block links to the standing views:
+The **Quick links** block links to the standing views:
 
 - [Board](app:board), with the number of streams that have unread messages.
 - [Drafts](app:drafts), [Saved](app:saved) and [Scheduled](app:scheduled), with counts.
@@ -29,11 +29,11 @@ Each link can be shown, hidden, or (for Board, Drafts, Saved, Scheduled and Acti
 
 ## Stream sections
 
-Under Quick Links, your streams are grouped automatically:
+Under Quick links, your streams are grouped automatically:
 
 - **Important**: streams where someone mentioned you, or where an AI persona wrote something you haven't read. It shows at most 10.
 - **Recent**: streams with unread messages or activity, and any stream whose last message is under seven days old.
-- **Everything Else**: the rest. It starts collapsed.
+- **Everything else**: the rest. It starts collapsed.
 
 Muted streams don't move up on unread messages.
 

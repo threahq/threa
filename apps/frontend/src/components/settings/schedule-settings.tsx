@@ -1,4 +1,5 @@
 import { useParams } from "react-router-dom"
+import { MetaLine } from "@/components/ui/meta-line"
 import { usePreferences } from "@/contexts"
 import { useWorkspaceDefaultWorkSchedule } from "@/hooks/use-work-schedule"
 import { SettingStateAction, SettingsDisclosure, SettingsSection } from "./setting-primitives"
@@ -18,9 +19,7 @@ export function ScheduleSettings() {
           ownHours ? (
             <WorkScheduleLine schedule={ownHours} />
           ) : (
-            <>
-              Workspace hours · <WorkScheduleLine schedule={workspaceHours} />
-            </>
+            <MetaLine parts={["Workspace hours", <WorkScheduleLine key="hours" schedule={workspaceHours} />]} />
           )
         }
       >

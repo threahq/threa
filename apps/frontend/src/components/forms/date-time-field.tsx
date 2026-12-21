@@ -35,7 +35,7 @@ export function DateTimeField({
   return (
     <div className={cn("grid grid-cols-2 gap-3", gridClassName)}>
       <label className={labelClass}>
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Date</span>
+        <span className="text-xs font-medium text-muted-foreground">Date</span>
         <input
           type="date"
           value={date}
@@ -47,7 +47,7 @@ export function DateTimeField({
         />
       </label>
       <label className={labelClass}>
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Time</span>
+        <span className="text-xs font-medium text-muted-foreground">Time</span>
         <input
           type="time"
           value={time}

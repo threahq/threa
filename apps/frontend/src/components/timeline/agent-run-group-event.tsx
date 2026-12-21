@@ -9,6 +9,7 @@ import { composeBlockCollapseKey } from "@/lib/markdown/markdown-block-context"
 import { getBlockCollapse, setBlockCollapse, useBlockCollapseVersion } from "@/lib/markdown/collapse-cache"
 import type { TimelineItem } from "./event-list"
 import { SessionEffectGrid } from "./session-effect-grid"
+import { MetaLine } from "@/components/ui/meta-line"
 import {
   buildSessionStatusConfig,
   deriveSessionStatus,
@@ -58,7 +59,7 @@ export function AgentRunGroupEvent({ sessions, unreadCount }: AgentRunGroupEvent
   if (changes > 0) subtitle.push(formatCount(changes, "change"))
 
   const title =
-    failed.length > 0 ? `${sessions.length} sessions · ${failed.length} failed` : `${sessions.length} sessions complete`
+    failed.length > 0 ? `${sessions.length} sessions, ${failed.length} failed` : `${sessions.length} sessions complete`
   const personaNames = new Set(members.map((m) => m.derived.startedPayload?.personaName))
   const showPersona = personaNames.size > 1
   const timestamp = members[members.length - 1].config.timestamp
@@ -90,7 +91,7 @@ export function AgentRunGroupEvent({ sessions, unreadCount }: AgentRunGroupEvent
             >
               {title}
             </div>
-            <div className="mt-0.5 min-w-0 truncate text-[11px] text-muted-foreground">{subtitle.join(" • ")}</div>
+            <MetaLine truncate parts={subtitle} className="mt-0.5 text-[11px] text-muted-foreground" />
           </div>
           <div className="flex shrink-0 items-center gap-2 text-[11px]">
             {unreadCount > 0 && <span className="font-semibold tabular-nums text-foreground">{unreadCount} new</span>}
@@ -113,7 +114,7 @@ export function AgentRunGroupEvent({ sessions, unreadCount }: AgentRunGroupEvent
                   {showPersona && (
                     <span className="shrink-0 font-medium text-foreground">{derived.startedPayload?.personaName}</span>
                   )}
-                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{config.subtitle}</span>
+                  <MetaLine truncate parts={config.subtitle} className="flex-1 text-muted-foreground" />
                   {config.timestamp && (
                     <RelativeTime date={config.timestamp} className="shrink-0 text-[11px] text-muted-foreground" />
                   )}

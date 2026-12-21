@@ -52,7 +52,8 @@ describe("TopSpendersCard user limits", () => {
     const user = userEvent.setup()
     mount([adaLimits])
 
-    expect(screen.getByText("Max $10 · Agents $5")).toBeInTheDocument()
+    expect(screen.getByText("Max $10")).toBeInTheDocument()
+    expect(screen.getByText("Agents $5")).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Edit AI limits for Ada Lovelace" }))
 

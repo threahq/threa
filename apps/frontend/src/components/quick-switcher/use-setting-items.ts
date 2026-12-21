@@ -46,7 +46,7 @@ export function useSettingItems({
           label: result.label,
           description: [values[result.id as keyof typeof values], settingResultTrail(result)]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
           icon: target.kind === "settings" ? SETTINGS_PAGE_CONFIG[target.tab].icon : Hash,
           group: "Settings",
           onSelect: () => {

@@ -3,6 +3,7 @@ import { toast } from "sonner"
 import { Bot, Check, Loader2, X } from "lucide-react"
 import type { BotAccessRequestedEventPayload, BotAccessStatusChangedEventPayload, StreamEvent } from "@threahq/types"
 import { botAccessApi } from "@/api"
+import { MetaLine } from "@/components/ui/meta-line"
 import { cn } from "@/lib/utils"
 
 interface BotAccessEventProps {
@@ -98,7 +99,7 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
               <span className="font-medium">{payload.botName}</span> requests access to this stream
             </p>
             {metaParts.length > 0 && (
-              <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{metaParts.join(" · ")}</p>
+              <MetaLine truncate parts={metaParts} className="mt-0.5 text-[11px] text-muted-foreground" />
             )}
           </div>
 

@@ -66,10 +66,10 @@ describe("model row text", () => {
   })
 
   it("prints whole dollars bare and cents with two or three decimals, never rounded", () => {
-    expect(formatModelPrice({ inputPerMTok: 0.825, outputPerMTok: 4.125 })).toBe("$0.825 · $4.125")
-    expect(formatModelPrice({ inputPerMTok: 2, outputPerMTok: 10 })).toBe("$2 · $10")
-    expect(formatModelPrice({ inputPerMTok: 0.1, outputPerMTok: 0.5 })).toBe("$0.10 · $0.50")
-    expect(formatModelPrice({ inputPerMTok: 0.003, outputPerMTok: 0.5 })).toBe("$0.003 · $0.50")
+    expect(formatModelPrice({ inputPerMTok: 0.825, outputPerMTok: 4.125 })).toBe("$0.825 in, $4.125 out")
+    expect(formatModelPrice({ inputPerMTok: 2, outputPerMTok: 10 })).toBe("$2 in, $10 out")
+    expect(formatModelPrice({ inputPerMTok: 0.1, outputPerMTok: 0.5 })).toBe("$0.10 in, $0.50 out")
+    expect(formatModelPrice({ inputPerMTok: 0.003, outputPerMTok: 0.5 })).toBe("$0.003 in, $0.50 out")
     expect(formatModelPrice(null)).toBeNull()
   })
 })

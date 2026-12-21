@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
-import { Bell, Camera, Check, PenLine, Sparkles, UserPlus, X } from "lucide-react"
+import { Bell, Bot, Camera, Check, PenLine, UserPlus, X } from "lucide-react"
 import { useSettings, useSidebar, usePreferencesOptional } from "@/contexts"
 import { usePushNotifications } from "@/hooks/use-push-notifications"
 import { useMeetAriadne } from "@/hooks/use-meet-ariadne"
@@ -126,7 +126,7 @@ export function useGettingStarted({
       tasks.push({
         id: "meet-ariadne",
         label: "Meet Ariadne",
-        icon: Sparkles,
+        icon: Bot,
         done: onboardingStreamId != null,
         onSelect: () => void meetAriadne(),
       })
@@ -184,7 +184,10 @@ export const GettingStarted = memo(function GettingStarted({ state }: { state: G
     <div className="mb-2 border-b border-border pb-2">
       <div className="flex items-center justify-between pb-0.5 pl-2 pr-0.5">
         <p className="text-xs font-medium text-muted-foreground">
-          Getting started · {doneCount}/{tasks.length}
+          Getting started{" "}
+          <span className="ml-1 tabular-nums">
+            {doneCount}/{tasks.length}
+          </span>
         </p>
         <button
           type="button"

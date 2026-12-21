@@ -13,6 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { MetaLine } from "@/components/ui/meta-line"
 import { PageHeaderTabs } from "@/components/layout"
 import { ActorAvatar } from "@/components/actor-avatar"
 import { ArchivedToggleLink } from "@/components/archived-toggle-link"
@@ -457,7 +458,7 @@ function DirectoryItem({
               )}
               <UnreadBadge count={unreadCount} className="text-[11px]" />
             </div>
-            <div className="truncate text-xs text-muted-foreground">{meta.join(" · ")}</div>
+            <MetaLine truncate className="text-xs text-muted-foreground" parts={meta} />
             {previewText && (
               <div className="mt-0.5 truncate text-xs text-foreground/80">
                 <EmojiText>{previewText}</EmojiText>

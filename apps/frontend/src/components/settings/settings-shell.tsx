@@ -330,8 +330,9 @@ export function SettingsSearchResults({
         </p>
       ) : (
         <>
-          <p aria-hidden className="mb-2 hidden text-xs text-muted-foreground [@media(pointer:fine)]:block">
-            ↑↓ choose · Enter open
+          <p aria-hidden className="mb-2 hidden gap-x-3 text-xs text-muted-foreground [@media(pointer:fine)]:flex">
+            <span>↑↓ choose</span>
+            <span>Enter open</span>
           </p>
           <ul
             ref={listRef}

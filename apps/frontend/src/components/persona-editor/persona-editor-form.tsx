@@ -138,7 +138,7 @@ export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateC
           <p className="truncate text-sm font-medium">{defaults.name}</p>
           {defaults.description && <p className="truncate text-xs text-muted-foreground">{defaults.description}</p>}
         </div>
-        <span className="ml-auto shrink-0 text-[11px] uppercase tracking-wide text-muted-foreground">Built-in</span>
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground">Built-in</span>
       </div>
 
       <FieldRow

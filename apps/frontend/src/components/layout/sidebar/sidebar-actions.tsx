@@ -435,9 +435,8 @@ export function SidebarActionDrawer({
       <div className="px-4 pt-1 pb-3">
         <div className="rounded-xl bg-muted/60 px-3.5 py-2.5">
           {(preview.authorName || preview.createdAt) && (
-            <div className="mb-1 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+            <div className="mb-1 flex items-center gap-2 text-[13px] text-muted-foreground">
               {preview.authorName && <span className="truncate">{preview.authorName}</span>}
-              {preview.authorName && preview.createdAt && <span className="text-muted-foreground/50">·</span>}
               {preview.createdAt && <RelativeTime date={preview.createdAt} className="shrink-0" />}
             </div>
           )}

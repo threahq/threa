@@ -124,9 +124,9 @@ describe("StreamConnectionAcceptPage", () => {
     expect(await screen.findByRole("heading", { name: "#design from Acme" })).toBeInTheDocument()
     expect(screen.getByText(/Hosted in Europe \(Stockholm\)/)).toBeInTheDocument()
     expect(screen.getByRole("combobox")).toHaveTextContent("Beta")
-    const visibility = screen.getByRole("group", { name: "Visibility" })
-    await userEvent.click(within(visibility).getByRole("button", { name: /Public/ }))
-    expect(within(visibility).getByRole("button", { name: /Public/ })).toHaveAttribute("aria-pressed", "true")
+    const visibility = screen.getByRole("radiogroup", { name: "Visibility" })
+    await userEvent.click(within(visibility).getByRole("radio", { name: /Public/ }))
+    expect(within(visibility).getByRole("radio", { name: /Public/ })).toBeChecked()
     await userEvent.click(screen.getByRole("button", { name: "Accept" }))
 
     expect(await screen.findByRole("heading", { name: "#design is shared with Beta" })).toBeInTheDocument()
@@ -150,7 +150,7 @@ describe("StreamConnectionAcceptPage", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Only admins of that workspace can accept.")
     expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled()
-    await userEvent.click(screen.getByRole("button", { name: /Public/ }))
+    await userEvent.click(screen.getByRole("radio", { name: /Public/ }))
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 

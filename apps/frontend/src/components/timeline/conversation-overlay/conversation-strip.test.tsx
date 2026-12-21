@@ -243,7 +243,7 @@ function renderPanel(view: "timeline" | "board" = "timeline", map: StreamConvers
 }
 
 async function strip() {
-  await screen.findByRole("heading", { name: "#design · 3 conversations" })
+  await screen.findByRole("heading", { name: "3 conversations in #design" })
   const slider = await screen.findByRole("slider", { name: "Stream map" })
   await waitFor(() => expect(slider).toHaveAttribute("aria-valuetext"))
   return slider
@@ -920,7 +920,7 @@ describe("Following one conversation", () => {
   it("should offer no stepper in Board view, where a card holds the whole conversation", async () => {
     renderPanel("board")
     const user = userEvent.setup()
-    await screen.findByRole("heading", { name: "#design · 3 conversations" })
+    await screen.findByRole("heading", { name: "3 conversations in #design" })
     await user.click(screen.getByRole("button", { name: /^Cabin weekend/ }))
     expect(screen.queryByRole("group", { name: "Parts of Cabin weekend" })).toBeNull()
   })

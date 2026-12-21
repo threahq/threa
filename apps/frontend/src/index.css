@@ -446,31 +446,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     text-decoration-color: hsl(var(--foreground));
   }
 
-  .input-glow-wrapper {
-    position: relative;
-  }
-
-  .input-glow-wrapper::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    border-radius: 17px;
-    background: linear-gradient(
-      135deg,
-      hsl(var(--primary) / 0.12),
-      hsl(var(--primary) / 0.03),
-      hsl(var(--primary) / 0.12)
-    );
-    opacity: 0;
-    transition: opacity 0.2s ease;
-    pointer-events: none;
-    z-index: -1;
-  }
-
-  .input-glow-wrapper:focus-within::before {
-    opacity: 1;
-  }
-
   .scrollbar-none {
     scrollbar-width: none;
   }

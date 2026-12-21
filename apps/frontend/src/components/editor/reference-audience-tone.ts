@@ -3,9 +3,9 @@ import { Eye, Lock } from "lucide-react"
 export const AUDIENCE_TONE = {
   unreachable: {
     icon: Lock,
-    text: "text-amber-700 dark:text-amber-400",
-    fill: "bg-amber-600 dark:bg-amber-400",
-    surface: "bg-amber-500/10",
+    text: "text-destructive",
+    fill: "bg-destructive",
+    surface: "bg-destructive/10",
   },
   reveal: {
     icon: Eye,

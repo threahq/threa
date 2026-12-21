@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Bell, Globe, Power } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
@@ -80,7 +81,7 @@ export function BudgetControlsPanel({
   const thresholdHit = (t: number) => usedPct >= t
 
   return (
-    <UsageSection label="Controls" title="Budget & guardrails">
+    <UsageSection title="Budget & guardrails">
       <div className="space-y-6">
         {budget?.operatorAiDisabled && (
           <p className="rounded-md bg-destructive/10 p-3 text-xs text-destructive">
@@ -89,10 +90,7 @@ export function BudgetControlsPanel({
         )}
         <div className={RULED_ROWS}>
           <div className="space-y-2 py-4">
-            <Label
-              htmlFor="monthly-budget"
-              className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-            >
+            <Label htmlFor="monthly-budget" className="text-xs font-medium text-muted-foreground">
               Monthly budget
             </Label>
             <div className="flex items-baseline gap-1 border-b border-border pb-1 focus-within:border-primary">
@@ -109,12 +107,16 @@ export function BudgetControlsPanel({
                 aria-label="Monthly budget"
               />
             </div>
-            <p className="text-xs text-muted-foreground">
-              Hard monthly limit · resets {resetDateStr} · currently {formatCurrency(metrics.totalCost)} of{" "}
-              {formatCurrency(metrics.enforcedLimit, 0)} used
-            </p>
+            <MetaLine
+              className="flex text-xs text-muted-foreground"
+              parts={[
+                "Hard monthly limit",
+                `Resets ${resetDateStr}`,
+                `Currently ${formatCurrency(metrics.totalCost)} of ${formatCurrency(metrics.enforcedLimit, 0)} used`,
+              ]}
+            />
             {budget && budget.operatorCeilingUsd < metrics.budgetAmount && (
-              <p className="text-xs text-amber-700 dark:text-amber-400">
+              <p className="text-xs text-foreground">
                 Threa caps this workspace at {formatCurrency(budget.operatorCeilingUsd, 0)}, so the stop points use that
                 amount.
               </p>
@@ -168,10 +170,7 @@ export function BudgetControlsPanel({
           </div>
 
           <div className="space-y-2 py-4">
-            <Label
-              htmlFor="default-agent-allowance"
-              className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-            >
+            <Label htmlFor="default-agent-allowance" className="text-xs font-medium text-muted-foreground">
               Default agent allowance per person
             </Label>
             <div className="flex items-baseline gap-1 border-b border-border pb-1 focus-within:border-primary">
@@ -198,7 +197,7 @@ export function BudgetControlsPanel({
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Bell className="h-3.5 w-3.5 text-muted-foreground" />
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Alert thresholds</h4>
+            <h4 className="text-sm font-medium">Alert thresholds</h4>
           </div>
           <div className={RULED_ROWS}>
             {[
@@ -231,14 +230,14 @@ export function BudgetControlsPanel({
                   <Label htmlFor={t.id} className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-baseline gap-2 text-sm font-medium">
                       <span>{t.title}</span>
-                      {hit && <span className="text-xs font-normal text-amber-700 dark:text-amber-400">Reached</span>}
+                      {hit && <span className="text-xs font-medium text-foreground">Reached</span>}
                     </span>
                     <span className="truncate text-xs font-normal text-muted-foreground">
                       Fires at{" "}
                       <span className="font-medium tabular-nums text-foreground">
                         {formatCurrency(thresholdAmount, 0)}
-                      </span>{" "}
-                      · {t.pct}% of budget
+                      </span>
+                      , {t.pct}% of budget
                     </span>
                   </Label>
                   <Switch

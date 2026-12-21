@@ -15,7 +15,6 @@ import {
   Plug,
   Share2,
   ShieldCheck,
-  Sparkles,
   SlidersHorizontal,
   Smile,
   UserRound,
@@ -108,7 +107,7 @@ export const SETTINGS_PAGE_CONFIG: Record<SettingsTab, SettingsPageConfig> = {
   ai: {
     label: "Your AI",
     group: "you",
-    icon: Sparkles,
+    icon: BrainCircuit,
     covers: "Default agent for new scratchpads, your agents, instructions",
     keywords: ["ariadne", "agents", "assistant", "companion"],
   },
@@ -992,7 +991,7 @@ export const BLOCK_EXIT_CHOICE_DESCRIPTIONS: Record<BlockExitMode, string> = {
 
 export const STREAM_SETTINGS_PAGE_CONFIG: Record<StreamSettingsTab, { label: string; icon: LucideIcon }> = {
   general: { label: "General", icon: SlidersHorizontal },
-  companion: { label: "Agent", icon: Sparkles },
+  companion: { label: "Agent", icon: Bot },
   members: { label: "Stream members", icon: Users },
   connect: { label: "Sharing", icon: Share2 },
 }
@@ -1038,7 +1037,7 @@ export function streamNotifyLabel(
 ): string {
   const labels = SETTING_CHOICE_LABELS["stream-notifications"]
   if (choice !== "default") return labels[choice]
-  return `${streamNotifyDefaultChoice(type).label} · ${lowerFirst(labels[inheritedLevel])}`
+  return `${streamNotifyDefaultChoice(type).label} (${lowerFirst(labels[inheritedLevel])})`
 }
 
 export function sectionTitle(id: SettingsSectionId | StreamSettingsSectionId): string {

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { Check, Sparkles, X } from "lucide-react"
+import { Check, X } from "lucide-react"
 import type { SavedSuggestionView } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { useStreamName } from "@/hooks/use-stream-name"
@@ -9,14 +9,7 @@ import { memoDeepLink } from "@/lib/memo-url"
 import { cn } from "@/lib/utils"
 
 function FooterSegment({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <span className={cn("relative whitespace-nowrap pl-5", className)}>
-      <span aria-hidden className="absolute left-2 text-muted-foreground/60">
-        ·
-      </span>
-      {children}
-    </span>
-  )
+  return <span className={cn("whitespace-nowrap", className)}>{children}</span>
 }
 
 interface SavedSuggestionItemProps {
@@ -42,10 +35,6 @@ export function SavedSuggestionItem({
 
   return (
     <div className="group reveal-host flex items-start gap-3 px-4 py-3 hover:bg-muted/40 border-b border-border/50">
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-amber-500/10 text-amber-500">
-        <Sparkles className="h-4 w-4" />
-      </div>
-
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline gap-1.5 text-sm">
           <span className="font-medium truncate">{suggestion.title}</span>
@@ -56,7 +45,7 @@ export function SavedSuggestionItem({
         )}
 
         <div className="mt-1 overflow-hidden text-xs text-muted-foreground/60">
-          <div className="-ml-5 flex flex-wrap items-baseline gap-y-0.5">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <FooterSegment className="flex min-w-0 max-w-full gap-1">
               Suggested from
               <Link to={sourceHref} className="truncate font-medium text-muted-foreground hover:underline">
@@ -67,7 +56,7 @@ export function SavedSuggestionItem({
               <RelativeTime date={suggestion.createdAt} />
             </FooterSegment>
             {suggestion.dueAt && (
-              <FooterSegment className="text-amber-600/80">
+              <FooterSegment className="text-muted-foreground">
                 <RelativeTime date={suggestion.dueAt} due />
               </FooterSegment>
             )}

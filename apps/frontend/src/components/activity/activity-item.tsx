@@ -140,7 +140,7 @@ function renderAvatar(params: {
   const { isReminder, isPersona, isSystem, isBot, actorAvatar, actorName } = params
   if (isReminder) {
     return (
-      <div className="h-8 w-8 shrink-0 rounded-[8px] bg-amber-500/10 text-amber-500 flex items-center justify-center">
+      <div className="h-8 w-8 shrink-0 text-muted-foreground flex items-center justify-center">
         <Bell className="h-4 w-4" />
       </div>
     )

@@ -259,12 +259,7 @@ function ConversationProvenanceChip({ revival, workspaceId }: { revival: Convers
         continues <span className="font-medium text-foreground/80 group-hover/prov:underline">{topic}</span>
       </span>
       {revival.previousActivityAt && (
-        <>
-          <span aria-hidden className="text-muted-foreground/40">
-            ·
-          </span>
-          <RelativeTime date={revival.previousActivityAt} terse className="shrink-0 text-muted-foreground/70" />
-        </>
+        <RelativeTime date={revival.previousActivityAt} terse className="ml-1 shrink-0 text-muted-foreground/70" />
       )}
     </Link>
   )

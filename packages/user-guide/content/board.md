@@ -9,7 +9,7 @@ order: 10
 
 The [board](app:board) is one feed of the conversations from all your streams, with the most recent activity first. Each conversation is a card with its recent messages and a reply box, so you can catch up and answer without opening each channel. For how conversations are formed, see [Conversations and topics](/guide/conversations-and-topics).
 
-Open it from the **Board** link in the sidebar's Quick Links, or run **View Board** from the [quick switcher](/guide/quick-switcher-and-command-palette). The link returns you to the lens and filters you last used, and shows how many streams have unread messages. The views and filters described below sit at the top of the board page.
+Open it from the **Board** link in the sidebar's Quick links, or run **View Board** from the [quick switcher](/guide/quick-switcher-and-command-palette). The link returns you to the lens and filters you last used, and shows how many streams have unread messages. The views and filters described below sit at the top of the board page.
 
 ## The feed
 

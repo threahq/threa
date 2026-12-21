@@ -285,14 +285,13 @@ export function AISettings() {
         <SettingRow setting="ai-instructions" labelFor={false} description={<InstructionsScope />}>
           <div
             ref={instructions.fieldRef}
-            className="input-glow-wrapper"
             onBlur={(event) => {
               if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
               void instructions.save()
             }}
           >
             <div
-              className={cn("relative", SETTING_INPUT_FRAME)}
+              className={cn("relative transition-colors focus-within:border-primary/60", SETTING_INPUT_FRAME)}
               onClick={(event) => {
                 if (
                   (event.target as HTMLElement).closest("button,a,input,textarea,[contenteditable],[role='button']")

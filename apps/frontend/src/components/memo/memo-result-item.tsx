@@ -175,9 +175,8 @@ function MemoSourceMessages({ workspaceId, memoId }: { workspaceId: string; memo
             <p className="text-xs leading-snug text-foreground/90 line-clamp-2">
               <EmojiText>{stripMarkdownToInline(message.content)}</EmojiText>
             </p>
-            <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground/70">
+            <p className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground/70">
               <span className="min-w-0 truncate">{message.authorName}</span>
-              <span aria-hidden="true">·</span>
               <RelativeTime date={message.createdAt} className="shrink-0 tabular-nums" />
             </p>
           </Link>

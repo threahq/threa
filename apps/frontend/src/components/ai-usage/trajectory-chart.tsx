@@ -125,7 +125,7 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
         <ChartLegendItem
           id="overBudget"
           label="Over budget"
-          color="rgba(217, 119, 6, 0.35)"
+          color="hsl(var(--destructive) / 0.35)"
           kind="area"
           focused={focused}
           onFocus={setFocused}
@@ -172,7 +172,7 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
           <ReferenceArea
             y1={metrics.enforcedLimit}
             y2={maxY}
-            fill="#d97706"
+            fill="hsl(var(--destructive))"
             fillOpacity={0.09 * dim("overBudget")}
             stroke="none"
             ifOverflow="visible"

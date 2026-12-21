@@ -309,7 +309,7 @@ export function AudioPlayer({
         <div className="flex items-center gap-1">
           <span className="min-w-0 flex-1 truncate pl-1.5 text-xs">
             <span className="font-medium">{filename}</span>
-            <span className="text-muted-foreground"> · {formatFileSize(sizeBytes)}</span>
+            <span className="ml-2 text-muted-foreground"> {formatFileSize(sizeBytes)}</span>
           </span>
           {speedMenu}
           <DownloadButton filename={filename} onDownload={onDownload} onDownloadProcessed={onDownloadProcessed} />

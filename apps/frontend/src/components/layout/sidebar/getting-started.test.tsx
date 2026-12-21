@@ -148,7 +148,7 @@ describe("GettingStarted", () => {
     const onCreateScratchpad = vi.fn()
     renderCard({ onCreateScratchpad })
 
-    expect(screen.getByText("Getting started · 0/5")).toBeInTheDocument()
+    expect(screen.getByText("Getting started")).toHaveTextContent("Getting started 0/5")
 
     await user.click(screen.getByRole("button", { name: "Turn on notifications" }))
     expect(requestPermission).toHaveBeenCalled()
@@ -206,7 +206,7 @@ describe("GettingStarted", () => {
       onboardingStreamId: "stream_onboarding",
     })
 
-    expect(screen.getByText("Getting started · 4/5")).toBeInTheDocument()
+    expect(screen.getByText("Getting started")).toHaveTextContent("Getting started 4/5")
     expect(screen.getByRole("button", { name: "Invite your team" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Turn on notifications" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Add a profile photo" })).not.toBeInTheDocument()

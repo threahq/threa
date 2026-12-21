@@ -40,7 +40,7 @@ export function ServiceNotice({ children, enabled, router }: ServiceNoticeProps)
         role="status"
         className={
           visible
-            ? "max-h-[25dvh] shrink-0 overflow-y-auto bg-amber-100 px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-center text-sm font-medium [overflow-wrap:anywhere] text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+            ? "max-h-[25dvh] shrink-0 overflow-y-auto bg-primary px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-center text-sm font-medium [overflow-wrap:anywhere] text-primary-foreground"
             : undefined
         }
       >

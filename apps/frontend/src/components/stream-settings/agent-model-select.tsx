@@ -46,7 +46,7 @@ function modelDetail(model: CommandArgumentSuggestion, offered: CommandArgumentS
 
 export function modelName(model: CommandArgumentSuggestion, offered: CommandArgumentSuggestion[]): string {
   const provider = model.provider ?? (sharesLabel(model, offered) ? (model.description ?? model.value) : undefined)
-  return provider ? `${labelOf(model)} · ${provider}` : labelOf(model)
+  return provider ? `${labelOf(model)} (${provider})` : labelOf(model)
 }
 
 function shownSuggestion({ label, value }: CommandArgumentSuggestion): string {

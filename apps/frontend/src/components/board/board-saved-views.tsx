@@ -85,7 +85,7 @@ export function summarizeBoardView(view: BoardView): string {
   if (view.excludeStreamTypes.length > 0) vetoes.push(view.excludeStreamTypes.join(", "))
   if (view.excludeLabelIds.length > 0) vetoes.push(countOf(view.excludeLabelIds.length, "label"))
   if (vetoes.length > 0) parts.push(`not ${vetoes.join(", ")}`)
-  return parts.join(" · ") || "Everything"
+  return parts.join(", ") || "Everything"
 }
 
 export function SaveCurrentViewDialog({

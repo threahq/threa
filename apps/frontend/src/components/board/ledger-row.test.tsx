@@ -345,7 +345,7 @@ describe("LedgerEventGroup", () => {
     const user = userEvent.setup()
     render(<ControlledGroup />)
     const summary = screen.getByRole("button", { name: /3 events/ })
-    expect(summary).toHaveTextContent("3 events — memo captured · thread split · call")
+    expect(summary).toHaveTextContent("3 events — memo captured, thread split, call")
     await user.click(summary)
     expect(screen.getByText("memo captured")).toBeInTheDocument()
     expect(screen.getByText("thread split")).toBeInTheDocument()

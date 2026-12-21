@@ -46,7 +46,7 @@ describe("QuietHoursSetting", () => {
     const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, " ")
 
     expect(document.querySelector("[data-slot=quiet-hours-now]")?.textContent).toBe(
-      `Quiet now · resumes 08:00 · ${deviceZone} time, from this device`
+      `Quiet now, resumes 08:00 ${deviceZone} time, from this device`
     )
     vi.useRealTimers()
   })

@@ -64,8 +64,8 @@ function encryptionDescription(status: E2eSessionStatus) {
 
 const LOCKED_REASON: Record<Exclude<E2eSessionStatus, "unlocked" | "unknown">, string> = {
   "no-key": "Set up encryption first.",
-  locked: "Unlock first.",
-  unlocking: "Unlock first.",
+  locked: "Unlock encryption to change this.",
+  unlocking: "Wait for encryption to finish unlocking.",
 }
 
 const PASSPHRASE_WARNING = "Your passphrase is the only recovery. Lose it and encrypted content can't be opened again."

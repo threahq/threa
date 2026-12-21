@@ -4,21 +4,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils"
 
 export function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <span className={cn("text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground", className)}>
-      {children}
-    </span>
-  )
+  return <span className={cn("text-xs font-medium text-muted-foreground", className)}>{children}</span>
 }
 
 export function UsageSection({
-  label,
   title,
   note,
   aside,
   children,
 }: {
-  label?: string
   title: string
   note?: React.ReactNode
   aside?: React.ReactNode
@@ -28,7 +22,6 @@ export function UsageSection({
   return (
     <section aria-labelledby={headingId} className="space-y-3">
       <div className="space-y-1">
-        {label && <SectionLabel className="block">{label}</SectionLabel>}
         <h2 id={headingId} className="text-base font-medium">
           {title}
         </h2>
@@ -66,11 +59,7 @@ export function Stat({
                 <Info className="h-3 w-3" />
               </button>
             </TooltipTrigger>
-            <TooltipContent
-              side="top"
-              align="start"
-              className="max-w-xs text-xs font-normal normal-case leading-relaxed tracking-normal"
-            >
+            <TooltipContent side="top" align="start" className="max-w-xs text-xs font-normal leading-relaxed">
               {info}
             </TooltipContent>
           </Tooltip>

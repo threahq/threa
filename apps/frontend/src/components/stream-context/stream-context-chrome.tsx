@@ -154,7 +154,7 @@ export function TimelineDayMarker({ label }: { label: string }) {
       <div className="flex w-12 shrink-0 justify-center">
         <span className="size-2.5 rounded-full bg-primary/80 ring-4 ring-background" />
       </div>
-      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
     </div>
   )
 }

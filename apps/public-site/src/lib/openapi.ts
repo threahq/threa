@@ -55,7 +55,7 @@ export function constraintNote(schema: JsonSchema | undefined): string {
   }
   if (typeof schema.maxLength === "number") bits.push(`max length ${schema.maxLength}`)
   if (schema.default !== undefined) bits.push(`default ${JSON.stringify(schema.default)}`)
-  return bits.join(" · ")
+  return bits.join(", ")
 }
 
 export function buildSchemaTree(schema: JsonSchema | undefined, maxDepth = 3): SchemaNode[] {

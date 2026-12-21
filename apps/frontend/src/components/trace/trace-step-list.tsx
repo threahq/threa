@@ -163,7 +163,7 @@ function BotWorkingSection({
           >
             {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <TerminalSquare className="h-3.5 w-3.5" />}
           </span>
-          <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: workHue() }}>
+          <span className="shrink-0 text-xs font-medium" style={{ color: workHue() }}>
             Working
           </span>
           <span className="sr-only">{running ? "Working in progress" : "Working complete"}</span>

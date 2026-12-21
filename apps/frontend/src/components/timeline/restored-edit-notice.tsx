@@ -1,10 +1,7 @@
 export function RestoredEditNotice({ onDiscard }: { onDiscard: () => void }) {
   return (
-    <p role="status" className="mb-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+    <p role="status" className="mb-1 flex items-center gap-2 text-[11px] text-muted-foreground">
       Unsaved changes restored
-      <span aria-hidden className="text-muted-foreground/30">
-        ·
-      </span>
       <button
         type="button"
         aria-label="Discard restored changes"

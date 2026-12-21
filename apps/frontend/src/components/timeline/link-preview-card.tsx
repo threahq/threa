@@ -1,4 +1,5 @@
 import { useMediaGallery } from "@/contexts"
+import { MetaLine } from "@/components/ui/meta-line"
 import { useState, useCallback, useEffect, useMemo, useId, type ReactNode } from "react"
 import {
   ExternalLink,
@@ -115,7 +116,7 @@ function resolveHeaderLabel(
   domain: string
 ): string {
   if (githubPreview) return githubPreview.repository.fullName
-  if (linearPreview) return `${linearPreview.organization.name} · Linear`
+  if (linearPreview) return `${linearPreview.organization.name} on Linear`
   return siteName ?? domain
 }
 
@@ -350,7 +351,7 @@ function PreviewCardHeader({
             </button>
             <PreviewFavicon key={faviconUrl} src={faviconUrl} fallback={icon} />
             <span className="truncate">{label}</span>
-            <span className="shrink-0 text-[11px]">· {presentation.type}</span>
+            <span className="ml-1 shrink-0 text-[11px]">{presentation.type}</span>
           </div>
           <a
             href={url}
@@ -685,7 +686,7 @@ function reviewSummaryParts(summary: GitHubPrPreviewData["reviewStatusSummary"])
 function ReviewSummary({ summary }: { summary: GitHubPrPreviewData["reviewStatusSummary"] }) {
   const parts = reviewSummaryParts(summary)
   if (parts.length === 0) return null
-  return <p className="mt-2.5 text-[11px] text-muted-foreground">{parts.join(" · ")}</p>
+  return <MetaLine parts={parts} className="mt-2.5 flex text-[11px] text-muted-foreground" />
 }
 
 function GitHubIssueContent({ data }: { data: GitHubIssuePreviewData }) {
@@ -770,13 +771,16 @@ function GitHubFileContent({ preview, data }: { preview: LinkPreviewSummary; dat
   return (
     <div className="relative overflow-hidden p-3">
       <div className="relative min-w-0">
-        <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">
-          {preview.previewData && "repository" in preview.previewData && preview.previewData.repository.fullName}
-          {" · "}
-          {data.ref}
-          {data.language ? ` · ${data.language}` : ""}
-          {data.renderMode !== "markdown" ? ` · ${formatLineRange(data)}` : ""}
-        </p>
+        <MetaLine
+          truncate
+          className="mt-0.5 text-xs text-muted-foreground"
+          parts={[
+            preview.previewData && "repository" in preview.previewData && preview.previewData.repository.fullName,
+            data.ref,
+            data.language,
+            data.renderMode !== "markdown" && formatLineRange(data),
+          ]}
+        />
 
         {content}
 
@@ -796,11 +800,16 @@ function GitHubDiffContent({ data }: { data: GitHubDiffPreviewData }) {
   return (
     <div className="relative overflow-hidden p-3">
       <div className="relative min-w-0">
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          PR #{data.pullRequest.number} · {data.pullRequest.title} · {capitalizeChangeType(data.changeType)}
-          {data.language ? ` · ${data.language}` : ""}
-          {formatDiffAnchor(data)}
-        </p>
+        <MetaLine
+          className="mt-0.5 flex text-xs text-muted-foreground"
+          parts={[
+            `PR #${data.pullRequest.number}`,
+            data.pullRequest.title,
+            capitalizeChangeType(data.changeType),
+            data.language,
+            formatDiffAnchor(data),
+          ]}
+        />
         {data.previousPath && data.previousPath !== data.path && (
           <p className="mt-1 text-[11px] text-muted-foreground">Renamed from {data.previousPath}</p>
         )}
@@ -907,7 +916,7 @@ function formatLineRange(data: GitHubFilePreviewData): string {
 
 function formatDiffAnchor(data: GitHubDiffPreviewData): string {
   if (!data.anchorSide || !data.anchorStartLine) return ""
-  const prefix = data.anchorSide === "left" ? " L" : " R"
+  const prefix = data.anchorSide === "left" ? "L" : "R"
   if (!data.anchorEndLine || data.anchorEndLine === data.anchorStartLine) {
     return `${prefix}${data.anchorStartLine}`
   }

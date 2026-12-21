@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import type { PersonaConfigResponse } from "@threahq/types"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { SidePanel, SidePanelContent, SidePanelTitle } from "@/components/ui/side-panel"
 import { PaneHeader } from "@/components/panes"
 import { StreamContent } from "@/components/timeline"
@@ -76,8 +77,8 @@ export function PersonaTestChatPane({ workspaceId, personaId, className }: Perso
       <PaneHeader workspaceId={workspaceId} name="Test chat" title={<SidePanelTitle>Test chat</SidePanelTitle>} />
       {testStreamId && (
         <div className="flex h-10 shrink-0 items-center gap-2 border-b px-4">
-          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" aria-live="polite">
-            Chatting with the draft config{syncHint ? ` · ${syncHint}` : ""}
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground" aria-live="polite">
+            <MetaLine truncate parts={["Chatting with the draft config", syncHint]} />
           </p>
           <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0" onClick={end} disabled={isEnding}>
             End test chat

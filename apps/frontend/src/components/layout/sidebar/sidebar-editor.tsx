@@ -213,7 +213,7 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
         <ResponsiveDialogHeader className="border-b px-4 py-3 sm:px-6">
           <ResponsiveDialogTitle>Customize sidebar</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Drag to reorder, drag in from the tray to add, or remove anything — including Quick Links.
+            Drag to reorder, drag in from the tray to add, or remove anything — including Quick links.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
@@ -297,7 +297,7 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
 })
 
 function EditorGroupHeading({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{children}</h3>
+  return <h3 className="text-sm font-medium">{children}</h3>
 }
 
 function SectionsList({

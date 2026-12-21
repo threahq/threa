@@ -77,7 +77,7 @@ export function DailySpendChart({
   }
 
   return (
-    <UsageSection label="Per day" title="Daily spend">
+    <UsageSection title="Daily spend">
       {byDay.length === 0 ? (
         <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">
           <CalendarRange className="h-6 w-6 text-muted-foreground/60" />

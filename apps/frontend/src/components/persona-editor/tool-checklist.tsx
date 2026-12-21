@@ -69,9 +69,7 @@ export function ToolChecklist({ value, defaults, onChange, disabled }: ToolCheck
       <div className="space-y-4">
         {TOOLS_BY_CATEGORY.map((group) => (
           <div key={group.category} className="space-y-1.5">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              {TOOL_PRIVACY_CATEGORY_LABELS[group.category]}
-            </p>
+            <p className="text-xs font-medium text-muted-foreground">{TOOL_PRIVACY_CATEGORY_LABELS[group.category]}</p>
             {group.category === "workspace" && (
               <p className="text-xs text-muted-foreground">
                 Deep retrieval runs through General research and memory even when the search tools here are off — these
@@ -112,7 +110,7 @@ export function ToolChecklist({ value, defaults, onChange, disabled }: ToolCheck
                     {diverges && (
                       <span
                         aria-hidden
-                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
                         title="Changed from default"
                       />
                     )}

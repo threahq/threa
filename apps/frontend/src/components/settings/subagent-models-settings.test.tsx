@@ -78,7 +78,7 @@ describe("PersonalSubagentModelsSection", () => {
     mockPreferences([])
     renderSection([TERRA, SONNET])
 
-    expect(screen.getByLabelText("GPT-5.6 Terra")).toHaveAccessibleDescription("$2 · $12")
+    expect(screen.getByLabelText("GPT-5.6 Terra")).toHaveAccessibleDescription("$2 in, $12 out")
   })
 
   it("keeps the last ticked model on, since an empty list would mean every model", async () => {

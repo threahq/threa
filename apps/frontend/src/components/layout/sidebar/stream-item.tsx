@@ -150,8 +150,7 @@ export function AgentActivityDot() {
       aria-label="Agent working"
       className="absolute -top-1 -right-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background"
     >
-      <span className="absolute inline-flex h-1.5 w-1.5 rounded-full bg-gold opacity-60 animate-activity-pulse" />
-      <span className="relative inline-block h-1.5 w-1.5 rounded-full bg-gold" />
+      <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold" />
     </span>
   )
 }
@@ -163,8 +162,7 @@ export function CallActivityDot() {
       aria-label="Call in progress"
       className="absolute -top-1 -right-1 inline-flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background"
     >
-      <span className="absolute inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500 opacity-60 animate-activity-pulse" />
-      <span className="relative inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
+      <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
     </span>
   )
 }
@@ -606,8 +604,8 @@ export function StreamItem({
                       ) : (
                         <EmojiText>{name}</EmojiText>
                       )}
-                      {threadRootContext && <span className="font-normal text-xs"> · {threadRootContext}</span>}
-                      {!threadRootContext && homeHint && <span className="font-normal text-xs"> · {homeHint}</span>}
+                      {threadRootContext && <span className="ml-1 font-normal text-xs"> {threadRootContext}</span>}
+                      {!threadRootContext && homeHint && <span className="ml-1 font-normal text-xs"> {homeHint}</span>}
                     </span>
                     {stream.type === StreamTypes.CHANNEL && stream.visibility === Visibilities.PRIVATE && (
                       <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" />

@@ -35,6 +35,7 @@ import {
 import { EmojiGlyph } from "@/components/workspace-emoji"
 import { ExternalLinkIcon } from "@/components/external-link/external-link-icon"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -504,7 +505,7 @@ function CustomEmojiItem({
 }) {
   const { formatDate } = useFormattedDate()
   const token = `:${emoji.shortcode}:`
-  const meta = [addedBy, emoji.createdAt && formatDate(new Date(emoji.createdAt))].filter(Boolean).join(" · ")
+  const meta = [addedBy, emoji.createdAt && formatDate(new Date(emoji.createdAt))].filter(Boolean)
   return (
     <li data-slot="custom-emoji" className="flex min-h-11 items-center gap-3 py-2">
       <span aria-hidden className="flex size-8 shrink-0 items-center justify-center text-[1.6rem] leading-none">
@@ -512,7 +513,9 @@ function CustomEmojiItem({
       </span>
       <div className="min-w-0 flex-1">
         <span className="block text-sm font-medium leading-snug [overflow-wrap:anywhere]">{token}</span>
-        {meta && <span className={cn("mt-0.5 block text-muted-foreground", SETTING_NOTE_TEXT)}>{meta}</span>}
+        {meta.length > 0 && (
+          <MetaLine className={cn("mt-0.5 flex text-muted-foreground", SETTING_NOTE_TEXT)} parts={meta} />
+        )}
       </div>
       {onRemove && (
         <SettingRemoveButton
@@ -651,7 +654,7 @@ function AddEmojiForm({
                 source={row.file.name}
                 image={ACCEPTED_TYPES.includes(row.file.type) ? row.previewUrl : null}
                 name={row.name}
-                note={`${row.file.name} · ${formatFileSize(row.file.size)}`}
+                note={`${row.file.name}, ${formatFileSize(row.file.size)}`}
                 error={invalid.get(row.key) ?? row.serverError}
                 disabled={submitting}
                 onRename={rename}

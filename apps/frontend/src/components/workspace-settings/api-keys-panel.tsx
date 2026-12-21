@@ -11,6 +11,7 @@ import {
   type WorkspacePermissionSlug,
 } from "@threahq/types"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -156,10 +157,13 @@ export function ApiKeysPanel({
                 <div className="mt-1">
                   <ApiKeyScopeSummary scopes={key.scopes} labels={SCOPE_LABELS} />
                 </div>
-                <p className={cn("mt-1", SETTING_MUTED_NOTE_TEXT)}>
-                  Created {formatDate(new Date(key.createdAt))}
-                  {key.lastUsedAt && ` · Last used ${formatDate(new Date(key.lastUsedAt))}`}
-                </p>
+                <MetaLine
+                  className={cn("mt-1 flex", SETTING_MUTED_NOTE_TEXT)}
+                  parts={[
+                    `Created ${formatDate(new Date(key.createdAt))}`,
+                    key.lastUsedAt && `Last used ${formatDate(new Date(key.lastUsedAt))}`,
+                  ]}
+                />
                 <ApiKeyVersionControl
                   apiVersion={key.apiVersion}
                   disabled={updateVersionMutation.isPending}

@@ -10,7 +10,7 @@ import {
   EyeOff,
   Hash,
   Link2,
-  Sparkles,
+  ListFilter,
   type LucideIcon,
 } from "lucide-react"
 import type { SearchRefinement } from "@threahq/types"
@@ -308,7 +308,7 @@ function useRowMenuItems(target: SearchRowMenuTarget): RowMenuItem[] {
       {
         id: "more",
         label: "More like this",
-        icon: Sparkles,
+        icon: ListFilter,
         onSelect: () => onRefine({ kind: "more", conversationId }),
       },
       { id: "drop", label: "Drop", icon: EyeOff, onSelect: () => onRefine({ kind: "drop", conversationId }) }

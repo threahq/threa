@@ -321,9 +321,7 @@ export function StashedDraftsPicker({
                         data-testid="stashed-drafts-borrowed-separator"
                         className="flex items-center gap-2 px-3 pt-2 pb-1"
                       >
-                        <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                          From elsewhere
-                        </span>
+                        <span className="text-xs font-medium text-muted-foreground">From elsewhere</span>
                         <span className="h-px flex-1 bg-border" aria-hidden />
                       </li>
                     )}
@@ -351,29 +349,24 @@ export function StashedDraftsPicker({
                           >
                             {preview}
                           </p>
-                          <p className="mt-0.5 flex items-baseline gap-1.5 h-4 text-[11px] leading-4 text-muted-foreground">
+                          <p className="mt-0.5 flex items-baseline gap-2 h-4 text-[11px] leading-4 text-muted-foreground">
                             {isBorrowed && (
-                              <>
-                                <span data-draft-origin className="min-w-0 truncate">
-                                  {origin.label}
-                                </span>
-                                <span className="shrink-0" aria-hidden>
-                                  ·
-                                </span>
-                              </>
+                              <span data-draft-origin className="min-w-0 truncate">
+                                {origin.label}
+                              </span>
                             )}
                             <span className="shrink-0">
                               {formatRelativeTime(new Date(draft.clientUpdatedAt), now, undefined, { terse: true })}
-                              {attachmentCount > 0 && <span className="ml-1.5">· {attachmentCount} 📎</span>}
                             </span>
+                            {attachmentCount > 0 && <span className="shrink-0">{attachmentCount} 📎</span>}
                             {origin?.openHref ? (
                               <span data-draft-opens-elsewhere className="shrink-0 truncate">
-                                · opens there
+                                opens there
                               </span>
                             ) : (
                               origin?.checkedOutElsewhere && (
                                 <span data-draft-open-elsewhere className="shrink-0 truncate">
-                                  · open elsewhere
+                                  open elsewhere
                                 </span>
                               )
                             )}

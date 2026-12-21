@@ -17,6 +17,7 @@ import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { STATUS_DURATION_OPTIONS, durationsEqual } from "@/lib/status"
 import { workspaceStatusPresetId } from "@/lib/ids"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -74,9 +75,9 @@ function durationOptionFor(duration: StatusPreset["defaultDuration"]) {
   return STATUS_DURATION_OPTIONS.find((o) => durationsEqual(o.duration, duration)) ?? NEVER_OPTION
 }
 
-function presetMeta(preset: StatusPreset): string {
+function presetMeta(preset: StatusPreset): string[] {
   const duration = durationOptionFor(preset.defaultDuration).label
-  return presetPausesNotifications(preset) ? `${duration} · Pauses notifications` : duration
+  return presetPausesNotifications(preset) ? [duration, "Pauses notifications"] : [duration]
 }
 
 function cachedPresets(queryClient: QueryClient, workspaceId: string): StatusPreset[] {
@@ -284,7 +285,7 @@ function StatusPresetItem({
         >
           {name}
         </span>
-        <span className={cn("mt-0.5 block text-muted-foreground", SETTING_NOTE_TEXT)}>{presetMeta(preset)}</span>
+        <MetaLine className={cn("mt-0.5 flex text-muted-foreground", SETTING_NOTE_TEXT)} parts={presetMeta(preset)} />
       </div>
       {onEdit && (
         <Button

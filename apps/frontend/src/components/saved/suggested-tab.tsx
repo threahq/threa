@@ -1,4 +1,3 @@
-import { Sparkles } from "lucide-react"
 import { toast } from "sonner"
 import { useSuggestedList, useAcceptSuggestion, useDismissSuggestion } from "@/hooks/use-saved-suggestions"
 import { SavedSkeleton } from "@/components/saved/saved-skeleton"
@@ -30,13 +29,10 @@ export function SuggestedTab({ workspaceId }: SuggestedTabProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 px-8 text-center">
-        <div className="w-12 h-12 rounded-full bg-amber-500/10 flex items-center justify-center mb-4">
-          <Sparkles className="w-6 h-6 text-amber-500" />
-        </div>
         <h2 className="text-lg font-semibold mb-1">No suggestions right now</h2>
         <p className="text-sm text-muted-foreground max-w-md">
-          As you chat, Threa quietly notices to-dos meant for you and collects them here. Nothing is ever added to your
-          list without you — add the ones that matter, dismiss the rest.
+          As you chat, Threa notices to-dos meant for you and collects them here. Nothing is ever added to your list
+          without you — add the ones that matter, dismiss the rest.
         </p>
       </div>
     )

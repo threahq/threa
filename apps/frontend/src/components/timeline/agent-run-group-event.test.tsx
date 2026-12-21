@@ -99,7 +99,7 @@ describe("AgentRunGroupEvent", () => {
     const header = screen.getByRole("button", { expanded: false })
     expect({
       title: within(header).queryByText("3 sessions complete") !== null,
-      subtitle: within(header).queryByText("6 steps • 15.0s • 3 messages sent") !== null,
+      subtitle: ["6 steps", "15.0s", "3 messages sent"].every((part) => within(header).queryByText(part) !== null),
       links: screen.queryAllByRole("link").length,
     }).toEqual({ title: true, subtitle: true, links: 0 })
   })
@@ -107,13 +107,15 @@ describe("AgentRunGroupEvent", () => {
   it("titles a group with a failure and lists one trace link per session when expanded", () => {
     renderGroup(buildGroup([{ id: "s1" }, { id: "s2", outcome: "failed" }, { id: "s3" }]))
 
-    expect(within(screen.getByRole("button")).queryByText("3 sessions · 1 failed")).not.toBeNull()
+    expect(within(screen.getByRole("button")).queryByText("3 sessions, 1 failed")).not.toBeNull()
     fireEvent.click(screen.getByRole("button"))
 
     const links = screen.getAllByRole("link")
     expect({
       hrefs: links.map((l) => l.getAttribute("href")),
-      failedLine: within(links[1]).queryByText("3 steps • 1m 5s • Error during execution") !== null,
+      failedLine: ["3 steps", "1m 5s", "Error during execution"].every(
+        (part) => within(links[1]).queryByText(part) !== null
+      ),
     }).toEqual({ hrefs: ["/trace/s1", "/trace/s2", "/trace/s3"], failedLine: true })
   })
 

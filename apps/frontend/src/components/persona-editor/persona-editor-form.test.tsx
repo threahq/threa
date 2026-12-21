@@ -213,7 +213,7 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
     expect(premium).toHaveTextContent("An admin can allow these")
     const opus = within(premium).getByRole("option", { name: "Claude Opus 5.5" })
     expect(opus).toHaveAttribute("aria-disabled", "true")
-    expect(opus).toHaveAccessibleDescription("$4 · $20")
+    expect(opus).toHaveAccessibleDescription("$4 in, $20 out")
     expect(within(screen.getByRole("group", { name: /Recommended/ })).getByRole("option")).toHaveAccessibleName(
       "Claude Sonnet 4.6"
     )

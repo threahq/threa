@@ -17,9 +17,9 @@ import { settingDef } from "./settings-registry"
 const CLOCK_CHOICES: Record<TimeFormat, string> = { "24h": "14:30", "12h": "2:30 PM" }
 
 export const DATE_FORMAT_CHOICES: Record<DateFormat, Omit<ChoiceOption<DateFormat>, "value">> = {
-  "YYYY-MM-DD": { label: "2026-01-31", description: "Year first (ISO 8601)." },
-  "DD/MM/YYYY": { label: "31/01/2026", description: "Day first." },
-  "MM/DD/YYYY": { label: "01/31/2026", description: "Month first." },
+  "YYYY-MM-DD": { label: "2026-01-31", description: "Year, then month, then day (ISO 8601)." },
+  "DD/MM/YYYY": { label: "31/01/2026", description: "Day, then month, then year." },
+  "MM/DD/YYYY": { label: "01/31/2026", description: "Month, then day, then year." },
 }
 
 export function DateTimeSettings() {

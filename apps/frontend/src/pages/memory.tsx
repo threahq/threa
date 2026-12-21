@@ -383,9 +383,7 @@ export function MemoryPage() {
         </PageSearchHeader>
 
         <div className="flex items-center gap-2 overflow-x-auto border-t border-border/40 px-4 py-2 scrollbar-none">
-          <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide mr-1 shrink-0">
-            Filters
-          </span>
+          <span className="mr-1 shrink-0 text-xs text-muted-foreground">Filters</span>
 
           <StreamCombobox
             options={streamOptions}

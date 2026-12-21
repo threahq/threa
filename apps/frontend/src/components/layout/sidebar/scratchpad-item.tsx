@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import {
   Archive,
+  Bot,
   Check,
   FileEdit,
   FolderPlus,
@@ -9,7 +10,6 @@ import {
   Lock,
   Paperclip,
   Settings,
-  Sparkles,
   Tag,
   Users,
 } from "lucide-react"
@@ -227,7 +227,7 @@ export function ScratchpadItem({
   if (streamWithPreview.e2eEnabled) {
     decoration = { icon: Lock, color: "text-muted-foreground", ariaLabel: "Encrypted scratchpad" }
   } else if (streamWithPreview.companionMode === CompanionModes.ON) {
-    decoration = { icon: Sparkles, color: "text-primary", ariaLabel: "AI companion attached" }
+    decoration = { icon: Bot, color: "text-primary", ariaLabel: "AI companion attached" }
   }
 
   const pickRow = useStreamRowPick()
@@ -324,7 +324,9 @@ export function ScratchpadItem({
                       <span className={cn("truncate text-sm", hasUnread ? "font-semibold" : "font-medium")}>
                         <EmojiText>{name}</EmojiText>
                         {isDraft && <span className="ml-1.5 text-xs text-muted-foreground font-normal">(draft)</span>}
-                        {homeHint && <span className="text-xs text-muted-foreground font-normal"> · {homeHint}</span>}
+                        {homeHint && (
+                          <span className="ml-1 text-xs text-muted-foreground font-normal"> {homeHint}</span>
+                        )}
                       </span>
                     )}
                     <StreamRowTrailing

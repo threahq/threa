@@ -1,5 +1,4 @@
 import {
-  Sparkles,
   MessageSquareReply,
   Quote,
   Pencil,
@@ -13,6 +12,7 @@ import {
   CornerDownRight,
   Layers,
   ListChecks,
+  ListTree,
   CheckCheck,
   CircleDot,
   Tag,
@@ -131,7 +131,7 @@ export const messageActions: MessageAction[] = [
   {
     id: "show-trace",
     label: "Show trace and sources",
-    icon: Sparkles,
+    icon: ListTree,
     when: (ctx) => isAgentTraceActor(ctx.actorType) && !!ctx.sessionId && !!ctx.getTraceUrl,
     getHref: (ctx) => ctx.getTraceUrl?.(),
   },

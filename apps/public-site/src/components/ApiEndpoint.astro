@@ -134,7 +134,7 @@ const codeSize = `--code-lines: ${wrappedLines}; --code-blocks: ${codeSamples.le
     {scopes.length > 0 ? (
       scopes.map((s) => <code class="api-scope">{s}</code>)
     ) : (
-      <span class="api-scope-none">none · any valid key</span>
+      <span class="api-scope-none">none, any valid key works</span>
     )}
   </p>
 
@@ -175,6 +175,6 @@ const codeSize = `--code-lines: ${wrappedLines}; --code-blocks: ${codeSamples.le
 
   <div class="api-op-code" slot="code">
     <CodeBlock lang="bash" label={`${verb} ${path.replace("/api/v1/workspaces/{workspaceId}", "")}`} code={curl} run={run} />
-    {responseExample && <CodeBlock lang="json" label={`Response ${successCode} · example`} code={responseExample} />}
+    {responseExample && <CodeBlock lang="json" label={`Example ${successCode} response`} code={responseExample} />}
   </div>
 </DocRow>

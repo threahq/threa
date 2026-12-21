@@ -21,7 +21,7 @@ export function Section({
     <section aria-labelledby={headingId} className={cn("flex flex-col gap-3", className)}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={headingId} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <h2 id={headingId} className="text-sm font-medium">
             {label}
           </h2>
           {description ? <p className={cn("max-w-2xl text-muted-foreground", NOTE_TEXT)}>{description}</p> : null}

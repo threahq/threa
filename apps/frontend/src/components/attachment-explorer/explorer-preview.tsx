@@ -25,6 +25,7 @@ import { documentViewer, isRenderableImageAttachment } from "@/lib/attachment-ki
 import { downloadAttachment } from "@/lib/image-utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { formatFileSize } from "@/lib/file-size"
+import { MetaLine } from "@/components/ui/meta-line"
 import { CATEGORY_META } from "./category"
 import { attachmentSource } from "./source-link"
 
@@ -220,11 +221,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
       )
     }
     if (!rawUrl) {
-      return (
-        <div className={`flex h-16 w-16 items-center justify-center rounded-card ${meta.accent}`}>
-          <Icon className="h-8 w-8" />
-        </div>
-      )
+      return <Icon className="h-8 w-8 text-muted-foreground" />
     }
     if (category === "video") {
       return (
@@ -241,9 +238,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
         rel="noreferrer"
         className="group flex flex-col items-center gap-3 rounded-card border border-transparent px-6 py-5 transition-colors hover:border-border hover:bg-card"
       >
-        <div className={`flex h-16 w-16 items-center justify-center rounded-card ${meta.accent}`}>
-          <Icon className="h-8 w-8" />
-        </div>
+        <Icon className="h-8 w-8 text-muted-foreground" />
         <span className="text-xs font-medium text-primary underline-offset-4 group-hover:underline">Open original</span>
       </a>
     )
@@ -259,17 +254,20 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
         <div className="space-y-3 border-t p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-4">
           <div className="space-y-1">
             <div className="break-all text-sm font-medium">{item.filename}</div>
-            <div className="text-xs text-muted-foreground">
-              {item.uploaderName ? <span>{item.uploaderName} · </span> : null}
-              {item.streamSlug ? (
-                <>
-                  <Hash className="mr-0.5 inline h-3 w-3 align-[-2px]" />
-                  {item.streamSlug} ·{" "}
-                </>
-              ) : null}
-              <span title={formatFull(new Date(item.createdAt))}>{formatFull(new Date(item.createdAt))}</span>
-              <span> · {formatFileSize(item.sizeBytes)}</span>
-            </div>
+            <MetaLine
+              className="text-xs text-muted-foreground"
+              parts={[
+                item.uploaderName,
+                item.streamSlug && (
+                  <>
+                    <Hash className="mr-0.5 inline h-3 w-3 align-[-2px]" />
+                    {item.streamSlug}
+                  </>
+                ),
+                <span title={formatFull(new Date(item.createdAt))}>{formatFull(new Date(item.createdAt))}</span>,
+                formatFileSize(item.sizeBytes),
+              ]}
+            />
           </div>
 
           {item.extraction?.summary ? (

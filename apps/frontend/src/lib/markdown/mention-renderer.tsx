@@ -19,8 +19,7 @@ interface TriggerChipProps {
   value?: string
 }
 
-const mentionOnlyStyle =
-  "bg-amber-500/10 text-amber-600 dark:text-amber-400 underline decoration-dashed underline-offset-2"
+const mentionOnlyStyle = "bg-muted text-muted-foreground underline decoration-dashed underline-offset-2"
 const mentionOnlyTitle = "Personal bot: you can mention it, but only its owner can invoke it. It won't respond to you."
 
 function StreamChipLink({ to, children }: { to: string; children: ReactNode }) {

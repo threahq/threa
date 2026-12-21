@@ -11,7 +11,7 @@ A direct message (DM) is a private conversation between you and one other person
 
 ## Start a DM
 
-- Open the quick switcher with Ctrl+K (⌘K on Mac) and pick a person from the **Users** group. Entries for people you have no DM with yet read "Direct Message · Start conversation".
+- Open the quick switcher with Ctrl+K (⌘K on Mac) and pick a person from the **Users** group. Entries for people you have no DM with yet read "Start a direct message".
 - Open someone's profile and select **Message**.
 - Pick them from the sidebar, which also lists people you haven't messaged yet.
 

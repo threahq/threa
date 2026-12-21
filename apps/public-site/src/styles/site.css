@@ -477,8 +477,6 @@ main a:not([class]):hover {
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
-  letter-spacing: 0.025em;
-  text-transform: uppercase;
   color: hsl(var(--muted));
 }
 .aws-section svg {
@@ -699,10 +697,8 @@ main a:not([class]):hover {
 }
 .aw-memo .aw-memo-label {
   margin: 28px 0 12px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: hsl(var(--muted));
 }
 .aw-points {
@@ -858,9 +854,6 @@ main a:not([class]):hover {
 .thread-count {
   font-weight: 500;
   color: hsl(var(--ink));
-}
-.thread-dot {
-  color: hsl(var(--muted) / 0.5);
 }
 .thread-when {
   color: hsl(var(--muted));
@@ -1142,6 +1135,8 @@ main a:not([class]):hover {
   color: hsl(var(--ink));
 }
 .tp-meta {
+  display: flex;
+  gap: 10px;
   margin: 2px 0 0;
   font-size: 12px;
   color: hsl(var(--muted));
@@ -1182,10 +1177,8 @@ main a:not([class]):hover {
   border-radius: 6px;
   background: hsl(var(--hue) / 0.15);
   color: color-mix(in oklab, hsl(var(--hue)) 55%, hsl(var(--ink)));
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .tp-chip svg {
   width: 14px;

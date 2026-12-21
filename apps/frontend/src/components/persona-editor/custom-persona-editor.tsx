@@ -34,6 +34,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -444,28 +445,30 @@ export function CustomPersonaEditor({
                 <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{attachment.filename}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatFileSize(attachment.sizeBytes)}
-                    {attachment.processingStatus === "processing" && " · Processing…"}
-                    {attachment.processingStatus === "ready" && attachment.contextMode && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button type="button" className="cursor-default">
-                            {` · ${CONTEXT_MODE_LABEL[attachment.contextMode]}`}
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-64">
-                          {CONTEXT_MODE_HINT[attachment.contextMode]}
-                        </TooltipContent>
-                      </Tooltip>
-                    )}
-                    {attachment.processingStatus === "failed" && (
-                      <span className="text-destructive">
-                        {" "}
-                        · Couldn&apos;t read this file. Remove it and try a different format.
-                      </span>
-                    )}
-                  </p>
+                  <MetaLine
+                    className="flex text-xs text-muted-foreground"
+                    parts={[
+                      formatFileSize(attachment.sizeBytes),
+                      attachment.processingStatus === "processing" && "Processing…",
+                      attachment.processingStatus === "ready" && attachment.contextMode && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button type="button" className="cursor-default">
+                              {CONTEXT_MODE_LABEL[attachment.contextMode]}
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-64">
+                            {CONTEXT_MODE_HINT[attachment.contextMode]}
+                          </TooltipContent>
+                        </Tooltip>
+                      ),
+                      attachment.processingStatus === "failed" && (
+                        <span className="text-destructive">
+                          Couldn&apos;t read this file. Remove it and try a different format.
+                        </span>
+                      ),
+                    ]}
+                  />
                 </div>
                 <Button
                   type="button"
@@ -485,13 +488,16 @@ export function CustomPersonaEditor({
                 <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{row.filename}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatFileSize(row.sizeBytes)}
-                    {row.status === "uploading" && ` · Uploading… ${Math.round(row.progress * 100)}%`}
-                    {row.status === "error" && (
-                      <span className="text-destructive"> · {row.error ?? "Upload failed"}</span>
-                    )}
-                  </p>
+                  <MetaLine
+                    className="flex text-xs text-muted-foreground"
+                    parts={[
+                      formatFileSize(row.sizeBytes),
+                      row.status === "uploading" && `Uploading… ${Math.round(row.progress * 100)}%`,
+                      row.status === "error" && (
+                        <span className="text-destructive">{row.error ?? "Upload failed"}</span>
+                      ),
+                    ]}
+                  />
                 </div>
                 {row.status === "error" && (
                   <Button

@@ -2,14 +2,13 @@ import { useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
-import { Bot, Check, Hourglass, SearchX } from "lucide-react"
 import { BotTraits, workspaceIconTileFor, type Workspace } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { HaloIcon, StandalonePage } from "@/components/standalone-page"
+import { StandalonePage } from "@/components/standalone-page"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { ApiError } from "@/api/client"
 import { botConnectApi, type BotConnectLookup } from "@/api/bot-connect"
@@ -151,12 +150,7 @@ function CodeForm({ initial, onSubmit }: { initial: string; onSubmit: (code: str
       }}
     >
       <div className="space-y-2">
-        <Label
-          htmlFor="connect-code"
-          className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground"
-        >
-          Code from your terminal
-        </Label>
+        <Label htmlFor="connect-code">Code from your terminal</Label>
         <Input
           id="connect-code"
           value={code}
@@ -168,11 +162,7 @@ function CodeForm({ initial, onSubmit }: { initial: string; onSubmit: (code: str
           className="h-11 font-mono text-lg tracking-[0.2em]"
         />
       </div>
-      <Button
-        type="submit"
-        className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]"
-        disabled={!complete}
-      >
+      <Button type="submit" size="lg" className="w-full" disabled={!complete}>
         Continue
       </Button>
     </form>
@@ -222,7 +212,6 @@ function ApproveForm({
   return (
     <div className="w-full space-y-8">
       <div className="flex flex-col items-center gap-3 text-center">
-        <HaloIcon icon={Bot} tone="primary" />
         <h1 className="text-2xl font-medium leading-tight">
           Connect <span className="text-primary">{lookup.requestedName ?? "a bot runtime"}</span>
           {lookup.requestedHost ? ` from ${lookup.requestedHost}` : ""}
@@ -237,12 +226,7 @@ function ApproveForm({
         }}
       >
         <div className="space-y-2">
-          <Label
-            htmlFor="connect-workspace"
-            className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground"
-          >
-            Workspace
-          </Label>
+          <Label htmlFor="connect-workspace">Workspace</Label>
           <Select value={workspaceId} onValueChange={setWorkspaceId} disabled={busy}>
             <SelectTrigger id="connect-workspace" className="h-11">
               <SelectValue placeholder="Choose a workspace" />
@@ -260,12 +244,7 @@ function ApproveForm({
           </Select>
         </div>
         <div className="space-y-2">
-          <Label
-            htmlFor="connect-bot-name"
-            className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground"
-          >
-            Bot name
-          </Label>
+          <Label htmlFor="connect-bot-name">Bot name</Label>
           <Input
             id="connect-bot-name"
             value={botName}
@@ -300,17 +279,14 @@ function ApproveForm({
         {error && (
           <p className="text-sm text-destructive">{error instanceof Error ? error.message : "Could not connect"}</p>
         )}
-        <Button
-          type="submit"
-          className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]"
-          disabled={busy || !workspace || !botName.trim()}
-        >
+        <Button type="submit" size="lg" className="w-full" disabled={busy || !workspace || !botName.trim()}>
           {approve.isPending ? "Connecting…" : "Connect"}
         </Button>
         <Button
           type="button"
           variant="ghost"
-          className="h-11 w-full text-xs"
+          size="lg"
+          className="w-full"
           disabled={busy}
           onClick={() => deny.mutate()}
         >
@@ -332,12 +308,8 @@ export function ConnectPage() {
     return (
       <StandalonePage>
         <div className="flex w-full flex-col items-center gap-6 text-center">
-          <HaloIcon icon={Bot} tone="primary" />
           <h1 className="text-2xl font-medium leading-tight">Sign in to connect a bot</h1>
-          <Button
-            className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]"
-            onClick={() => login(`/connect${code ? `?code=${code}` : ""}`)}
-          >
+          <Button size="lg" className="w-full" onClick={() => login(`/connect${code ? `?code=${code}` : ""}`)}>
             Sign in
           </Button>
         </div>
@@ -371,7 +343,6 @@ function SignedInConnect() {
     return (
       <StandalonePage>
         <div className="flex flex-col items-center gap-4 text-center">
-          <HaloIcon icon={SearchX} />
           <h1 className="text-2xl font-medium leading-tight">Request denied</h1>
           <p className="text-sm text-muted-foreground">The terminal that asked will see it was turned down.</p>
         </div>
@@ -383,7 +354,6 @@ function SignedInConnect() {
     return (
       <StandalonePage>
         <div className="flex flex-col items-center gap-4 text-center">
-          <HaloIcon icon={Check} tone="primary" />
           <h1 className="text-2xl font-medium leading-tight">
             <span className="text-primary">@{done.slug}</span> is connected to {done.workspaceName}
           </h1>
@@ -403,7 +373,6 @@ function SignedInConnect() {
       <StandalonePage>
         <div className="w-full space-y-8">
           <div className="flex flex-col items-center gap-3 text-center">
-            <HaloIcon icon={Bot} tone="primary" />
             <h1 className="text-2xl font-medium leading-tight">Connect a bot runtime</h1>
           </div>
           <CodeForm initial={code} onSubmit={(next) => setParams({ code: next })} />
@@ -424,7 +393,6 @@ function SignedInConnect() {
     return (
       <StandalonePage>
         <div className="flex w-full flex-col items-center gap-4 text-center">
-          <HaloIcon icon={Hourglass} />
           <h1 className="text-2xl font-medium leading-tight">No pending request for {code}</h1>
           <p className="text-sm text-muted-foreground">
             Codes last 15 minutes and work once. Run <code>threa-bot connect</code> again for a fresh one.
@@ -440,7 +408,6 @@ function SignedInConnect() {
     return (
       <StandalonePage>
         <div className="flex flex-col items-center gap-4 text-center">
-          <HaloIcon icon={SearchX} />
           <h1 className="text-2xl font-medium leading-tight">You need a workspace first</h1>
           <Link to="/workspaces" className="text-sm text-foreground underline-offset-4 hover:underline">
             Create or join one

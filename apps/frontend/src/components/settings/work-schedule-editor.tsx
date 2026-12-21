@@ -13,6 +13,7 @@ import {
 } from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { usePreferencesOptional } from "@/contexts"
@@ -270,26 +271,28 @@ function TimeSelect({
   )
 }
 
-export function formatWorkScheduleLine(schedule: WorkSchedule, timeFormat: TimeFormat): string {
+function formatWorkScheduleRuns(schedule: WorkSchedule, timeFormat: TimeFormat): string[] {
   const runs: { first: Weekday; last: Weekday; hours: string | null }[] = []
   for (const day of WEEKDAYS_MONDAY_FIRST) {
     const shifts = getDayShifts(schedule, day)
-    const hours = shifts.length === 0 ? null : shifts.map((shift) => formatShift(shift, timeFormat)).join(", ")
+    const hours = shifts.length === 0 ? null : shifts.map((shift) => formatShift(shift, timeFormat)).join(" and ")
     const previous = runs[runs.length - 1]
     if (previous && previous.hours === hours) previous.last = day
     else runs.push({ first: day, last: day, hours })
   }
   const working = runs.filter((run) => run.hours !== null)
-  if (working.length === 0) return "No working days"
-  return working
-    .map((run) => {
-      const days =
-        run.first === run.last ? WEEKDAY_SHORT[run.first] : `${WEEKDAY_SHORT[run.first]}–${WEEKDAY_SHORT[run.last]}`
-      return `${days} ${run.hours}`
-    })
-    .join(" · ")
+  if (working.length === 0) return ["No working days"]
+  return working.map((run) => {
+    const days =
+      run.first === run.last ? WEEKDAY_SHORT[run.first] : `${WEEKDAY_SHORT[run.first]}–${WEEKDAY_SHORT[run.last]}`
+    return `${days} ${run.hours}`
+  })
+}
+
+export function formatWorkScheduleLine(schedule: WorkSchedule, timeFormat: TimeFormat): string {
+  return formatWorkScheduleRuns(schedule, timeFormat).join(", ")
 }
 
 export function WorkScheduleLine({ schedule }: { schedule: WorkSchedule }) {
-  return <>{formatWorkScheduleLine(schedule, useTimeFormat())}</>
+  return <MetaLine parts={formatWorkScheduleRuns(schedule, useTimeFormat())} />
 }

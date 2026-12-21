@@ -20,14 +20,14 @@ const avatarStyles: Record<Mentionable["type"], string> = {
   user: "bg-[hsl(200_70%_50%/0.15)] text-[hsl(200_70%_50%)]",
   persona: "bg-primary/15 text-primary",
   bot: "bg-green-500/15 text-green-600 dark:text-green-400",
-  broadcast: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
+  broadcast: "bg-foreground/10 text-foreground",
 }
 
 const typeLabelStyles: Record<Mentionable["type"], string> = {
   user: "text-[hsl(200_70%_50%)]",
   persona: "text-primary",
   bot: "text-green-600 dark:text-green-400",
-  broadcast: "text-orange-600 dark:text-orange-400",
+  broadcast: "text-foreground",
 }
 
 const typeLabels: Record<Mentionable["type"], string> = {
@@ -60,7 +60,7 @@ function MentionItem({ item }: { item: Mentionable }) {
           <span
             className={cn(
               "shrink-0 text-[11px]",
-              item.mentionOnly ? "text-amber-600 dark:text-amber-400" : typeLabelStyles[item.type]
+              item.mentionOnly ? "text-muted-foreground" : typeLabelStyles[item.type]
             )}
           >
             {item.mentionOnly ? "Mention only" : typeLabels[item.type]}

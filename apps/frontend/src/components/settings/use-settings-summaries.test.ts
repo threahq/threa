@@ -75,7 +75,7 @@ describe("summarizeSettings", () => {
     )
 
     expect({ notifications: pages.notifications, pause: values.pause, device: values["push-device"] }).toEqual({
-      notifications: "Push all · paused · quiet outside working hours · blocked on this device",
+      notifications: "Push all, paused, quiet outside working hours, blocked on this device",
       pause: "Notifications paused",
       device: "Blocked on this device",
     })
@@ -87,7 +87,7 @@ describe("summarizeSettings", () => {
       summarizeSettings(input({ preferences: prefs({ subagentModels }) })).values["subagent-models"]
 
     expect([value([]), value(["model-b"]), value(["model-gone"])]).toEqual([
-      "Workspace models · 2",
+      "Workspace models (2)",
       "1 model",
       "None allowed",
     ])
@@ -100,7 +100,7 @@ describe("summarizeSettings", () => {
       general({ level: "default", type: "thread", inheritedLevel: "muted" }),
       general({ level: "default", type: "channel", inheritedLevel: "mentions" }),
       general({ level: "everything", type: "thread", inheritedLevel: "muted" }),
-    ]).toEqual(["Notify: thread default · muted", "Notify: channel default · mentions only", "Notify: everything"])
+    ]).toEqual(["Notify: thread default (muted)", "Notify: channel default (mentions only)", "Notify: everything"])
   })
 })
 

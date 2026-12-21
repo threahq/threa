@@ -633,6 +633,7 @@ body {
   animation: spin 1.4s linear infinite;
 }
 .ad-chip-steps {
+  margin-left: 4px;
   color: hsl(var(--muted));
   font-variant-numeric: tabular-nums;
 }
@@ -705,28 +706,6 @@ body {
   color: hsl(var(--muted));
   white-space: nowrap;
 }
-.ad-pulse {
-  position: relative;
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: hsl(var(--ink-soft));
-}
-.ad-pulse::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: hsl(var(--ink-soft));
-  animation: ad-pulse 1.6s ease-out infinite;
-}
-@keyframes ad-pulse {
-  to {
-    transform: scale(2.6);
-    opacity: 0;
-  }
-}
 .ad-substep {
   min-width: 0;
   overflow: hidden;
@@ -744,6 +723,7 @@ body {
 }
 .ad-trace-count {
   flex-shrink: 0;
+  margin-left: 6px;
   font-variant-numeric: tabular-nums;
 }
 .ad.is-done .trace-icon-running {

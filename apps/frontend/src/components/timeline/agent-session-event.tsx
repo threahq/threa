@@ -9,6 +9,7 @@ import { SessionEffectGrid } from "./session-effect-grid"
 import { LiveSessionEffectGrid } from "./live-session-effect-grid"
 import { useAgentSessionActivity } from "@/stores/agent-activity-store"
 import { deriveSessionStatus, buildSessionStatusConfig, sessionEffectsFor } from "./agent-session-status"
+import { MetaLine } from "@/components/ui/meta-line"
 
 const REDIRECT_HINT_MS = 5000
 
@@ -109,29 +110,21 @@ export function AgentSessionEvent({
           )}
           {!showRedirectHint && showLiveSubstep && (
             <div className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[11px]">
-              <span aria-hidden className="relative inline-flex h-1.5 w-1.5 shrink-0">
-                <span className="absolute inset-0 rounded-full bg-gold opacity-60 animate-activity-pulse" />
-                <span className="relative inline-block h-1.5 w-1.5 rounded-full bg-gold" />
-              </span>
+              <span aria-hidden className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-gold" />
               <span
                 key={liveSubstep}
                 className="min-w-0 flex-1 truncate italic text-foreground/90 animate-in fade-in-50 duration-200"
               >
                 {liveSubstep}
               </span>
-              {config.subtitle && (
-                <>
-                  <span aria-hidden className="shrink-0 text-muted-foreground/40">
-                    ·
-                  </span>
-                  <span className="shrink-0 text-muted-foreground/70">{config.subtitle}</span>
-                </>
+              {config.subtitle.length > 0 && (
+                <MetaLine parts={config.subtitle} className="shrink-0 flex-nowrap pl-1.5 text-muted-foreground/70" />
               )}
             </div>
           )}
           {!showRedirectHint && !showLiveSubstep && (
             <div className="mt-0.5 min-w-0 truncate text-[11px] text-muted-foreground">
-              {config.subtitle || "\u00a0"}
+              {config.subtitle.length > 0 ? <MetaLine truncate parts={config.subtitle} /> : "\u00a0"}
             </div>
           )}
         </div>
@@ -145,7 +138,7 @@ export function AgentSessionEvent({
             {config.timestamp && (
               <RelativeTime date={config.timestamp} className="text-muted-foreground group-hover:hidden" />
             )}
-            <span className="text-primary hidden group-hover:inline">Show trace and sources →</span>
+            <span className="hidden font-medium text-primary group-hover:inline">Show trace and sources</span>
           </div>
         )}
       </Link>

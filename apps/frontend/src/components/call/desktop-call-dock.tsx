@@ -164,10 +164,7 @@ function SideRailView({ roster, users, workspaceId, connectedAt, captureError }:
           <AlertTriangle className="h-4 w-4" aria-hidden />
         </span>
       ) : (
-        <span
-          className={cn("h-2 w-2 shrink-0 rounded-full bg-primary", !REDUCED_MOTION && "animate-pulse")}
-          aria-hidden
-        />
+        <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
       )}
       <RailAvatars roster={roster} users={users} workspaceId={workspaceId} />
       <div className="mt-auto flex flex-col items-center gap-1">

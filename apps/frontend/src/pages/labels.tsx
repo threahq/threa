@@ -150,7 +150,7 @@ function AddLabelDialog({
         <form onSubmit={handleCreate} className="flex min-h-0 flex-1 flex-col">
           <ResponsiveDialogBody className="space-y-5 py-4">
             {!isOnline && (
-              <div className="rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+              <div className="rounded-md bg-muted px-3 py-2 text-sm text-foreground">
                 You're offline. Labels need a live connection.
               </div>
             )}

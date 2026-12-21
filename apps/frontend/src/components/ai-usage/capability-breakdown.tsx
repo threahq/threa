@@ -139,7 +139,7 @@ export function CapabilityBreakdown({
   }
 
   return (
-    <UsageSection label="By capability" title="Where the cost comes from">
+    <UsageSection title="Where the cost comes from">
       <div className="space-y-5">
         {groups.length === 0 ? (
           <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">

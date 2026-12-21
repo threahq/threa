@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react"
-import { Sparkles } from "lucide-react"
+import { RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { StreamTypes } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -109,7 +109,7 @@ export function DocTitle({ workspaceId, docId, canWrite, onSubmit, className }: 
               disabled={regeneration.isPending}
               onClick={() => void regeneration.regenerate().catch(() => undefined)}
             >
-              <Sparkles />
+              <RefreshCw />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top">Regenerate title</TooltipContent>

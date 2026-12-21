@@ -130,14 +130,6 @@ export default {
             backgroundColor: "transparent",
           },
         },
-        "activity-pulse": {
-          "0%, 100%": {
-            opacity: "1",
-          },
-          "50%": {
-            opacity: "0.4",
-          },
-        },
         "indeterminate-progress": {
           "0%": {
             transform: "translateX(-100%)",
@@ -193,7 +185,6 @@ export default {
         "fade-in-delayed": "fade-in 0.2s ease-out 0.5s forwards",
         "highlight-flash": "highlight-flash 2s ease-out forwards",
         "new-message-fade": "new-message-fade 2s ease-out forwards",
-        "activity-pulse": "activity-pulse 2s ease-in-out infinite",
         "indeterminate-progress": "indeterminate-progress 1.5s ease-in-out infinite",
         "topbar-shimmer": "topbar-shimmer 2s ease-in-out infinite",
         "ariadne-breathe": "ariadne-breathe 2s ease-in-out infinite",

@@ -3,18 +3,6 @@ import { Link, useParams } from "react-router-dom"
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import {
-  Ban,
-  Building2,
-  Check,
-  CloudOff,
-  Hourglass,
-  Link2,
-  Link2Off,
-  SearchX,
-  Unlink,
-  type LucideIcon,
-} from "lucide-react"
-import {
   StreamConnectionErrorCodes,
   StreamConnectionStates,
   StreamTypes,
@@ -26,7 +14,7 @@ import {
 } from "@threahq/types"
 import { ApiError } from "@/api/client"
 import { streamConnectionsApi } from "@/api/stream-connections"
-import { HaloIcon, StandalonePage } from "@/components/standalone-page"
+import { StandalonePage } from "@/components/standalone-page"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -40,35 +28,29 @@ import { workspaceIconUrls } from "@/lib/workspace-icons"
 import { streamLabel } from "@/lib/streams"
 
 const LINK_CLASS = "inline-flex h-11 items-center px-4 text-sm text-foreground underline-offset-4 hover:underline"
-const FIELD_LABEL_CLASS = "text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground"
 
 const LOOKUP_ERROR_COPY = {
   [StreamConnectionErrorCodes.NOT_FOUND]: {
     title: "Invite not found",
     body: "This link is wrong or no longer exists. Ask the channel's admin for a new one.",
-    icon: SearchX,
   },
   [StreamConnectionErrorCodes.REVOKED]: {
     title: "Invite revoked",
     body: "The channel's admin revoked this link. Ask them for a new one.",
-    icon: Ban,
   },
   [StreamConnectionErrorCodes.EXPIRED]: {
     title: "Invite expired",
     body: "Ask the channel's admin for a new link.",
-    icon: Hourglass,
   },
   [StreamConnectionErrorCodes.ALREADY_ACCEPTED]: {
     title: "Invite already used",
     body: "Another workspace accepted this link. Ask the channel's admin for a new one.",
-    icon: Link2Off,
   },
   [StreamConnectionErrorCodes.NOT_SHAREABLE]: {
     title: "Channel no longer shared",
     body: "The host stopped sharing this channel. Ask the channel's admin about it.",
-    icon: Unlink,
   },
-} satisfies Partial<Record<StreamConnectionErrorCode, { title: string; body: string; icon: LucideIcon }>>
+} satisfies Partial<Record<StreamConnectionErrorCode, { title: string; body: string }>>
 
 type LookupErrorCode = keyof typeof LOOKUP_ERROR_COPY
 
@@ -171,11 +153,8 @@ export function StreamConnectionAcceptPage() {
         (user ? (
           <SignedInAccept token={token} />
         ) : (
-          <StatusScreen icon={Link2} tone="primary" title="Sign in to connect a shared channel">
-            <Button
-              className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]"
-              onClick={() => login(`/connections/${encodeURIComponent(token)}`)}
-            >
+          <StatusScreen title="Sign in to connect a shared channel">
+            <Button size="lg" className="w-full" onClick={() => login(`/connections/${encodeURIComponent(token)}`)}>
               Sign in
             </Button>
           </StatusScreen>
@@ -209,7 +188,7 @@ function SignedInAccept({ token }: { token: string }) {
   if (deadCode) {
     const copy = LOOKUP_ERROR_COPY[deadCode]
     return (
-      <StatusScreen icon={copy.icon} title={copy.title}>
+      <StatusScreen title={copy.title}>
         <p className="text-sm text-muted-foreground">{copy.body}</p>
         <OpenThreaLink />
       </StatusScreen>
@@ -219,7 +198,7 @@ function SignedInAccept({ token }: { token: string }) {
   const data = lookup.data
   if (data === undefined) {
     return (
-      <StatusScreen icon={isHostUnavailable(lookup.error) ? CloudOff : SearchX} title="Couldn't load this invite">
+      <StatusScreen title="Couldn't load this invite">
         {isHostUnavailable(lookup.error) && <p className="text-sm text-muted-foreground">{HOST_UNAVAILABLE_BODY}</p>}
         <Button variant="outline" className="h-11 w-full" onClick={() => void lookup.refetch()}>
           Try again
@@ -240,7 +219,7 @@ function SignedInAccept({ token }: { token: string }) {
 
   if (workspaces === undefined) {
     return (
-      <StatusScreen icon={SearchX} title="Couldn't load your workspaces">
+      <StatusScreen title="Couldn't load your workspaces">
         <Button variant="outline" className="h-11 w-full" onClick={() => void refetchWorkspaces()}>
           Try again
         </Button>
@@ -250,7 +229,7 @@ function SignedInAccept({ token }: { token: string }) {
 
   if (workspaces.length === 0) {
     return (
-      <StatusScreen icon={Building2} title="You don't have a workspace yet">
+      <StatusScreen title="You don't have a workspace yet">
         <p className="text-sm text-muted-foreground">Create one, then open this invite again.</p>
         <Link to="/workspaces" className={LINK_CLASS}>
           Create a workspace
@@ -263,7 +242,7 @@ function SignedInAccept({ token }: { token: string }) {
   const acceptable = candidates.filter((_, i) => canAccept[i]?.data !== false)
   if (acceptable.length === 0) {
     return (
-      <StatusScreen icon={SearchX} title="No other workspace to connect">
+      <StatusScreen title="No other workspace to connect">
         <p className="text-sm text-muted-foreground">
           Accept from a workspace that isn't in this channel yet, where you're an admin and shared channels are turned
           on.
@@ -300,7 +279,6 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
   return (
     <div className="w-full space-y-8">
       <div className="flex flex-col items-center gap-3 text-center">
-        <HaloIcon icon={Link2} tone="primary" />
         <h1 className="text-2xl font-medium leading-tight">
           <span className="text-primary">{channel}</span> from{" "}
           {lookup.hostWorkspaceIconKey ? (
@@ -335,9 +313,7 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
         }}
       >
         <div className="space-y-2">
-          <Label htmlFor="accept-workspace" className={FIELD_LABEL_CLASS}>
-            Workspace
-          </Label>
+          <Label htmlFor="accept-workspace">Workspace</Label>
           <Select
             value={workspace?.id ?? ""}
             onValueChange={(id) => {
@@ -362,30 +338,22 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
           </Select>
         </div>
         <div className="space-y-2">
-          <Label id="accept-visibility" className={FIELD_LABEL_CLASS}>
-            Visibility
-          </Label>
-          <div role="group" aria-labelledby="accept-visibility">
-            <VisibilityPicker
-              value={visibility}
-              onChange={(next) => {
-                accept.reset()
-                setVisibility(next)
-              }}
-              disabled={accept.isPending}
-            />
-          </div>
+          <Label>Visibility</Label>
+          <VisibilityPicker
+            value={visibility}
+            onChange={(next) => {
+              accept.reset()
+              setVisibility(next)
+            }}
+            disabled={accept.isPending}
+          />
         </div>
         {acceptError && (
           <p role="alert" className="text-sm text-destructive">
             {acceptErrorMessage(acceptError)}
           </p>
         )}
-        <Button
-          type="submit"
-          className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]"
-          disabled={accept.isPending || !workspace}
-        >
+        <Button type="submit" size="lg" className="w-full" disabled={accept.isPending || !workspace}>
           {accept.isPending ? "Accepting…" : "Accept"}
         </Button>
       </form>
@@ -393,20 +361,9 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
   )
 }
 
-function StatusScreen({
-  icon,
-  tone,
-  title,
-  children,
-}: {
-  icon: LucideIcon
-  tone?: "primary"
-  title: ReactNode
-  children: ReactNode
-}) {
+function StatusScreen({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <div className="flex w-full flex-col items-center gap-4 text-center">
-      <HaloIcon icon={icon} tone={tone} />
       <h1 className="text-2xl font-medium leading-tight">{title}</h1>
       {children}
     </div>
@@ -424,8 +381,6 @@ function Connected({
 }) {
   return (
     <StatusScreen
-      icon={Check}
-      tone="primary"
       title={
         <>
           <span className="text-primary">{channel}</span> is shared with {workspaceName}

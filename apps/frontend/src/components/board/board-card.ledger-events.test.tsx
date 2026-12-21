@@ -257,7 +257,7 @@ describe("BoardCard ledger events", () => {
     mount()
 
     const summary = await screen.findByRole("button", { name: /3 events —/ })
-    expect(summary).toHaveTextContent("3 events — Memo: Alpha · Memo: Beta · Memo: Gamma")
+    expect(summary).toHaveTextContent("3 events — Memo: Alpha, Memo: Beta, Memo: Gamma")
     await userEvent.click(summary)
 
     const group = screen.getByRole("button", { name: "3 events" }).parentElement as HTMLElement
@@ -303,7 +303,7 @@ describe("BoardCard running agent sessions", () => {
     mount()
 
     expect(await screen.findByText("Ariadne is working…")).toBeInTheDocument()
-    expect(screen.getByText("3 steps • 0 messages sent")).toBeInTheDocument()
+    expect(screen.getByText("0 messages sent").parentElement).toHaveTextContent("3 steps 0 messages sent")
   })
 
   it("does not light the chip for a sibling conversation's session on the same stream", async () => {

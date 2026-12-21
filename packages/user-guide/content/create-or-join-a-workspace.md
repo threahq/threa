@@ -36,11 +36,11 @@ An invite link points to a `/join/` page. It shows "You're invited to" followed 
 
 Other states you may see:
 
-- **Already a member**: your email already belongs to the workspace. Select **Sign in** to continue.
+- **You're already in**: your email already belongs to the workspace. Select **Sign in** to continue.
 - **Invitation not found**, **Invitation revoked**, **Invitation expired**, **Invite link already used** or **Invitation link is full**: the link no longer works. Ask for a new one.
 - **Link is busy**: the link has too many pending join requests. Try again in a little while.
 - **Invitations unavailable**: try again in a minute.
 
-Except for **Already a member**, each of these pages has a **Sign in instead** button for people who already have an account.
+Except for **You're already in**, each of these pages has a **Sign in instead** button for people who already have an account.
 
 To create invitations yourself, see [Members, invitations and roles](/guide/members-invitations-and-roles).

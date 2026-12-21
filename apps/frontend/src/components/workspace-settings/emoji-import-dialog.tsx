@@ -672,7 +672,7 @@ function ImportProgress({ items, foundCount }: { items: EmojiImportItem[] | null
   if (done) {
     status = [left > 0 && `${left} ${left === 1 ? "image" : "images"}`, unchanged > 0 && `${unchanged} unchanged`]
       .filter(Boolean)
-      .join(" · ")
+      .join(", ")
   }
   return (
     <div className={cn(BODY_INSET, "space-y-1.5 pb-2")}>
