@@ -429,6 +429,7 @@ const ANTHROPIC_PRICES: Record<string, TokenPrice> = {
 }
 
 const SUBQ_PRICES: Record<string, TokenPrice> = {
+  "subq-savant-1.5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.1 },
   "subq-savant-1.4": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.1 },
 }
 

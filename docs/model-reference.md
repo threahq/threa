@@ -43,6 +43,7 @@ curl -s https://openrouter.ai/api/v1/models -H "Authorization: Bearer $OPENROUTE
 | `google/gemini-4-carbon`        | $4.00  | $20.00 | $0.20      | $0.375      | 1M      |
 | `google/gemini-4-argon`         | $4.00  | $20.00 | $0.20      | $0.375      | 1M      |
 | `openai/text-embedding-3-small` | $0.02  | —      | —          | —           | —       |
+| `subq/subq-savant-1.5`          | $0.10  | $0.50  | $0.01      | $0.10       | 4M      |
 | `subq/subq-savant-1.4`          | $0.10  | $0.50  | $0.01      | $0.10       | 4M      |
 
 `packages/agent-runtime/src/ai/models.yaml` is the inference registry (capabilities, single-region models); its header owns the scope. [Decision Models](#decision-models) sit outside it.
@@ -66,7 +67,7 @@ curl -s https://openrouter.ai/api/v1/models -H "Authorization: Bearer $OPENROUTE
 
 ## Model Format
 
-A **model id** names a model, not a provider: `lab/model`, for example `anthropic/claude-haiku-5.5`, `subq/subq-savant-1.4` or `elevenlabs/scribe-v2-realtime`. Stored data (persona models, overrides, workspace and user preferences, voice sessions, usage records) and every user choice hold model ids.
+A **model id** names a model, not a provider: `lab/model`, for example `anthropic/claude-haiku-5.5`, `subq/subq-savant-1.5` or `elevenlabs/scribe-v2-realtime`. Stored data (persona models, overrides, workspace and user preferences, voice sessions, usage records) and every user choice hold model ids.
 
 A **route** says where to run a model: `provider:providerModelId`, for example `anthropic:claude-haiku-5-5` or `openrouter:anthropic/claude-haiku-5.5`. `models.yaml` keys each model by its model id and lists its routes. A model's OpenRouter route equals its model id (`openrouter:anthropic/claude-haiku-5.5` runs `anthropic/claude-haiku-5.5`); the registry rejects a file that breaks this. Provider ids can differ from the model id in spelling: Anthropic uses hyphens where OpenRouter uses dots (`claude-haiku-5-5`, not `claude-haiku-5.5`).
 
@@ -436,6 +437,22 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
+### subq/subq-savant-1.5
+
+**Name:** SubQ Savant 1.5
+
+**Description:** SubQ's checkpoint after 1.4, released 2026-12-21, with stronger coding, tool calling and long-horizon task completion. Same API, 4M context and list price as 1.4. Single-region, offered under the same conditions as 1.4. SubQ's docs label it early access.
+
+**Pricing:** as 1.4. The table holds list rates. SubQ bills half of them until 2026-12-27, so recorded cost overstates spend until then.
+
+**When to use:** explicit selection only. No production component defaults to it. No Threa eval has run against it; the 1.4 results below are the closest evidence.
+
+**Use instead of:** `subq/subq-savant-1.4`.
+
+**Notes:** as 1.4. SubQ also accepts image input on 1.5; Threa registers it text-only, as it does 1.4, until that path is tried.
+
+---
+
 ### subq/subq-savant-1.4
 
 **Name:** SubQ Savant 1.4
@@ -444,7 +461,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Pricing:** flat at any prompt length; reasoning tokens bill as output. SubQ returns token counts without a dollar amount, so `createAI` prices usage from `SUBQ_PRICES` (`packages/agent-runtime/src/ai/ai.ts`).
 
-**When to use:** explicit selection only, as a persona's main model. No production component defaults to it. Offered in the subagent catalog, off by default, so a workspace can allow it for delegation and escalation. Evaluated 2026-11-21 to 2026-11-22 on GroupMemBench Technology (213 questions, Sonnet 5.5 as judge). Re-asking with identical settings flipped about 20% of individual verdicts, so a gap under about 13 of 213 is not established.
+**When to use:** superseded by `subq/subq-savant-1.5`; it stays selectable and keeps working. No production component defaults to it. Offered in the subagent catalog, off by default, so a workspace can allow it for delegation and escalation. Evaluated 2026-11-21 to 2026-11-22 on GroupMemBench Technology (213 questions, Sonnet 5.5 as judge). Re-asking with identical settings flipped about 20% of individual verdicts, so a gap under about 13 of 213 is not established.
 
 - Planner, researcher and companion on one model: Savant 118 and 115 across two passes, Sonnet 5.5 106, Haiku 5.5 95. Answer cost for the 213 questions was $1.19, $28.23 and $1.42.
 - Only Ariadne's model swapped, the shape production runs: Savant 107, Haiku 5.5 100 (p ≈ 0.44). Savant lost 11 sessions to a quoting bug fixed since (#2999) and 1 to a timeout; on the 201 questions it answered, Haiku 5.5 scored 93.
