@@ -290,8 +290,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --chart-4: 222 3% 70%;
     --chart-5: 222 3% 82%;
 
-    --activity-people: 200 60% 50%;
-
     --conversation-1: 217 60% 47%;
     --conversation-2: 152 45% 36%;
     --conversation-3: 268 45% 56%;
@@ -364,8 +362,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --chart-3: 227 3% 52%;
     --chart-4: 227 3% 38%;
     --chart-5: 227 3% 28%;
-
-    --activity-people: 200 60% 50%;
 
     --conversation-1: 217 65% 64%;
     --conversation-2: 152 40% 54%;

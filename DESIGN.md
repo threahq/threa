@@ -31,7 +31,7 @@ cold near-white canvas (`--background`), ink text (`--foreground`), and ink
 toggles, progress, links. Gold (`--gold`, `38 65% 50%`) is rare on purpose.
 It marks only the main action (primary buttons, send, a board's New card,
 search Apply, joining a call) and the agent (working dots, the agent message
-highlight, the avatar ring, the AI urgency strip), plus the brand mark. If
+highlight, the avatar ring), plus the brand mark. If
 gold shows up anywhere else, it has lost its meaning. There is no blue
 "info" or green "success" in the token system; the few hard-coded accents
 (`URGENCY_COLORS`, trace step hues) are signals
@@ -77,8 +77,16 @@ already exists, keep or stash the old text; never silently replace it.
 Slack loses a half-written message composed from its share sheet. That is
 the failure this rule exists to prevent.
 
+**No urgency strips.** Rows never get a coloured bar or glow on their edge to
+say how urgent they are: not in the sidebar, the Activity feed, the quick
+switcher or anywhere new. They have been removed more than once (the sidebar
+in #2000, then Activity and the quick switcher) and kept coming back from
+stale docs. Unread is title weight, a count or mention badge, the unread dot,
+ordering, and the Unread section. If a design calls for an urgency strip, the
+answer is no.
+
 **Build with the system, not around it.** Tokens live in `index.css`.
-Sidebar urgency colors live in `sidebar/config.ts`. Step colors live in
+Unread dot colours live in `sidebar/config.ts`. Step colors live in
 `step-config.ts`. Actor theming lives in `ACTOR_ROW_THEME`. When you need a
 new variant, _extend the config_ and let every consumer pick it up — do not
 hand-roll a one-off color or icon at the call site. Drift is the failure
@@ -216,23 +224,12 @@ The phone's system bar (`theme-color`) is the page colour of the theme in
 use; `applyPreferencesToDOM` keeps it in step when the user's theme differs
 from the OS.
 
-`--activity-people: 200 60% 50%` — used by sidebar urgency strip for human-activity rows.
-
 ### 2.2 Hard-coded accent colors
 
 A small set of colors live as literal HSL strings outside the token system,
 because they carry semantic meaning the token system doesn't express:
 
-**Sidebar urgency strip** — `apps/frontend/src/components/layout/sidebar/config.ts`:
-
-```ts
-URGENCY_COLORS = {
-  mentions: "hsl(0 90% 55%)", // red
-  activity: "hsl(210 100% 55%)", // blue
-  quiet: "transparent", // hidden
-  ai: "hsl(var(--gold))", // the agent's gold
-}
-```
+**Unread dot colours** — `URGENCY_COLORS` in `apps/frontend/src/components/layout/sidebar/config.ts` colours the Activity feed's unread dot and its mention badge: red for mentions, gold for the agent, green for bots, blue for other activity. The same levels order streams in the sidebar and quick switcher. They never draw a strip (§0).
 
 **Stream-type badges** — same file. `BADGE_CONFIG` owns each type's badge colour; the glyph comes from `STREAM_ICONS` in `apps/frontend/src/lib/stream-visuals.ts`, the one owner of stream-type icons and tiles (`streamTypeIcon`, `streamTypeVisual`).
 
@@ -422,7 +419,7 @@ From the file's own comment:
 - **preview** — user-defined width, positioned `absolute`, doesn't push content (hover state).
 - **pinned** — user-defined width, positioned normally, pushes content.
 
-`useSidebar()` exposes `state`, `width`, `isMobile`, `isResizing`, `urgencyBlocks`, plus `setHovering`, `collapse`, `showPreview`, `startResizing`, `stopResizing`, `setWidth`, and `togglePinned`.
+`useSidebar()` exposes `state`, `width`, `isMobile`, `isResizing`, plus `setHovering`, `collapse`, `showPreview`, `startResizing`, `stopResizing`, `setWidth`, and `togglePinned`.
 
 ### 5.2 Resize / swipe
 
@@ -481,7 +478,7 @@ Folder: `apps/frontend/src/components/layout/sidebar/`. Public entry: `sidebar.t
 
 `stream-item.tsx`. Key facts:
 
-- **`UrgencyStrip`** is a `w-1` (1px-equivalent at 4px Tailwind unit) per-row left bar with `rounded-l-control`, color from `URGENCY_COLORS[urgency]`. Quiet rows render `transparent` (the row still has the strip slot — there is no separate gutter column). Color transitions on a 300ms `transition-colors`.
+- **No urgency strip or glow.** Unread shows as title weight, the mention badge, urgency ordering and the Unread section (§0).
 - **Avatar slot**: 32×32, shaped by the avatar's subject (§3). Thread-of-DM rows use a special composition: thread icon as main content with the user avatar as a 14px badge overlay in the top-left.
 - **Active row**: `bg-primary/10`.
 - **Unread row**: `bg-primary/5` (hover `bg-primary/10`).
@@ -502,7 +499,6 @@ no separate "see all" route.
 - `sidebar-footer.tsx` — settings, AI usage, app status, admin portal, and account actions.
 - `quick-links.tsx` — top-level nav (Drafts, Saved, Scheduled, Threads, Activity, Memory, Files).
 - `scratchpad-item.tsx` — scratchpad-specific row variant.
-- `use-urgency-tracking.ts` — drives `urgencyBlocks` exposed by `useSidebar()`.
 
 ---
 

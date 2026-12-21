@@ -205,12 +205,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       })
 
     const sortedStreams = enriched.sort((a, b) => compareStreamEntries(a, b, { isSearching, mode: "recency" }))
-    const toStreamItem = ({
-      stream,
-      unreadCount,
-      mentionCount,
-      urgency,
-    }: (typeof enriched)[number]): QuickSwitcherItem => {
+    const toStreamItem = ({ stream, unreadCount, mentionCount }: (typeof enriched)[number]): QuickSwitcherItem => {
       const asideHost = stream.type === StreamTypes.ASIDE ? stream.parentStreamId : null
       const href = `/w/${workspaceId}/s/${asideHost ?? stream.id}`
       const isArchived = stream.archivedAt != null
@@ -248,7 +243,6 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
           }
           if (!pick(asideHost ?? stream.id)) navigate(href)
         },
-        urgency,
         unreadCount,
         mentionCount,
       }

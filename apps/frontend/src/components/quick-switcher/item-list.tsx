@@ -7,7 +7,6 @@ import { MentionIndicator } from "@/components/mention-indicator"
 import { EmojiText } from "@/components/workspace-emoji"
 import { useLongPress } from "@/hooks/use-long-press"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
-import { URGENCY_COLORS } from "@/components/layout/sidebar/config"
 import type { QuickSwitcherItem } from "./types"
 
 export interface ItemListSelection {
@@ -212,8 +211,6 @@ function ItemRow({
   const iconFallback = Icon ? <Icon className="h-3.5 w-3.5 opacity-60" /> : item.label.slice(0, 1).toUpperCase()
 
   const hasUnread = (item.unreadCount ?? 0) > 0
-  const urgency = item.urgency ?? "quiet"
-  const showUrgencyStrip = urgency !== "quiet"
 
   let leadingVisual: React.ReactNode = null
   if (selectionEnabled) {
@@ -231,12 +228,6 @@ function ItemRow({
 
   const itemContent = (
     <>
-      {showUrgencyStrip && (
-        <div
-          className="w-1 flex-shrink-0 rounded-l-control transition-colors duration-300"
-          style={{ backgroundColor: URGENCY_COLORS[urgency] }}
-        />
-      )}
       <div className="flex items-center gap-3 flex-1 min-w-0 px-3 py-3">
         {leadingVisual}
         <div className="flex flex-col flex-1 min-w-0">
