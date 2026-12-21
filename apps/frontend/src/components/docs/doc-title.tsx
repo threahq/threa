@@ -1,8 +1,9 @@
-import { useRef, useState, type KeyboardEvent } from "react"
+import { useState } from "react"
 import { RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { StreamTypes } from "@threahq/types"
 import { Button } from "@/components/ui/button"
+import { InlineEdit } from "@/components/ui/inline-edit"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useRenameStream } from "@/hooks/use-rename-stream"
 import { isProtectedRegenerableTitle, useRegenerateTitle } from "@/hooks/use-regenerate-title"
@@ -30,11 +31,10 @@ interface DocTitleProps {
 
 export function DocTitle({ workspaceId, docId, canWrite, onSubmit, className }: DocTitleProps) {
   const stream = useStreamFromStore(workspaceId, docId, pickTitle)
-  const { rename, isPending } = useRenameStream(workspaceId, docId)
+  const { rename } = useRenameStream(workspaceId, docId)
   const current = stream?.displayName ?? ""
   const regeneration = useRegenerateTitle(workspaceId, { kind: "stream", stream: { id: docId }, currentTitle: current })
-  const [draft, setDraft] = useState<string | null>(null)
-  const discardOnBlurRef = useRef(false)
+  const [editing, setEditing] = useState(false)
 
   if (!stream) {
     return (
@@ -52,52 +52,30 @@ export function DocTitle({ workspaceId, docId, canWrite, onSubmit, className }: 
     )
   }
 
-  const commit = async () => {
-    if (discardOnBlurRef.current) {
-      discardOnBlurRef.current = false
-      setDraft(null)
-      return
-    }
-    const next = draft?.trim()
-    if (!next || next === current) {
-      setDraft(null)
-      return
-    }
+  const commit = async (next: string) => {
     try {
       await rename(next)
-    } catch {
+    } catch (error) {
       toast.error("Couldn't rename the doc")
-      return
-    }
-    setDraft(null)
-  }
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return
-    if (event.key === "Enter") {
-      event.preventDefault()
-      event.currentTarget.blur()
-      onSubmit()
-    } else if (event.key === "Escape") {
-      event.preventDefault()
-      discardOnBlurRef.current = true
-      event.currentTarget.blur()
+      throw error
     }
   }
 
   return (
     <div className={cn("flex items-start gap-2", className)}>
-      <input
-        aria-label="Doc title"
+      <InlineEdit
+        value={current}
+        editing={editing}
+        onEditingChange={setEditing}
+        onCommit={commit}
+        onEnter={onSubmit}
+        label="Doc title"
         placeholder={UNTITLED}
         maxLength={MAX_TITLE_LENGTH}
-        value={draft ?? current}
-        disabled={isPending}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => void commit()}
-        onKeyDown={onKeyDown}
-        className={cn(TITLE_CLASS, "min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground/60")}
-      />
+        className={cn(TITLE_CLASS, "-my-1")}
+      >
+        <h1 className={cn("min-w-0 truncate", !current && "text-muted-foreground")}>{current || UNTITLED}</h1>
+      </InlineEdit>
       {isProtectedRegenerableTitle(stream.displayName, stream.displayNameSource) && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -105,7 +83,7 @@ export function DocTitle({ workspaceId, docId, canWrite, onSubmit, className }: 
               variant="ghost"
               size="icon"
               aria-label="Regenerate title"
-              className="-my-0.5"
+              className="-my-0.5 ml-auto"
               disabled={regeneration.isPending}
               onClick={() => void regeneration.regenerate().catch(() => undefined)}
             >

@@ -51,9 +51,14 @@ describe("DocTitle", () => {
     )
   }
 
+  async function startEditing() {
+    await userEvent.click(screen.getByRole("heading", { level: 1 }))
+    return screen.getByRole("textbox", { name: "Doc title" }) as HTMLInputElement
+  }
+
   it("should rename and hand focus to the body when the writer presses Enter", async () => {
     renderTitle()
-    await userEvent.type(screen.getByRole("textbox", { name: "Doc title" }), "  Launch plan {Enter}")
+    await userEvent.type(await startEditing(), "  Launch plan {Enter}")
     expect({ renames: rename.mock.calls, submits: onSubmit.mock.calls.length }).toEqual({
       renames: [["Launch plan"]],
       submits: 1,
@@ -63,22 +68,21 @@ describe("DocTitle", () => {
   it("should restore the saved title when the writer presses Escape", async () => {
     withStream("Launch plan", "explicit")
     renderTitle()
-    const input = screen.getByRole("textbox", { name: "Doc title" })
-    await userEvent.type(input, " draft{Escape}")
+    await userEvent.type(await startEditing(), " draft{Escape}")
     expect({
       renames: rename.mock.calls,
-      value: (input as HTMLInputElement).value,
-      focused: document.activeElement === input,
-    }).toEqual({ renames: [], value: "Launch plan", focused: false })
+      heading: screen.getByRole("heading", { level: 1 }).textContent,
+      inputs: screen.queryAllByRole("textbox"),
+    }).toEqual({ renames: [], heading: "Launch plan", inputs: [] })
   })
 
   it("should report a failed rename and keep the typed title when the server rejects it", async () => {
     const error = vi.spyOn(toast, "error").mockReturnValue("")
     rename.mockRejectedValue(new Error("nope"))
     renderTitle()
-    const input = screen.getByRole("textbox", { name: "Doc title" })
+    const input = await startEditing()
     await userEvent.type(input, "Launch plan{Enter}")
-    expect({ errors: error.mock.calls, value: (input as HTMLInputElement).value }).toEqual({
+    expect({ errors: error.mock.calls, value: input.value }).toEqual({
       errors: [["Couldn't rename the doc"]],
       value: "Launch plan",
     })

@@ -572,7 +572,7 @@ export function StreamPane({
       value={currentDisplayedName}
       editing={isEditing}
       onEditingChange={setIsEditing}
-      onCommit={handleRename}
+      onCommit={(name) => void handleRename(name)}
       label="Scratchpad name"
       placeholder="Scratchpad name"
       canEdit={canRename}

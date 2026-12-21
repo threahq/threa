@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { InlineEdit } from "./inline-edit"
 
-function Title({ onCommit }: { onCommit: (value: string) => void }) {
+function Title({ onCommit }: { onCommit: (value: string) => void | Promise<void> }) {
   const [editing, setEditing] = useState(false)
   return (
     <>
@@ -52,6 +52,45 @@ describe("InlineEdit", () => {
 
     expect(onCommit).not.toHaveBeenCalled()
     expect(screen.getByRole("heading", { name: "Ideas" })).toBeInTheDocument()
+  })
+
+  it("starts editing from the keyboard through the pencil button", async () => {
+    const user = userEvent.setup()
+    render(<Title onCommit={vi.fn()} />)
+    await user.tab()
+    expect(screen.getByRole("button", { name: "Edit name" })).toHaveFocus()
+    await user.keyboard("{Enter}")
+
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus()
+  })
+
+  it("stays in editing with the typed name when saving fails", async () => {
+    const user = userEvent.setup()
+    render(<Title onCommit={() => Promise.reject(new Error("offline"))} />)
+    await user.click(screen.getByRole("heading", { name: "Ideas" }))
+    await user.type(screen.getByRole("textbox", { name: "Name" }), " v2{Enter}")
+
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ideas v2")
+  })
+
+  it("saves once and ignores edits while a save is in flight", async () => {
+    const user = userEvent.setup()
+    let resolve = () => {}
+    const onCommit = vi.fn(() => new Promise<void>((done) => (resolve = done)))
+    render(<Title onCommit={onCommit} />)
+    await user.click(screen.getByRole("heading", { name: "Ideas" }))
+    const input = screen.getByRole("textbox", { name: "Name" })
+    await user.type(input, " v2{Enter}")
+    await user.click(input)
+    await user.keyboard("{Escape}")
+    await user.click(screen.getByRole("button", { name: "Elsewhere" }))
+
+    expect({ calls: onCommit.mock.calls, readOnly: input.hasAttribute("readonly") }).toEqual({
+      calls: [["Ideas v2"]],
+      readOnly: true,
+    })
+    resolve()
+    expect(await screen.findByRole("heading", { name: "Ideas" })).toBeInTheDocument()
   })
 
   it("does not save an empty or unchanged name", async () => {

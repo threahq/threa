@@ -6,9 +6,11 @@ interface InlineEditProps extends Omit<ComponentProps<"div">, "children"> {
   value: string
   editing: boolean
   onEditingChange: (editing: boolean) => void
-  onCommit: (value: string) => void
+  onCommit: (value: string) => void | Promise<void>
+  onEnter?: () => void
   label: string
   placeholder?: string
+  maxLength?: number
   canEdit?: boolean
   suffix?: ReactNode
   children: ReactNode
@@ -21,8 +23,10 @@ export function InlineEdit({
   editing,
   onEditingChange,
   onCommit,
+  onEnter,
   label,
   placeholder,
+  maxLength,
   canEdit = true,
   suffix,
   children,
@@ -36,9 +40,11 @@ export function InlineEdit({
         value={value}
         label={label}
         placeholder={placeholder}
+        maxLength={maxLength}
         suffix={suffix}
         className={className}
         onCommit={onCommit}
+        onEnter={onEnter}
         onDone={() => onEditingChange(false)}
       />
     )
@@ -62,7 +68,15 @@ export function InlineEdit({
     >
       {children}
       {suffix}
-      {canEdit && <Pencil className="reveal-actions h-3.5 w-3.5 shrink-0 self-center" aria-hidden="true" />}
+      {canEdit && (
+        <button
+          type="button"
+          aria-label={`Edit ${label.toLowerCase()}`}
+          className="reveal-actions shrink-0 self-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
     </div>
   )
 }
@@ -71,28 +85,52 @@ interface InlineEditFieldProps {
   value: string
   label: string
   placeholder?: string
+  maxLength?: number
   suffix?: ReactNode
   className?: string
-  onCommit: (value: string) => void
+  onCommit: (value: string) => void | Promise<void>
+  onEnter?: () => void
   onDone: () => void
 }
 
-function InlineEditField({ value, label, placeholder, suffix, className, onCommit, onDone }: InlineEditFieldProps) {
+function InlineEditField({
+  value,
+  label,
+  placeholder,
+  maxLength,
+  suffix,
+  className,
+  onCommit,
+  onEnter,
+  onDone,
+}: InlineEditFieldProps) {
   const [draft, setDraft] = useState(value)
+  const [saving, setSaving] = useState(false)
   const discardRef = useRef(false)
 
-  const finish = () => {
-    onDone()
-    if (discardRef.current) return
+  const finish = async () => {
+    if (saving) return
     const next = draft.trim()
-    if (next && next !== value) onCommit(next)
+    if (discardRef.current || !next || next === value) {
+      onDone()
+      return
+    }
+    setSaving(true)
+    try {
+      await onCommit(next)
+    } catch {
+      setSaving(false)
+      return
+    }
+    onDone()
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return
+    if (saving || event.nativeEvent.isComposing) return
     if (event.key === "Enter") {
       event.preventDefault()
       event.currentTarget.blur()
+      onEnter?.()
     } else if (event.key === "Escape") {
       event.preventDefault()
       event.stopPropagation()
@@ -111,11 +149,13 @@ function InlineEditField({ value, label, placeholder, suffix, className, onCommi
           aria-label={label}
           value={draft}
           placeholder={placeholder}
+          maxLength={maxLength}
+          readOnly={saving}
           size={1}
           autoFocus
           onFocus={(event) => event.currentTarget.select()}
           onChange={(event) => setDraft(event.target.value)}
-          onBlur={finish}
+          onBlur={() => void finish()}
           onKeyDown={handleKeyDown}
           style={{ font: "inherit", letterSpacing: "inherit" }}
           className="col-start-1 row-start-1 w-full min-w-0 border-0 bg-transparent p-0 outline-none placeholder:text-muted-foreground"
