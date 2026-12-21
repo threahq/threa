@@ -449,7 +449,7 @@ export const markdownComponents: Components = {
   ),
 
   code: ({ children }) => (
-    <code className="bg-muted px-1.5 py-0.5 rounded text-sm font-mono break-all">{children}</code>
+    <code className="bg-muted px-1.5 py-0.5 rounded-inline text-sm font-mono break-all">{children}</code>
   ),
 
   pre: ({ children }) => {

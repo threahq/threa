@@ -185,7 +185,7 @@ function ReactionRow({
         <AllReactionsPopover reactions={reactions} workspaceId={workspaceId}>
           <button
             type="button"
-            className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md px-1 text-xs tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-control px-1 text-xs tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             +{overflowCount}
           </button>
@@ -200,7 +200,7 @@ function ReactionRow({
         trigger={
           <button
             type="button"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             aria-label="Add reaction"
           >
             <SmilePlus className="h-4 w-4" />
@@ -232,7 +232,7 @@ export const ReactionPill = forwardRef<
       ref={ref}
       type="button"
       className={cn(
-        "reveal-host relative inline-flex min-h-8 min-w-8 items-center justify-center gap-0.5 rounded-md px-1 transition-colors",
+        "reveal-host relative inline-flex min-h-8 min-w-8 items-center justify-center gap-0.5 rounded-control px-1 transition-colors",
         onToggle ? "hover:bg-muted" : "cursor-default"
       )}
       onClick={onToggle}

@@ -4,14 +4,14 @@ import { useCoarsePointer } from "@/hooks/use-pointer"
 import { cn } from "@/lib/utils"
 
 const PILL_SKIN =
-  "pointer-events-auto rounded-button border border-border bg-background text-[13px] font-medium text-foreground shadow-sm"
+  "pointer-events-auto rounded-control border border-border bg-background text-[13px] font-medium text-foreground shadow-sm"
 const FOCUS_RING = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 const SOLO_PILL = cn(PILL_SKIN, FOCUS_RING, "flex items-center transition-colors hover:bg-muted")
 const LABEL_PILL = cn(
   SOLO_PILL,
   "gap-[7px] h-8 px-[11px] [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:px-3.5"
 )
-const INSET_SEGMENT = cn(FOCUS_RING, "my-[3px] flex h-6 items-center rounded-[7px] transition-colors hover:bg-muted")
+const INSET_SEGMENT = cn(FOCUS_RING, "my-[3px] flex h-6 items-center rounded-inline transition-colors hover:bg-muted")
 
 const ARROW_ICON = { size: 10, viewBox: "4 4 16 16", strokeWidth: 2.2 } as const
 const X_ICON = { size: 9, viewBox: "5 5 14 14", strokeWidth: 2.2 } as const

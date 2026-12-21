@@ -202,7 +202,7 @@ function TraceHeader({
             </SelectContent>
           </Select>
         )}
-        <ResponsiveDialogClose className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors">
+        <ResponsiveDialogClose className="w-8 h-8 rounded-control flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors">
           <X className="w-5 h-5" />
           <span className="sr-only">Close</span>
         </ResponsiveDialogClose>

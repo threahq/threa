@@ -58,7 +58,7 @@ function ProfileCallButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span tabIndex={0} className="inline-flex rounded-md">
+        <span tabIndex={0} className="inline-flex rounded-control">
           {button}
         </span>
       </TooltipTrigger>
@@ -115,9 +115,9 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody className="space-y-4 pb-6">
           <div className="flex flex-col items-center gap-3 pt-2">
-            <Avatar className="h-24 w-24 rounded-2xl">
+            <Avatar className="h-24 w-24 rounded-sheet">
               {avatarUrl && <AvatarImage src={avatarUrl} alt={user.name} />}
-              <AvatarFallback className="text-2xl bg-muted text-foreground rounded-2xl">
+              <AvatarFallback className="text-2xl bg-muted text-foreground rounded-sheet">
                 {getInitials(user.name)}
               </AvatarFallback>
             </Avatar>

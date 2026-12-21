@@ -119,7 +119,7 @@ function QuickActionButton({ action, onClose }: { action: StreamSheetQuickAction
         onClose()
         action.onSelect()
       }}
-      className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-foreground transition-colors active:bg-muted/80"
+      className="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-control px-1 py-2 text-foreground transition-colors active:bg-muted/80"
     >
       <span className="relative" aria-hidden="true">
         <Icon className="h-5 w-5" />

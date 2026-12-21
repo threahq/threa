@@ -127,7 +127,7 @@ function SquareHeader({
           type="button"
           aria-label="Minimize call"
           onClick={onMinimize}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <Minimize2 className="h-4 w-4" />
         </button>
@@ -208,7 +208,7 @@ function MinimizedBar({
       data-minimized="true"
       {...{ [CALL_SURFACE_PROTECTED_ATTR]: "" }}
       style={{ left: `${pos.x}px`, top: `${pos.y}px`, width: `${MINIMIZED_SIZE.width}px` }}
-      className="pointer-events-auto fixed z-50 flex items-center gap-1 rounded-xl border bg-background p-1.5 shadow-xl"
+      className="pointer-events-auto fixed z-50 flex items-center gap-1 rounded-surface border bg-background p-1.5 shadow-xl"
     >
       <Button
         type="button"
@@ -457,7 +457,7 @@ export function FloatingCallSquare({
       data-testid="floating-call-square"
       data-minimized="false"
       style={{ left: `${pos.x}px`, top: `${pos.y}px`, width: `${SQUARE_WIDTH}px` }}
-      className="pointer-events-auto fixed z-50 flex min-h-[260px] max-h-[70vh] flex-col overflow-hidden rounded-lg border bg-background shadow-xl"
+      className="pointer-events-auto fixed z-50 flex min-h-[260px] max-h-[70vh] flex-col overflow-hidden rounded-surface border bg-background shadow-xl"
     >
       <SquareHeader
         title={title}

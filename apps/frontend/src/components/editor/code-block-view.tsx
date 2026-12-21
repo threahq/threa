@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 type CodeLanguageOption = (typeof CODE_LANGUAGES_BY_LABEL)[number]
 
 const CHIP_CLASS =
-  "inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium leading-none text-muted-foreground"
+  "inline-flex items-center gap-1 rounded-inline px-1 py-0.5 text-[11px] font-medium leading-none text-muted-foreground"
 
 function useEditorEditable(editor: Editor): boolean {
   const subscribe = useCallback(

@@ -84,7 +84,7 @@ export function BudgetControlsPanel({
     <UsageSection title="Budget & guardrails">
       <div className="space-y-6">
         {budget?.operatorAiDisabled && (
-          <p className="rounded-md bg-destructive/10 p-3 text-xs text-destructive">
+          <p className="rounded-control bg-destructive/10 p-3 text-xs text-destructive">
             Threa has turned AI off for this workspace.
           </p>
         )}

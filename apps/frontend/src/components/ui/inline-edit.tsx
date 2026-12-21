@@ -16,7 +16,7 @@ interface InlineEditProps extends Omit<ComponentProps<"div">, "children"> {
   children: ReactNode
 }
 
-const box = "-ml-2 inline-flex min-w-0 items-baseline gap-1 rounded-md px-2 py-1 transition-colors"
+const box = "-ml-2 inline-flex min-w-0 items-baseline gap-1 rounded-control px-2 py-1 transition-colors"
 
 export function InlineEdit({
   value,
@@ -72,7 +72,7 @@ export function InlineEdit({
         <button
           type="button"
           aria-label={`Edit ${label.toLowerCase()}`}
-          className="reveal-actions shrink-0 self-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="reveal-actions shrink-0 self-center rounded-inline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           <EditIcon className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

@@ -124,7 +124,7 @@ export function ContextSkeleton() {
     <div className="flex flex-col gap-2 p-1">
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-3 px-2 py-2">
-          <Skeleton className="size-10 shrink-0 rounded-md" />
+          <Skeleton className="size-10 shrink-0 rounded-control" />
           <div className="flex-1 space-y-1.5">
             <Skeleton className="h-3.5 w-2/3" />
             <Skeleton className="h-3 w-1/3" />
@@ -168,7 +168,7 @@ function DayMarkerJump({ label, day, onJumpToDate }: { label: string; day: Date;
         <button
           type="button"
           aria-label={`Jump to a date — showing ${label}`}
-          className="group flex w-full items-center rounded-md py-2 text-left transition-colors hover:bg-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group flex w-full items-center rounded-control py-2 text-left transition-colors hover:bg-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <TimelineDayMarker label={label} />
           <ChevronDown className="ml-1 size-3 shrink-0 text-muted-foreground opacity-60" aria-hidden />

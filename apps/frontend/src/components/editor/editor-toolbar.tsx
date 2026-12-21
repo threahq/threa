@@ -326,7 +326,7 @@ export function EditorToolbar({
             initialUrl={linkEditorSnapshot?.initialUrl}
             selectionRange={linkEditorSnapshot?.selectionRange}
             onClose={() => onLinkPopoverOpenChange?.(false)}
-            className="rounded-md border bg-popover p-2 shadow-md mb-1"
+            className="rounded-surface border bg-popover p-2 shadow-md mb-1"
           />
         )}
         <div
@@ -382,19 +382,19 @@ export function EditorToolbar({
             initialUrl={linkEditorSnapshot?.initialUrl}
             selectionRange={linkEditorSnapshot?.selectionRange}
             onClose={() => onLinkPopoverOpenChange?.(false)}
-            className="rounded-md border bg-popover p-2 shadow-md animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
+            className="rounded-surface border bg-popover p-2 shadow-md animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
           />
         )}
         <div className="relative">
           <div
             className={cn(
-              "flex items-center gap-0.5 rounded-md border bg-popover p-1 shadow-md overflow-x-auto scrollbar-none",
+              "flex items-center gap-0.5 rounded-surface border bg-popover p-1 shadow-md overflow-x-auto scrollbar-none",
               "animate-in fade-in-0 zoom-in-95 duration-150"
             )}
           >
             {buttons}
           </div>
-          <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 rounded-r-md bg-gradient-to-l from-popover to-transparent" />
+          <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 rounded-r-control bg-gradient-to-l from-popover to-transparent" />
         </div>
       </div>
     </TooltipProvider>

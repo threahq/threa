@@ -127,7 +127,7 @@ function SentNotice({ streamId, sent }: { streamId: string; sent: boolean }) {
       className="pointer-events-none absolute inset-x-0 bottom-[var(--composer-height,0px)] z-30 flex justify-center px-4"
     >
       {sent && (
-        <div className="pointer-events-auto flex items-center gap-3 rounded-lg border bg-card px-4 py-1.5 text-sm text-foreground shadow-sm">
+        <div className="pointer-events-auto flex items-center gap-3 rounded-surface border bg-card px-4 py-1.5 text-sm text-foreground shadow-sm">
           <span className="text-muted-foreground">Sent to the timeline</span>
           <Link
             to={timelineHref}

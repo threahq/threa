@@ -57,7 +57,7 @@ export function SearchGroupedList({
               onClick={() => onToggleStream(group.streamId)}
               aria-expanded={!collapsed}
               className={cn(
-                "flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-left text-xs font-semibold transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex w-full min-w-0 items-center gap-1 rounded-control px-1.5 py-1 text-left text-xs font-semibold transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 archived ? "text-muted-foreground" : "text-foreground/90"
               )}
             >

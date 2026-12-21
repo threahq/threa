@@ -1,4 +1,4 @@
-export const chipBase = "inline px-1 py-px rounded font-medium"
+export const chipBase = "inline px-1 py-px rounded-inline font-medium"
 
 export const commandChipStyle = "bg-muted text-primary font-mono font-bold"
 

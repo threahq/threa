@@ -65,7 +65,7 @@ function LabelRow({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-lg px-2 transition-colors",
+        "flex items-center gap-3 rounded-control px-2 transition-colors",
         disabled ? "opacity-50" : "hover:bg-muted/50 active:bg-muted"
       )}
     >

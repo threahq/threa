@@ -171,7 +171,7 @@ export function AsideMobileSheet({ workspaceId, asideId, hostStreamId, originSco
         onFocusCapture={onFocusCapture}
         data-suppress-pull-refresh="true"
         className={cn(
-          "absolute inset-x-0 bottom-0 z-30 flex flex-col overflow-hidden rounded-t-xl border-t-2 border-primary/70 bg-background shadow-lg",
+          "absolute inset-x-0 bottom-0 z-30 flex flex-col overflow-hidden rounded-t-surface border-t-2 border-primary/70 bg-background shadow-lg",
           settling > 0 && !dragging && !REDUCED_MOTION && "transition-[height] duration-200 ease-out"
         )}
         style={{ height }}

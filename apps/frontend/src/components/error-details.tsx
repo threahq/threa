@@ -43,7 +43,7 @@ export function ErrorDetails({ text, className }: ErrorDetailsProps) {
         >
           {copied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
         </Button>
-        <pre className="max-h-[40vh] overflow-auto rounded bg-muted p-2 pr-8 text-xs whitespace-pre-wrap break-words">
+        <pre className="max-h-[40vh] overflow-auto rounded-inline bg-muted p-2 pr-8 text-xs whitespace-pre-wrap break-words">
           {text}
         </pre>
       </div>

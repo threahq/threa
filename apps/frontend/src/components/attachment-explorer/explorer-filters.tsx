@@ -222,7 +222,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
                     key={stream.id}
                     type="button"
                     onClick={() => toggleStream(stream.id)}
-                    className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-item px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
+                    className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
                   >
                     <Checkbox checked={checked} tabIndex={-1} aria-hidden className="pointer-events-none" />
                     <Icon className="h-3.5 w-3.5 text-muted-foreground" />

@@ -44,7 +44,7 @@ import {
 } from "@/components/board/board-filter-params"
 
 const SENTENCE_VALUE_CLASS =
-  "inline-flex min-h-8 items-center gap-0.5 rounded-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-10"
+  "inline-flex min-h-8 items-center gap-0.5 rounded-inline font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-10"
 
 function SentenceValue({ children, ...props }: ComponentPropsWithoutRef<"button">) {
   return (
@@ -287,7 +287,7 @@ function MenuToggle({
       type="button"
       onClick={onToggle}
       aria-pressed={active}
-      className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-item px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted [@media(pointer:coarse)]:min-h-10"
+      className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted [@media(pointer:coarse)]:min-h-10"
     >
       <Icon className="h-3.5 w-3.5 text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{label}</span>

@@ -55,7 +55,7 @@ function SpeedMenu({ rate }: { rate: number }) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="h-10 min-w-10 shrink-0 rounded-md px-2 text-xs font-medium tabular-nums"
+          className="h-10 min-w-10 shrink-0 rounded-control px-2 text-xs font-medium tabular-nums"
           aria-label={`Playback speed ${label}`}
         >
           {label}
@@ -280,7 +280,7 @@ export function AudioPlayer({
       <div
         data-audio-player=""
         data-gallery-owns-touch=""
-        className={cn("flex w-full max-w-2xl flex-col gap-2 rounded-lg border bg-card p-4 shadow-2xl", className)}
+        className={cn("flex w-full max-w-2xl flex-col gap-2 rounded-surface border bg-card p-4 shadow-2xl", className)}
       >
         {scrub}
         <div className="flex items-center gap-3">
@@ -298,7 +298,7 @@ export function AudioPlayer({
       data-audio-player=""
       data-highlighted={isHighlighted || undefined}
       className={cn(
-        "flex w-full max-w-sm flex-col rounded-lg border bg-muted/30 px-1.5 transition-shadow",
+        "flex w-full max-w-sm flex-col rounded-surface border bg-muted/30 px-1.5 transition-shadow",
         onDownload ? "pb-1.5" : "py-1.5",
         isHighlighted && "ring-2 ring-primary border-primary shadow-sm",
         className

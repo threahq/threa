@@ -84,7 +84,7 @@ export function validationError(row: NamedRow, rows: readonly NamedRow[], contex
   return null
 }
 
-export const PENDING_TILE = "flex size-12 shrink-0 items-center justify-center rounded-lg"
+export const PENDING_TILE = "flex size-12 shrink-0 items-center justify-center rounded-control"
 const NAME_COLON = "pointer-events-none absolute inset-y-0 flex items-center text-muted-foreground"
 
 export type TileImage = string | "loading" | null

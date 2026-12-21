@@ -65,7 +65,7 @@ export function BlockquoteBlock({ children }: BlockquoteBlockProps) {
       <blockquote
         className={cn(
           "my-2 border-l-2 border-border",
-          canToggle ? "rounded-r-md bg-muted/20" : "pl-4 text-muted-foreground italic"
+          canToggle ? "rounded-r-control bg-muted/20" : "pl-4 text-muted-foreground italic"
         )}
       >
         {canToggle ? (

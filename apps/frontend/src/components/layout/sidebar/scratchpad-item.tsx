@@ -290,7 +290,7 @@ export function ScratchpadItem({
               data-swipe-follow
               style={swipe.isSwiping ? { transform: "translateX(var(--swipe-x))" } : undefined}
               className={cn(
-                "flex items-stretch rounded-lg text-sm transition-colors",
+                "flex items-stretch rounded-control text-sm transition-colors",
                 isActive ? "bg-primary/10" : "hover:bg-muted/50",
                 isTouchInput && actions.length > 0 && "select-none",
                 longPress.isPressed && "opacity-70 transition-opacity duration-100"

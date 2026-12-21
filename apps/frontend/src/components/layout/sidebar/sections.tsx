@@ -81,7 +81,7 @@ export const SectionHeader = memo(function SectionHeader({
         e.stopPropagation()
         if (!hasMenu) onAdd?.()
       }}
-      className="h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded reveal-actions hover:bg-muted"
+      className="h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded-control reveal-actions hover:bg-muted"
       title={addTooltip}
       aria-label={addTooltip}
     >
@@ -109,9 +109,9 @@ export const SectionHeader = memo(function SectionHeader({
   const viewOptionsLabel = label ? `${label} view options` : "View options"
   const viewOptionsButtonClass =
     viewOptions && sectionViewCustomized(viewOptions)
-      ? "h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded bg-primary/10 text-primary"
+      ? "h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded-control bg-primary/10 text-primary"
       : cn(
-          "h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded hover:bg-muted",
+          "h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded-control hover:bg-muted",
           optionsOpen ? "bg-muted" : "reveal-actions"
         )
 
@@ -134,7 +134,7 @@ export const SectionHeader = memo(function SectionHeader({
     <Link
       to={titleHref}
       onClick={onTitleNavigate}
-      className="h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded reveal-actions hover:bg-muted"
+      className="h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded-control reveal-actions hover:bg-muted"
       title={titleLinkLabel}
       aria-label={titleLinkLabel}
     >
@@ -204,7 +204,7 @@ export const SectionHeader = memo(function SectionHeader({
             }
           }}
           className={cn(
-            "group/section reveal-host w-full flex items-center justify-between rounded-md cursor-pointer select-none [-webkit-touch-callout:none]",
+            "group/section reveal-host w-full flex items-center justify-between rounded-control cursor-pointer select-none [-webkit-touch-callout:none]",
             paddingClass,
             "hover:bg-muted/50 transition-colors"
           )}
@@ -585,7 +585,7 @@ function TreeRow({ role, children }: { role: TreeRole; children: ReactNode }) {
       {role.child && (
         <span
           aria-hidden
-          className={cn(lineClass, "border-l border-b rounded-bl-[7px]")}
+          className={cn(lineClass, "border-l border-b rounded-bl-control")}
           style={{
             left: geometry.x,
             top: -ROW_GAP,

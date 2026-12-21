@@ -28,7 +28,7 @@ function ChannelDialogHeader() {
     <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4">
       <ResponsiveDialogHeader>
         <div className="flex items-center gap-2.5">
-          <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10">
+          <div className="flex items-center justify-center h-9 w-9 rounded-control bg-primary/10">
             <ChannelIcon className="h-4.5 w-4.5 text-primary" />
           </div>
           <div>

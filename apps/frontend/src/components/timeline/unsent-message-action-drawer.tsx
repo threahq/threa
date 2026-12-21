@@ -38,7 +38,7 @@ export function UnsentMessageActionDrawer({
         <DrawerTitle className="sr-only">Message actions</DrawerTitle>
 
         <div className="px-4 pt-1 pb-3">
-          <div className="rounded-xl bg-muted/60 px-3.5 py-2.5">
+          <div className="rounded-surface bg-muted/60 px-3.5 py-2.5">
             <p className="text-[13px] font-medium text-muted-foreground mb-0.5">{authorName}</p>
             <div className="text-sm text-foreground/80 line-clamp-2 leading-snug">
               <MarkdownContent content={contentMarkdown} />
@@ -50,7 +50,7 @@ export function UnsentMessageActionDrawer({
           {onRetry && (
             <button
               type="button"
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm active:bg-muted/80 transition-colors"
+              className="flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm active:bg-muted/80 transition-colors"
               onClick={() => handleAction(onRetry)}
             >
               <RotateCcw className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
@@ -59,7 +59,7 @@ export function UnsentMessageActionDrawer({
           )}
           <button
             type="button"
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm active:bg-muted/80 transition-colors"
+            className="flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm active:bg-muted/80 transition-colors"
             onClick={() => handleAction(onEdit)}
           >
             <EditIcon className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
@@ -69,7 +69,7 @@ export function UnsentMessageActionDrawer({
           <button
             type="button"
             className={cn(
-              "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
+              "flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm transition-colors",
               "text-destructive active:bg-destructive/10"
             )}
             onClick={() => handleAction(onDelete)}

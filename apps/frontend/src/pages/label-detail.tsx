@@ -241,7 +241,7 @@ function StreamRow({
   return (
     <Link
       to={`/w/${workspaceId}/s/${stream.id}`}
-      className="group -mx-2 flex animate-in fade-in items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted/40"
+      className="group -mx-2 flex animate-in fade-in items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-muted/40"
       style={{ animationDelay: `${Math.min(index, 8) * 25}ms`, animationFillMode: "both" }}
     >
       <span className="shrink-0 text-muted-foreground" aria-hidden>
@@ -271,17 +271,17 @@ function LoadingState() {
     <div className="animate-pulse">
       <div className="border-b border-border pb-5">
         <div className="space-y-2 pt-1">
-          <div className="h-4 w-40 rounded bg-muted" />
-          <div className="h-3 w-24 rounded bg-muted" />
+          <div className="h-4 w-40 rounded-inline bg-muted" />
+          <div className="h-3 w-24 rounded-inline bg-muted" />
         </div>
       </div>
       <div className={cn("mt-8", RULED_ROWS)}>
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex items-center gap-3 py-3">
-            <div className="h-4 w-4 shrink-0 rounded bg-muted" />
+            <div className="h-4 w-4 shrink-0 rounded-inline bg-muted" />
             <div className="flex-1 space-y-1.5">
-              <div className="h-3.5 w-1/3 rounded bg-muted" />
-              <div className="h-3 w-2/3 rounded bg-muted" />
+              <div className="h-3.5 w-1/3 rounded-inline bg-muted" />
+              <div className="h-3 w-2/3 rounded-inline bg-muted" />
             </div>
           </div>
         ))}
@@ -342,8 +342,8 @@ function MessagesLoading() {
         <div key={i} className="flex animate-pulse gap-3 py-3">
           <div className="h-8 w-8 shrink-0 rounded-full bg-muted" />
           <div className="flex-1 space-y-2 pt-0.5">
-            <div className="h-3.5 w-1/3 rounded bg-muted" />
-            <div className="h-3 w-2/3 rounded bg-muted" />
+            <div className="h-3.5 w-1/3 rounded-inline bg-muted" />
+            <div className="h-3 w-2/3 rounded-inline bg-muted" />
           </div>
         </div>
       ))}

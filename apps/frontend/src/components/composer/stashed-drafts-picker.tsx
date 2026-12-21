@@ -208,7 +208,7 @@ export function StashedDraftsPicker({
     [requestDelete]
   )
 
-  const triggerSizeClass = size === "fab" ? "h-[30px] w-[30px] rounded-md bg-background shadow-md" : "h-7 w-7"
+  const triggerSizeClass = size === "fab" ? "h-[30px] w-[30px] rounded-control bg-background shadow-md" : "h-7 w-7"
   const triggerIconClass = size === "fab" ? "h-4 w-4" : "h-3.5 w-3.5"
 
   return (

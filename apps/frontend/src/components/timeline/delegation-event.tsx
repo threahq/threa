@@ -322,7 +322,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
     >
       <div
         className={cn(
-          "rounded-[10px] border px-3 py-2 transition-colors",
+          "rounded-surface border px-3 py-2 transition-colors",
           terminal ? "border-border/60 bg-muted/20" : "border-border bg-muted/40",
           status === DelegationStatuses.EXPIRED && "border-primary/35 bg-primary/[0.04]"
         )}
@@ -354,7 +354,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
             aria-label={copyDone ? "Prompt copied" : "Copy prompt"}
             aria-live="polite"
             title="Copy the hand-off prompt for a local agent"
-            className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors active:bg-muted sm:hidden"
+            className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors active:bg-muted sm:hidden"
           >
             {copyDone ? (
               <Check className="h-4 w-4" aria-hidden="true" />
@@ -380,7 +380,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
           {briefOpen ? "Hide hand-off prompt" : "Show hand-off prompt"}
         </button>
         {briefOpen && (
-          <div className="mt-1.5 ml-10 rounded-md border border-border/60 bg-background/60 p-2">
+          <div className="mt-1.5 ml-10 rounded-control border border-border/60 bg-background/60 p-2">
             <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-foreground/80">
               {promptText()}
             </pre>

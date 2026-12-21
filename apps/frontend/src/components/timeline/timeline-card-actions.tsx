@@ -180,7 +180,7 @@ export function TimelineCardContextMenu({
 function DrawerAction({ action, onClose }: { action: TimelineCardAction; onClose: () => void }) {
   const destructive = action.variant === "destructive"
   const className = cn(
-    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
+    "flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm transition-colors",
     destructive ? "text-destructive active:bg-destructive/10" : "active:bg-muted/80",
     action.disabled && "cursor-default opacity-50"
   )
@@ -291,7 +291,7 @@ export function TimelineCardQuickActions({ actions }: { actions: TimelineCardAct
   return (
     <TooltipProvider delayDuration={300}>
       <div className="reveal-actions-hover-only absolute right-4 top-0 z-10 -translate-y-1/2">
-        <div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
+        <div className="flex items-center gap-0.5 rounded-control border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
           {quickActions.map((action) => (
             <span key={action.id} className="hidden sm:contents">
               <QuickAction action={action} />

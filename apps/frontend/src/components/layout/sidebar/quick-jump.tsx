@@ -120,7 +120,7 @@ export function QuickJumpCap({ slot }: { slot: number }) {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-md bg-muted-foreground/15 font-mono text-[11px] font-semibold leading-none text-muted-foreground"
+      className="pointer-events-none absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-control bg-muted-foreground/15 font-mono text-[11px] font-semibold leading-none text-muted-foreground"
     >
       {slot}
     </span>

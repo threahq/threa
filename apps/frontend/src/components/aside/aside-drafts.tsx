@@ -24,7 +24,7 @@ export function AsideDraftTray({ workspaceId, asideId, surface, className }: Asi
         type="button"
         aria-expanded={expanded}
         onClick={() => setAsideTrayExpanded(asideId, !expanded)}
-        className="flex w-full items-center gap-1.5 rounded text-left text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="flex w-full items-center gap-1.5 rounded-inline text-left text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
         <FileText className="h-3 w-3 shrink-0" aria-hidden />
         <span className={ASIDE_META}>

@@ -27,7 +27,7 @@ export function AsideSplitHandle({ split }: { split: AsideSplit }) {
       aria-valuemax={split.maxHeight}
       aria-label="Resize draft"
     >
-      <div className="z-10 flex h-3 w-4 items-center justify-center rounded-sm border bg-border">
+      <div className="z-10 flex h-3 w-4 items-center justify-center rounded-inline border bg-border">
         <GripHorizontal className="h-2.5 w-2.5" />
       </div>
     </div>

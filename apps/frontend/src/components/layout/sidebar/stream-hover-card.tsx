@@ -591,7 +591,7 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
           ))}
         </div>
       )}
-      <div className="pointer-events-none absolute bottom-[calc(100%-18px)] right-2 z-10 rounded-md border border-border/60 bg-popover/95 p-0.5 opacity-0 shadow-md backdrop-blur-sm transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
+      <div className="pointer-events-none absolute bottom-[calc(100%-18px)] right-2 z-10 rounded-control border border-border/60 bg-popover/95 p-0.5 opacity-0 shadow-md backdrop-blur-sm transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100">
         <ReactionEmojiPicker
           workspaceId={workspaceId}
           onSelect={onPick}

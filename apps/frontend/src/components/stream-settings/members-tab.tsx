@@ -472,7 +472,10 @@ export function StreamBotsSection({
 
 function DescriptionSkeleton() {
   return (
-    <span aria-hidden className="inline-block h-3 w-20 rounded-md bg-muted align-middle motion-safe:animate-pulse" />
+    <span
+      aria-hidden
+      className="inline-block h-3 w-20 rounded-control bg-muted align-middle motion-safe:animate-pulse"
+    />
   )
 }
 

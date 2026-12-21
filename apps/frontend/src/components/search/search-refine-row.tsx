@@ -56,7 +56,7 @@ export function SearchRefineRow({ initialValue = "", onCommit, onClose, size = "
     >
       <div
         className={cn(
-          "flex items-stretch overflow-hidden rounded-md border border-border bg-background transition-colors focus-within:border-primary/60",
+          "flex items-stretch overflow-hidden rounded-control border border-border bg-background transition-colors focus-within:border-primary/60",
           GROUP_HEIGHT[size]
         )}
       >

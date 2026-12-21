@@ -89,7 +89,7 @@ function UserSelect({ users, onSelect }: UserSelectProps) {
 
   return (
     <div className="w-48">
-      <Command className="border rounded-md" shouldFilter={false}>
+      <Command className="border rounded-control" shouldFilter={false}>
         <CommandInput placeholder="Search users..." value={search} onValueChange={setSearch} className="h-8" />
         <CommandList className="max-h-32">
           <CommandEmpty>No users found.</CommandEmpty>
@@ -121,7 +121,7 @@ interface StreamTypeSelectProps {
 function StreamTypeSelect({ streamTypes, onSelect }: StreamTypeSelectProps) {
   return (
     <div className="w-40">
-      <Command className="border rounded-md">
+      <Command className="border rounded-control">
         <CommandList>
           <CommandGroup>
             {streamTypes.map((st) => (
@@ -144,7 +144,7 @@ interface StatusSelectProps {
 function StatusSelect({ statusOptions, onSelect }: StatusSelectProps) {
   return (
     <div className="w-32">
-      <Command className="border rounded-md">
+      <Command className="border rounded-control">
         <CommandList>
           <CommandGroup>
             {statusOptions.map((opt) => (
@@ -173,7 +173,7 @@ function StreamSelect({ streams, onSelect }: StreamSelectProps) {
 
   return (
     <div className="w-48">
-      <Command className="border rounded-md" shouldFilter={false}>
+      <Command className="border rounded-control" shouldFilter={false}>
         <CommandInput placeholder="Search streams..." value={search} onValueChange={setSearch} className="h-8" />
         <CommandList className="max-h-32">
           <CommandEmpty>No streams found.</CommandEmpty>
@@ -210,7 +210,7 @@ function DateSelect({ type, onSelect }: DateSelectProps) {
   }
 
   return (
-    <div className="border rounded-md bg-popover p-2">
+    <div className="border rounded-surface bg-popover p-2">
       <Calendar mode="single" selected={date} onSelect={handleSelect} initialFocus className="p-0" />
     </div>
   )

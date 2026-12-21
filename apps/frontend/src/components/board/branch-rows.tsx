@@ -61,7 +61,7 @@ function SplitThreadAction({ label, onConfirm }: { label: string; onConfirm: () 
       <AlertDialogTrigger asChild>
         <button
           type="button"
-          className="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-muted-foreground/80 transition-colors hover:text-foreground"
+          className="inline-flex shrink-0 items-center gap-1 rounded-inline px-1 py-0.5 text-muted-foreground/80 transition-colors hover:text-foreground"
         >
           <Scissors className="h-3 w-3 shrink-0" />
           Split into its own topic
@@ -169,7 +169,7 @@ export function BranchGroup({
             onClick={() => expansion.toggle(branch)}
             aria-expanded
             aria-label={`Collapse ${branch.title}`}
-            className="ml-auto flex flex-1 justify-end rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="ml-auto flex flex-1 justify-end rounded-inline p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronUp aria-hidden className="size-3.5 shrink-0" />
           </button>

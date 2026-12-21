@@ -50,7 +50,7 @@ function SessionActionButton({
         e.currentTarget.style.backgroundColor = ""
         e.currentTarget.style.color = ""
       }}
-      className="shrink-0 inline-flex items-center gap-1.5 rounded-md border border-border/80 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all duration-150"
+      className="shrink-0 inline-flex items-center gap-1.5 rounded-control border border-border/80 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-all duration-150"
       title={title}
     >
       {icon}

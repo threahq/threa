@@ -32,7 +32,7 @@ export function AnalyticsConsentBanner({ workspaceId }: { workspaceId: string })
     <div
       role="region"
       aria-label="Analytics consent"
-      className="fixed inset-x-0 bottom-0 z-50 border-t bg-card p-4 shadow-lg sm:inset-x-auto sm:bottom-4 sm:right-4 sm:max-w-sm sm:rounded-lg sm:border"
+      className="fixed inset-x-0 bottom-0 z-50 border-t bg-card p-4 shadow-lg sm:inset-x-auto sm:bottom-4 sm:right-4 sm:max-w-sm sm:rounded-surface sm:border"
     >
       <p className="text-sm text-foreground">
         Threa can send crash reports and usage events to PostHog to help us fix bugs. This applies to this workspace

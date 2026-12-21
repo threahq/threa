@@ -26,7 +26,7 @@ export function BoardNewPostsRow({ count, onReveal, scrollerRef }: BoardNewPosts
         type="button"
         onClick={onReveal}
         aria-label={`Show ${label}`}
-        className="group flex w-full select-none items-center gap-3 rounded-sm py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group flex w-full select-none items-center gap-3 rounded-inline py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span aria-hidden className="flex-1 border-t border-border" />
         <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground group-hover:text-primary">

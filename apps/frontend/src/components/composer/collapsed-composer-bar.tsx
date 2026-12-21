@@ -6,7 +6,7 @@ import type { ScopeDraftPreview } from "@/hooks"
 export const COLLAPSED_COMPOSER_SHADOW =
   "shadow-[inset_0_1px_0_hsl(232_5%_99%),0_8px_24px_-14px_hsl(222_8%_14%/0.18),0_2px_6px_-2px_hsl(222_8%_14%/0.06)] dark:shadow-[0_8px_24px_-14px_rgb(0_0_0/0.35),0_2px_6px_-2px_rgb(0_0_0/0.12)]"
 
-export const COMPOSER_FRAME = "rounded-[16px] border border-input"
+export const COMPOSER_FRAME = "rounded-surface border border-input"
 
 const CARD_CLASS = cn(
   COMPOSER_FRAME,

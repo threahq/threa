@@ -9,7 +9,7 @@ import { SETTING_ICON_BUTTON } from "@/components/settings/setting-text"
 
 const COPIED_SHOWN_MS = 2000
 
-export const SECRET_FRAME = "rounded-lg border border-input bg-background p-3"
+export const SECRET_FRAME = "rounded-control border border-input bg-background p-3"
 
 export function NewApiKeyNotice({ name, value, onDismiss }: { name: string; value: string; onDismiss: () => void }) {
   const [shown, setShown] = useState(true)

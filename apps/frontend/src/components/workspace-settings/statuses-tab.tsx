@@ -373,7 +373,7 @@ function StatusPresetForm({
                   type="button"
                   aria-label={glyph ? `Emoji: ${glyph}` : "Pick an emoji"}
                   disabled={isPending}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-md border border-input text-base hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-9 [@media(pointer:coarse)]:size-11"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-control border border-input text-base hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-9 [@media(pointer:coarse)]:size-11"
                 >
                   {emoji ? (
                     <WorkspaceEmoji workspaceId={workspaceId} emoji={emoji} />

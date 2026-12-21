@@ -12,10 +12,10 @@ import { AvatarFallbackText, WorkspaceEmoji } from "@/components/workspace-emoji
 type ActorAvatarSize = "xs" | "sm" | "md" | "lg"
 
 const SIZE_CLASSES: Record<ActorAvatarSize, string> = {
-  xs: "h-5 w-5 rounded-[5px]",
-  sm: "h-7 w-7 rounded-[6px]",
-  md: "h-8 w-8 rounded-[8px]",
-  lg: "h-9 w-9 rounded-[10px]",
+  xs: "h-5 w-5 rounded-inline",
+  sm: "h-7 w-7 rounded-control",
+  md: "h-8 w-8 rounded-control",
+  lg: "h-9 w-9 rounded-control",
 }
 
 const FALLBACK_TEXT_CLASSES: Record<ActorAvatarSize, string> = {

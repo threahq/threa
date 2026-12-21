@@ -9,7 +9,7 @@ describe("escapeHtml", () => {
 
 describe("cn", () => {
   it("lets a className radius override a component's named radius", () => {
-    expect(cn("rounded-button", "rounded-md")).toBe("rounded-md")
-    expect(cn("rounded-md", "rounded-item")).toBe("rounded-item")
+    expect(cn("rounded-control", "rounded-full")).toBe("rounded-full")
+    expect(cn("rounded-surface", "rounded-l-control", "rounded-sheet")).toBe("rounded-sheet")
   })
 })

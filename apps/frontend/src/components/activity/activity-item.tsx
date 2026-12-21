@@ -63,7 +63,7 @@ export function ActivityItem({
         if (isUnread) onMarkAsRead(activity.id)
       }}
       className={cn(
-        "group flex items-stretch rounded-lg transition-colors",
+        "group flex items-stretch rounded-control transition-colors",
         isUnread && "bg-muted/40 hover:bg-muted/70",
         !isUnread && !isSelf && "hover:bg-muted/50",
         isSelf && "opacity-75 hover:bg-muted/40 hover:opacity-100"
@@ -71,7 +71,7 @@ export function ActivityItem({
     >
       <span
         aria-hidden
-        className="w-1 shrink-0 rounded-l-lg transition-colors"
+        className="w-1 shrink-0 rounded-l-control transition-colors"
         style={{
           backgroundColor: isUnread || wasReadThisVisit ? URGENCY_COLORS[urgency] : URGENCY_COLORS.quiet,
           opacity: !isUnread && wasReadThisVisit ? 0.3 : 1,
@@ -156,7 +156,7 @@ function renderAvatar(params: {
     )
   }
   return (
-    <Avatar className="h-8 w-8 rounded-[8px] shrink-0">
+    <Avatar className="h-8 w-8 rounded-control shrink-0">
       {actorAvatar.avatarUrl && <AvatarImage src={actorAvatar.avatarUrl} alt={actorName} />}
       <AvatarFallback
         className={cn(

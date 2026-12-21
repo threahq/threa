@@ -358,7 +358,7 @@ export function CustomPersonaEditor({
         <Label>System prompt</Label>
         <p className="text-xs text-muted-foreground">The standing instructions the persona runs on every turn.</p>
         <div
-          className="rounded-lg border border-input bg-card p-3"
+          className="rounded-surface border border-input bg-card p-3"
           onClick={(event) => {
             if ((event.target as HTMLElement).closest("button,a,input,textarea,[contenteditable],[role='button']"))
               return
@@ -440,7 +440,7 @@ export function CustomPersonaEditor({
             {config.attachments.map((attachment) => (
               <li
                 key={attachment.id}
-                className="flex items-center gap-3 rounded-lg border border-input bg-card px-3 py-2"
+                className="flex items-center gap-3 rounded-surface border border-input bg-card px-3 py-2"
               >
                 <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
@@ -484,7 +484,10 @@ export function CustomPersonaEditor({
               </li>
             ))}
             {knowledge.rows.map((row) => (
-              <li key={row.jobId} className="flex items-center gap-3 rounded-lg border border-input bg-card px-3 py-2">
+              <li
+                key={row.jobId}
+                className="flex items-center gap-3 rounded-surface border border-input bg-card px-3 py-2"
+              >
                 <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{row.filename}</p>

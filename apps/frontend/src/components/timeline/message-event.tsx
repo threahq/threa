@@ -297,7 +297,7 @@ function BatchSelectionAvatar({
       <div
         aria-hidden={!selected}
         className={cn(
-          "absolute inset-0 place-content-center rounded-[8px] transition-colors duration-150",
+          "absolute inset-0 place-content-center rounded-control transition-colors duration-150",
           selected
             ? "grid bg-primary text-primary-foreground shadow-sm"
             : "hidden group-hover:grid border-2 border-primary bg-primary/5 text-primary"
@@ -656,7 +656,7 @@ function MessageLayout({
               isEditing && "!opacity-0 !pointer-events-none"
             )}
           >
-            <div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
+            <div className="flex items-center gap-0.5 rounded-control border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
               {hoverActions}
             </div>
           </div>
@@ -1746,7 +1746,7 @@ function DecryptingPlaceholder({ groupContinuation }: { groupContinuation: boole
         <div className="h-8 w-8 shrink-0 rounded-full bg-muted/40" />
       )}
       <div className="flex-1 self-center">
-        <div className="h-3 max-w-[14rem] rounded bg-muted/30" />
+        <div className="h-3 max-w-[14rem] rounded-inline bg-muted/30" />
       </div>
     </div>
   )

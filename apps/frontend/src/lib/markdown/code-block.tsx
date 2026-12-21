@@ -17,7 +17,7 @@ const SCROLL_PRE_CLASSES = "[&>pre]:overflow-x-auto [&>pre]:whitespace-pre"
 const WRAP_PRE_CLASSES = "[&>pre]:whitespace-pre-wrap [&>pre]:[overflow-wrap:anywhere]"
 
 const HEADER_ICON_CLASSES =
-  "flex size-6 shrink-0 items-center justify-center rounded-md transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+  "flex size-6 shrink-0 items-center justify-center rounded-control transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
 const HEADER_ICON_IDLE = "text-muted-foreground hover:bg-primary/15 hover:text-primary"
 
 interface CodeBlockProps {
@@ -161,7 +161,7 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
 
   return (
     <div
-      className="my-2 rounded-md overflow-hidden border border-border bg-muted/50 select-text [-webkit-touch-callout:default]"
+      className="my-2 rounded-surface overflow-hidden border border-border bg-muted/50 select-text [-webkit-touch-callout:default]"
       data-native-context="true"
       data-wrap={wrapMode}
     >

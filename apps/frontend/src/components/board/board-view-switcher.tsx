@@ -145,7 +145,7 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
               close()
               setSaving(true)
             }}
-            className="flex w-full items-center gap-2 rounded-item px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:text-muted-foreground disabled:opacity-60 [@media(pointer:coarse)]:min-h-10"
+            className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted disabled:pointer-events-none disabled:text-muted-foreground disabled:opacity-60 [@media(pointer:coarse)]:min-h-10"
           >
             <Plus className="h-4 w-4 shrink-0" />
             Save current filters as a view
@@ -189,7 +189,7 @@ function ViewRow({
   return (
     <div
       className={cn(
-        "group mx-1 flex items-center rounded-item pr-1 transition-colors",
+        "group mx-1 flex items-center rounded-control pr-1 transition-colors",
         active ? "bg-primary/10" : "hover:bg-muted/50"
       )}
     >
@@ -213,7 +213,7 @@ function ViewRow({
           <button
             type="button"
             aria-label={`Actions for ${label}`}
-            className="shrink-0 rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground data-[state=open]:text-foreground [@media(pointer:coarse)]:p-3"
+            className="shrink-0 rounded-inline p-1.5 text-muted-foreground transition-colors hover:text-foreground data-[state=open]:text-foreground [@media(pointer:coarse)]:p-3"
           >
             <OverflowIcon className="h-4 w-4" />
           </button>

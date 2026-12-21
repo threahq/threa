@@ -38,7 +38,7 @@ export function ExplorerEmpty({ kind, onClearFilters, onWidenScope }: ExplorerEm
       aria-live="polite"
       className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center"
     >
-      <div className={`flex h-12 w-12 items-center justify-center rounded-card ${accent}`}>
+      <div className={`flex h-12 w-12 items-center justify-center rounded-surface ${accent}`}>
         <Icon className="h-5 w-5" aria-hidden />
       </div>
       <div className="space-y-1">

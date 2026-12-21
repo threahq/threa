@@ -18,7 +18,7 @@ function Favicon({ src }: { src: string }) {
       src={src}
       alt=""
       loading="lazy"
-      className={`${MARK_CLASS} rounded-[3px] object-contain`}
+      className={`${MARK_CLASS} rounded-inline object-contain`}
       onError={() => setFailed(true)}
     />
   )

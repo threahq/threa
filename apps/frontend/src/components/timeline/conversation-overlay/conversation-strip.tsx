@@ -407,13 +407,13 @@ export function ConversationStrip({
           ref={bandRef}
           aria-hidden
           data-testid="conversation-strip-band"
-          className="pointer-events-none absolute inset-x-[-3px] top-0 rounded-[4px] bg-foreground/[0.08] ring-1 ring-inset ring-foreground/20"
+          className="pointer-events-none absolute inset-x-[-3px] top-0 rounded-inline bg-foreground/[0.08] ring-1 ring-inset ring-foreground/20"
           style={{ visibility: "hidden" }}
         />
         {probe && (
           <span
             aria-hidden
-            className="pointer-events-none absolute inset-x-[-3px] rounded-[3px] ring-1 ring-foreground/40"
+            className="pointer-events-none absolute inset-x-[-3px] rounded-inline ring-1 ring-foreground/40"
             style={{ top: layout.tops[probe.segment] - 1, height: Math.max(3, layout.heights[probe.segment] + 2) }}
           />
         )}
@@ -421,7 +421,7 @@ export function ConversationStrip({
           <span
             aria-hidden
             data-testid="conversation-strip-pending"
-            className="pointer-events-none absolute inset-x-[-3px] animate-pulse rounded-[3px] ring-2 ring-primary/60"
+            className="pointer-events-none absolute inset-x-[-3px] animate-pulse rounded-inline ring-2 ring-primary/60"
             style={{ top: layout.tops[jumpSegment] - 2, height: Math.max(5, layout.heights[jumpSegment] + 4) }}
           />
         )}
@@ -435,7 +435,7 @@ export function ConversationStrip({
       {failure && !probe && (
         <div
           aria-hidden
-          className="pointer-events-none absolute left-full z-30 ml-1 flex w-48 items-center gap-1.5 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
+          className="pointer-events-none absolute left-full z-30 ml-1 flex w-48 items-center gap-1.5 rounded-control border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
           style={{ top: jumpSegment >= 0 ? Math.max(0, layout.tops[jumpSegment] - 4) : 0 }}
         >
           {failure}
@@ -690,7 +690,7 @@ function StripTip({
       ref={tipRef}
       aria-hidden
       data-testid="conversation-strip-tip"
-      className="pointer-events-none absolute left-full top-0 z-30 ml-1 flex w-48 flex-col gap-0.5 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
+      className="pointer-events-none absolute left-full top-0 z-30 ml-1 flex w-48 flex-col gap-0.5 rounded-control border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
     >
       {failure && <span className="border-b border-border/60 pb-1">{failure}</span>}
       {body}

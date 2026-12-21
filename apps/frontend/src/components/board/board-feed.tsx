@@ -701,7 +701,7 @@ export function BoardFeed({
       if (surface === "stream") copy = STREAM_EMPTY_COPY
       stateContent = (
         <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-          <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary dark:bg-primary/15">
+          <div className="flex size-14 items-center justify-center rounded-surface bg-primary/10 text-primary dark:bg-primary/15">
             <BoardIcon className="h-6 w-6" />
           </div>
           <p className="text-sm font-medium">{copy.title}</p>

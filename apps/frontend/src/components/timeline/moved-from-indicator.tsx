@@ -51,7 +51,7 @@ export function MovedFromIndicator({ workspaceId, movedFrom, onClick }: MovedFro
             aria-label={ariaLabel}
             className={cn(
               "inline-flex items-center text-muted-foreground hover:text-foreground cursor-pointer",
-              "rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+              "rounded-inline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
             )}
           >
             <CornerDownRight className="h-3 w-3" aria-hidden="true" />
@@ -67,7 +67,7 @@ export function MovedFromIndicator({ workspaceId, movedFrom, onClick }: MovedFro
       <TooltipTrigger asChild>
         <span
           tabIndex={0}
-          className="inline-flex items-center text-muted-foreground hover:text-foreground cursor-default rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+          className="inline-flex items-center text-muted-foreground hover:text-foreground cursor-default rounded-inline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
           aria-label={ariaLabel}
         >
           <CornerDownRight className="h-3 w-3" aria-hidden="true" />

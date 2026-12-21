@@ -8,6 +8,7 @@ import threaPlugin, {
   floatingUiRestrictedImportPattern,
   lucideRestrictedImportPattern,
   primitiveRestrictedImportPattern,
+  radiusRestrictedSyntax,
   scrollPositioningEffectExemptions,
 } from "../../eslint/threa-plugin.js"
 
@@ -25,6 +26,8 @@ const STORAGE_MESSAGE =
   "INV-15: components never touch storage or the network. Go through a hook, store or api/ module."
 const STORAGE_GLOBALS = ["localStorage", "sessionStorage", "indexedDB", "fetch"]
 const GLOBAL_OBJECTS = ["window", "globalThis", "self"]
+
+const STYLE_SYNTAX = [...decorativeStyleRestrictedSyntax, ...radiusRestrictedSyntax]
 
 const COMPONENTS = ["src/components/**/*.{ts,tsx}", "src/pages/**/*.{ts,tsx}"]
 const ICON_DICTIONARY = "src/components/icons.ts"
@@ -78,7 +81,7 @@ export default [
     },
     rules: {
       "no-restricted-imports": restrictedImports(primitiveRestrictedImportPattern, floatingUiRestrictedImportPattern),
-      "no-restricted-syntax": ["error", ...decorativeStyleRestrictedSyntax],
+      "no-restricted-syntax": ["error", ...STYLE_SYNTAX],
     },
   },
   {
@@ -99,7 +102,7 @@ export default [
       ],
       "no-restricted-syntax": [
         "error",
-        ...decorativeStyleRestrictedSyntax,
+        ...STYLE_SYNTAX,
         {
           selector: "CallExpression[callee.name='getDb'], CallExpression[callee.property.name='getDb']",
           message: "INV-15: components never open the database. Read it through a store hook.",
@@ -239,7 +242,7 @@ export default [
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...decorativeStyleRestrictedSyntax,
+        ...STYLE_SYNTAX,
         {
           selector: "CallExpression[callee.name='getDb'], CallExpression[callee.property.name='getDb']",
           message: "INV-15: components never open the database. Read it through a store hook.",

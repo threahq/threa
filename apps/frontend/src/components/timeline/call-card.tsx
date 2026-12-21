@@ -161,13 +161,13 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
     >
       <div
         className={cn(
-          "flex items-center gap-3 rounded-[10px] border px-3 py-2 transition-colors",
+          "flex items-center gap-3 rounded-surface border px-3 py-2 transition-colors",
           isLive ? "border-primary/40 bg-primary/5" : "border-border/60 bg-muted/20"
         )}
       >
         <span
           className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-control",
             isLive ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
           )}
         >
@@ -204,7 +204,9 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
         <div className="flex shrink-0 items-center gap-1">
           {isLive &&
             (selfInThisCall ? (
-              <span className="rounded-md px-2 py-1 text-[11px] font-medium text-muted-foreground">In this call</span>
+              <span className="rounded-control px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                In this call
+              </span>
             ) : (
               <button
                 type="button"
@@ -212,7 +214,7 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
                 disabled={callActive}
                 title={callActive ? "You're already in another call" : joinTitle}
                 className={cn(
-                  "min-h-9 rounded-md bg-gold px-2.5 py-1 text-[11px] font-medium text-gold-foreground transition-colors sm:min-h-0",
+                  "min-h-9 rounded-control bg-gold px-2.5 py-1 text-[11px] font-medium text-gold-foreground transition-colors sm:min-h-0",
                   callActive ? "opacity-50" : "hover:bg-gold/90"
                 )}
               >

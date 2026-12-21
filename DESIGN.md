@@ -40,8 +40,8 @@ color, you almost certainly want ink (`--primary`) instead.
 
 **Restraint, not minimalism.** Threa is information-dense — power users
 spend hours here — but the density comes from tight spacing and quiet
-chrome, not from cramming. Use Shadcn primitives. Use the `--radius: 0.5rem`
-base. Use lucide stroke icons in `currentColor`. Editorial typography
+chrome, not from cramming. Use Shadcn primitives. Use the four named radii
+(§3). Use lucide stroke icons in `currentColor`. Editorial typography
 (serif, italic-for-emphasis, oldstyle figures) is explicitly _not_ used for
 functional UI; it reads as decorative on a surface that needs to be
 scannable. Switzer + Commit Mono is the entire type system in the app and
@@ -180,26 +180,26 @@ Tailwind utilities read `hsl(var(--token))`. Both light (`:root`) and dark
 
 ### 2.1 Canvas tokens (light → dark)
 
-| Token                                | Light                       | Dark                        | Use                                                                                                      |
-| ------------------------------------ | --------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `--background`                       | `232 5% 99%`                | `222 4% 6%`                 | App canvas                                                                                               |
-| `--foreground`                       | `222 3% 12%`                | `227 4% 92%`                | Body text                                                                                                |
-| `--card` / `--popover`               | `232 4% 100%`               | `222 3% 9%`                 | Elevated surfaces                                                                                        |
-| `--primary`                          | `222 8% 14%`                | `227 10% 90%`               | Ink: selection, unread, progress, everyday emphasis                                                      |
-| `--primary-foreground`               | `232 5% 99%`                | `222 4% 6%`                 | Text on primary (the page colour)                                                                        |
-| `--gold`                             | `38 65% 50%`                | `40 55% 55%`                | Golden thread: main action and the agent only (§0)                                                       |
-| `--gold-foreground`                  | `232 5% 99%`                | `222 4% 6%`                 | Text on gold (the page colour)                                                                           |
-| `--secondary`                        | `227 3% 93%`                | `222 3% 16%`                | Less prominent actions                                                                                   |
-| `--muted`                            | `227 3% 94%`                | `222 3% 13%`                | Subdued bg                                                                                               |
-| `--muted-foreground`                 | `222 2% 45%`                | `227 3% 55%`                | Subdued text                                                                                             |
-| `--accent`                           | `224 6% 95%`                | `222 5% 16%`                | Hover highlights                                                                                         |
-| `--accent-foreground`                | `219 7% 35%`                | `227 8% 70%`                | Text on accent                                                                                           |
-| `--destructive`                      | `8 70% 55%`                 | `5 65% 48%`                 | Errors / dangerous                                                                                       |
-| `--border` / `--input`               | `227 4% 89%`                | `222 3% 18%`                | Lines                                                                                                    |
-| `--control` / `--control-foreground` | `222 8% 14%` / `232 5% 99%` | `227 10% 90%` / `222 4% 6%` | Radios, checkboxes, switches. High contrast swaps pure black / white                                     |
-| `--ring`                             | `var(--control)`            | `var(--control)`            | Focus rings follow the control colour                                                                    |
-| `--muted-foreground-strong`          | `222 2% 38%`                | `227 3% 64%`                | Muted text inside the settings shell (`SETTING_LEGIBLE_MUTED`), where 11–13px lines need more than 4.5:1 |
-| `--radius`                           | `0.5rem`                    | (same)                      | Base radius                                                                                              |
+| Token                                                  | Light                           | Dark                        | Use                                                                                                      |
+| ------------------------------------------------------ | ------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `--background`                                         | `232 5% 99%`                    | `222 4% 6%`                 | App canvas                                                                                               |
+| `--foreground`                                         | `222 3% 12%`                    | `227 4% 92%`                | Body text                                                                                                |
+| `--card` / `--popover`                                 | `232 4% 100%`                   | `222 3% 9%`                 | Elevated surfaces                                                                                        |
+| `--primary`                                            | `222 8% 14%`                    | `227 10% 90%`               | Ink: selection, unread, progress, everyday emphasis                                                      |
+| `--primary-foreground`                                 | `232 5% 99%`                    | `222 4% 6%`                 | Text on primary (the page colour)                                                                        |
+| `--gold`                                               | `38 65% 50%`                    | `40 55% 55%`                | Golden thread: main action and the agent only (§0)                                                       |
+| `--gold-foreground`                                    | `232 5% 99%`                    | `222 4% 6%`                 | Text on gold (the page colour)                                                                           |
+| `--secondary`                                          | `227 3% 93%`                    | `222 3% 16%`                | Less prominent actions                                                                                   |
+| `--muted`                                              | `227 3% 94%`                    | `222 3% 13%`                | Subdued bg                                                                                               |
+| `--muted-foreground`                                   | `222 2% 45%`                    | `227 3% 55%`                | Subdued text                                                                                             |
+| `--accent`                                             | `224 6% 95%`                    | `222 5% 16%`                | Hover highlights                                                                                         |
+| `--accent-foreground`                                  | `219 7% 35%`                    | `227 8% 70%`                | Text on accent                                                                                           |
+| `--destructive`                                        | `8 70% 55%`                     | `5 65% 48%`                 | Errors / dangerous                                                                                       |
+| `--border` / `--input`                                 | `227 4% 89%`                    | `222 3% 18%`                | Lines                                                                                                    |
+| `--control` / `--control-foreground`                   | `222 8% 14%` / `232 5% 99%`     | `227 10% 90%` / `222 4% 6%` | Radios, checkboxes, switches. High contrast swaps pure black / white                                     |
+| `--ring`                                               | `var(--control)`                | `var(--control)`            | Focus rings follow the control colour                                                                    |
+| `--muted-foreground-strong`                            | `222 2% 38%`                    | `227 3% 64%`                | Muted text inside the settings shell (`SETTING_LEGIBLE_MUTED`), where 11–13px lines need more than 4.5:1 |
+| `--radius-inline` / `-control` / `-surface` / `-sheet` | `4px` / `8px` / `12px` / `16px` | (same)                      | The radius scale (§3)                                                                                    |
 
 Sidebar gets its own slightly darker canvas: `--sidebar-background`,
 `--sidebar-foreground`, `--sidebar-primary`, `--sidebar-accent`,
@@ -257,9 +257,20 @@ yellow, `::highlight(stream-search-active)` orange), wrapped in `@supports`.
 
 ## 3. Spacing, radius, motion
 
-- Base radius: `--radius: 0.5rem` (`rounded-lg`; `md` / `sm` step down 2px each). Named radii in `tailwind.config.js`: `rounded-modal` 16px, `rounded-card` / `rounded-input` 12px, `rounded-button` 10px, `rounded-item` / `rounded-avatar` 8px. Tags `rounded` (4px), filter chips, small buttons and toolbars `rounded-md`, sidebar rows `rounded-l-lg` on the urgency-strip side. Nothing with text is fully round: counts are bare numbers, floating notices are small `rounded-lg` cards; only avatars, dots, spinners, thumbs and icon-only buttons stay `rounded-full`.
+- Radius is a four-step named scale plus `full`, set as `--radius-*` in `index.css` and the only `borderRadius` names in `tailwind.config.js` (Tailwind's `sm`…`3xl` and bare `rounded` are gone):
+
+  | Token             | Size | For                                                                                                       |
+  | ----------------- | ---- | --------------------------------------------------------------------------------------------------------- |
+  | `rounded-inline`  | 4px  | Marks inside text: inline code, highlights, kbd hints, small tags and swatches, focus rings on text links |
+  | `rounded-control` | 8px  | Buttons, inputs, selects, textareas, chips, menu items, list-row hover fills, toggles, icon tiles         |
+  | `rounded-surface` | 12px | Cards, previews, popovers and menus, embedded objects, timeline cards, the composer, call tiles           |
+  | `rounded-sheet`   | 16px | Dialogs, drawers, sheets, the quick switcher                                                              |
+  | `rounded-full`    |      | Avatars of people, dots, pills meant to be round, spinners, thumbs                                        |
+
+  Sides take the same names (`rounded-l-control`). A control nested in a surface with `p-1` lines up because 12 − 4 = 8. `radiusRestrictedSyntax` (`eslint/patterns.js`) fails any other radius class; `radiusGeometryAllowlist` there names the few arbitrary values that are geometry, not a radius choice. Raw `border-radius` in `index.css` uses the `--radius-*` variables except for geometry (scrollbar thumbs, the collaborator cursor flag, pill-shaped touch guides). Nothing with text is fully round: counts are bare numbers, floating notices are small `rounded-surface` cards.
+
 - Layout uses Tailwind spacing (`gap-2`, `px-3`, `py-2`); no custom scale.
-- No cards for page sections. A section is a heading, an optional one-line muted note, then rows ruled by `divide-y divide-border border-y border-border`, with no horizontal row padding so rows align with the heading. Hover fills bleed out with `-mx-2 rounded-md px-2` on the inner control so the rules stay aligned. Cards stay only for objects you open or move: board cards, link previews, attachments, players, code blocks, quoted messages and embeds, calls, the composer, agent cards, drag ghosts, dialogs and popovers. Warnings are a tint with no border; previews are a `rounded-md bg-muted/60` area.
+- No cards for page sections. A section is a heading, an optional one-line muted note, then rows ruled by `divide-y divide-border border-y border-border`, with no horizontal row padding so rows align with the heading. Hover fills bleed out with `-mx-2 rounded-control px-2` on the inner control so the rules stay aligned. Cards stay only for objects you open or move: board cards, link previews, attachments, players, code blocks, quoted messages and embeds, calls, the composer, agent cards, drag ghosts, dialogs and popovers. Warnings are a tint with no border; previews are a `rounded-surface bg-muted/60` area.
 - Pull-to-refresh has three modes — see §5.
 - Reduced-motion users get a CSS class (`.reduced-motion`) that collapses all animation/transition durations to 0.01ms. See `index.css`.
 
@@ -273,7 +284,7 @@ form-like or admin surface. The rules live in `setting-text.ts` and
 - **Rows:** `py-3` with no horizontal padding, so labels align with the section heading; label left in `text-sm font-medium`, control right. Everything under a label — descriptions, meta, empty notes, errors — is `SETTING_NOTE_TEXT` (`text-[0.8125rem] leading-snug`) in `rem`, so Text size scales it. The settings dialog and drawer set `SETTING_LEGIBLE_MUTED` once (`settings-shell.tsx`), so every muted line inside gets the stronger shade.
 - **Group band:** `SettingGroupBand` names a run of rows inside one section (`pb-1.5 pt-3 text-xs font-medium`, no fill), smaller than the section heading, so it never reads as a second section.
 - **Choices:** `ChoiceSetting`, with `variant` `segmented` for two or three short options (`SegmentedControl`, one radio group: arrow keys move, Tab leaves), `list` when options carry descriptions (the default then), `select` for long lists. Booleans are a `SwitchSetting`.
-- **Badges:** `SettingBadge` is an attribute of what it sits on (scope, role, state): `rounded border text-xs`, muted, beside a label or after an item's name.
+- **Badges:** `SettingBadge` is an attribute of what it sits on (scope, role, state): muted `text-xs`, beside a label or after an item's name.
 - **Touch:** controls are `SETTING_CONTROL_HEIGHT` (`h-11`, `sm:h-9`, back to 44px on coarse pointers); icon buttons `SETTING_ICON_BUTTON` (44px, 36px on fine-pointer desktops). Below `sm`, rows stack the label over the control instead of shrinking it.
 - **Empty:** one muted line, never a dashed box: `SettingEmptyNote` inside a section, and the same muted line in a list's place when a whole page has nothing to show, such as a search with no matches. The back office `ListPlaceholder` does the same for every empty, loading and error list.
 
@@ -424,7 +435,7 @@ Folder: `apps/frontend/src/components/layout/sidebar/`. Public entry: `sidebar.t
 
 `stream-item.tsx`. Key facts:
 
-- **`UrgencyStrip`** is a `w-1` (1px-equivalent at 4px Tailwind unit) per-row left bar with `rounded-l-lg`, color from `URGENCY_COLORS[urgency]`. Quiet rows render `transparent` (the row still has the strip slot — there is no separate gutter column). Color transitions on a 300ms `transition-colors`.
+- **`UrgencyStrip`** is a `w-1` (1px-equivalent at 4px Tailwind unit) per-row left bar with `rounded-l-control`, color from `URGENCY_COLORS[urgency]`. Quiet rows render `transparent` (the row still has the strip slot — there is no separate gutter column). Color transitions on a 300ms `transition-colors`.
 - **Avatar slot**: 32×32 rounded-lg. Thread-of-DM rows use a special composition: thread icon as main content with the user avatar as a 14px badge overlay in the top-left.
 - **Active row**: `bg-primary/10`.
 - **Unread row**: `bg-primary/5` (hover `bg-primary/10`).
@@ -607,8 +618,8 @@ preview fixture fails the frontend suite.
 
 - `p.is-editor-empty:first-child::before { content: attr(data-placeholder); }` — placeholder rendering.
 - Heading sizes: `h1 text-xl/bold`, `h2 text-lg/bold`, `h3 text-base/semibold`.
-- `code` — `bg-muted rounded px-1 py-0.5 text-sm font-mono`.
-- `pre` — code block with `bg-muted rounded-md p-4 my-2`.
+- `code` — `bg-muted rounded-inline px-1 py-0.5 text-sm font-mono`.
+- `pre` — code block with `bg-muted rounded-surface p-4 my-2`.
 - `blockquote` — `border-l-2 border-border pl-4 italic text-muted-foreground`.
 - Gapcursor overrides — collapses default 0-height, draws a 1px primary caret either side of quote nodes (`.before-quote::after`, `.after-quote::after`), with the caret height bound to `--quote-caret-height` and position computed from `--quote-top` / `--quote-height` / `--quote-right` CSS vars set by the quote node.
 

@@ -79,7 +79,7 @@ export function EmojiCategoryBar({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onJump(index)}
             className={cn(
-              "group relative flex flex-1 items-center justify-center rounded-md outline-none",
+              "group relative flex flex-1 items-center justify-center rounded-control outline-none",
               "hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none",
               "after:absolute after:inset-x-1.5 after:h-0.5 after:rounded-full",
               isMobile ? "h-10 text-xl after:top-0" : "h-7 text-[15px] after:bottom-0",

@@ -260,7 +260,7 @@ function GalleryMediaContent({
     return (
       <div className="absolute inset-0 flex items-center justify-center p-4">
         <div
-          className="relative max-w-full max-h-full overflow-hidden rounded-lg bg-black shadow-2xl"
+          className="relative max-w-full max-h-full overflow-hidden rounded-surface bg-black shadow-2xl"
           style={{
             aspectRatio: current.aspectRatio,
             width: `min(100%, calc(85dvh * ${current.aspectRatio}))`,
@@ -889,7 +889,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
       ref={actionBarRef}
       data-gallery-chrome=""
       className={cn(
-        "absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-center gap-1 rounded-lg bg-black/55 px-1 py-0.5 shadow-lg backdrop-blur-sm",
+        "absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-center gap-1 rounded-control bg-black/55 px-1 py-0.5 shadow-lg backdrop-blur-sm",
         "transition-opacity duration-200",
         chromeHidden && "pointer-events-none opacity-0"
       )}
@@ -1146,7 +1146,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
                               }}
                               type="button"
                               className={cn(
-                                "relative w-full rounded overflow-hidden border-2 transition-all",
+                                "relative w-full rounded-inline overflow-hidden border-2 transition-all",
                                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                                 i === currentIndex
                                   ? "border-white opacity-100"

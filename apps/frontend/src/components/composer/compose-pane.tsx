@@ -90,11 +90,11 @@ export function ComposingInPaneBar({
 }) {
   const preview = useMemo(() => collapsedComposerPreview(draft), [draft])
   return (
-    <div className="flex h-10 items-center gap-1 rounded-xl border border-input bg-card/75 pr-1 backdrop-blur-md">
+    <div className="flex h-10 items-center gap-1 rounded-surface border border-input bg-card/75 pr-1 backdrop-blur-md">
       <button
         type="button"
         aria-label="Go to draft"
-        className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-l-xl pl-3 text-left text-sm text-muted-foreground hover:text-foreground"
+        className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-l-surface pl-3 text-left text-sm text-muted-foreground hover:text-foreground"
         onClick={onGoTo}
       >
         <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />

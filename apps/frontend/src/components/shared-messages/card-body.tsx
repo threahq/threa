@@ -106,7 +106,7 @@ function AuthorLabel({ name, trailing }: { name: string; trailing?: ReactNode })
 }
 
 function EditedSinceMarker({ href }: { href?: string }) {
-  const className = "-my-1 shrink-0 rounded-sm px-1.5 py-1 text-[11px] text-muted-foreground"
+  const className = "-my-1 shrink-0 rounded-inline px-1.5 py-1 text-[11px] text-muted-foreground"
   if (!href) return <span className={className}>Edited since</span>
   return (
     <Link to={href} className={cn(className, "underline underline-offset-2 hover:text-foreground")}>

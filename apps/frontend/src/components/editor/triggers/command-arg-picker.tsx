@@ -20,7 +20,7 @@ function CommandArgContent({ item }: { item: CommandArgumentSuggestion }) {
   const secondary = item.description ?? (item.label ? item.value : undefined)
   return (
     <>
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
+      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary/15 text-primary">
         <Variable className="h-4 w-4" />
       </div>
       <div className="flex flex-1 flex-col items-start min-w-0 overflow-hidden">

@@ -105,14 +105,14 @@ export function FilterMenuShell({
 }
 
 const ICON_TOGGLE_CLASS =
-  "flex shrink-0 items-center justify-center rounded p-1 transition-colors [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+  "flex shrink-0 items-center justify-center rounded-inline p-1 transition-colors [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
 
 function CheckMark({ checked }: { checked: boolean }) {
   return (
     <span
       aria-hidden
       data-state={checked ? "checked" : "unchecked"}
-      className="grid h-4 w-4 shrink-0 place-content-center rounded-sm border border-[hsl(var(--control))] data-[state=checked]:bg-[hsl(var(--control))] data-[state=checked]:text-[hsl(var(--control-foreground))]"
+      className="grid h-4 w-4 shrink-0 place-content-center rounded-inline border border-[hsl(var(--control))] data-[state=checked]:bg-[hsl(var(--control))] data-[state=checked]:text-[hsl(var(--control-foreground))]"
     >
       {checked && <Check className="h-4 w-4" />}
     </span>
@@ -212,7 +212,7 @@ export function BoardScopeOptions({
             return (
               <div
                 key={stream.id}
-                className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-item pr-1 transition-colors hover:bg-muted"
+                className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-control pr-1 transition-colors hover:bg-muted"
               >
                 <button
                   type="button"
@@ -294,7 +294,7 @@ export function BoardTypeOptions({ scopeStreamTypes, excludeStreamTypes, onTypeF
         return (
           <div
             key={type}
-            className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-item pr-1 transition-colors hover:bg-muted"
+            className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-control pr-1 transition-colors hover:bg-muted"
           >
             <button
               type="button"
@@ -378,7 +378,7 @@ export function BoardLabelOptions({
             return (
               <div
                 key={label.id}
-                className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-item pr-1 transition-colors hover:bg-muted"
+                className="mx-1 flex w-[calc(100%-0.5rem)] items-center rounded-control pr-1 transition-colors hover:bg-muted"
               >
                 <button
                   type="button"

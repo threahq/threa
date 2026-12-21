@@ -11,20 +11,20 @@ type AvatarSize = "xs" | "sm" | "md" | "lg"
 
 const SIZE_CONFIG: Record<AvatarSize, { avatar: string; icon: "xs" | "sm" | "md"; text: string; border: string }> = {
   xs: {
-    avatar: "h-5 w-5 rounded-[5px]",
+    avatar: "h-5 w-5 rounded-inline",
     icon: "xs",
     text: "text-[9px]",
     border: "shadow-[inset_0_0_0_1px_hsl(var(--gold))]",
   },
   sm: { avatar: "h-7 w-7", icon: "xs", text: "text-xs", border: "shadow-[inset_0_0_0_1px_hsl(var(--gold))]" },
   md: {
-    avatar: "h-8 w-8 rounded-[8px]",
+    avatar: "h-8 w-8 rounded-control",
     icon: "sm",
     text: "text-sm",
     border: "shadow-[inset_0_0_0_1.5px_hsl(var(--gold))]",
   },
   lg: {
-    avatar: "h-9 w-9 rounded-[10px]",
+    avatar: "h-9 w-9 rounded-control",
     icon: "md",
     text: "text-base",
     border: "shadow-[inset_0_0_0_2px_hsl(var(--gold))]",

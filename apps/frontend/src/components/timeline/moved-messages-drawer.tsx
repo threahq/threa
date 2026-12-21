@@ -79,7 +79,7 @@ export function MovedMessagesDrawer({ open, onOpenChange, event, workspaceId }: 
               </Link>
             </ResponsiveDialogDescription>
           </div>
-          <ResponsiveDialogClose className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0">
+          <ResponsiveDialogClose className="w-8 h-8 rounded-control flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0">
             <X className="w-5 h-5" />
             <span className="sr-only">Close</span>
           </ResponsiveDialogClose>
@@ -121,7 +121,7 @@ function MovedMessageRow({ message, workspaceId, destinationStreamId, actors, on
       <Link
         to={`/w/${workspaceId}/s/${destinationStreamId}?m=${message.id}`}
         onClick={onNavigate}
-        className="block px-3 py-2 rounded-md hover:bg-muted/60 transition-colors group"
+        className="block px-3 py-2 rounded-control hover:bg-muted/60 transition-colors group"
       >
         <div className="flex items-start gap-3 min-w-0">
           <ActorAvatar

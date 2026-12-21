@@ -2,7 +2,7 @@ import { type ClassValue, clsx } from "clsx"
 import { extendTailwindMerge } from "tailwind-merge"
 
 const twMerge = extendTailwindMerge({
-  extend: { theme: { radius: ["modal", "card", "input", "button", "item", "avatar"] } },
+  extend: { theme: { radius: ["inline", "control", "surface", "sheet"] } },
 })
 
 export function cn(...inputs: ClassValue[]) {

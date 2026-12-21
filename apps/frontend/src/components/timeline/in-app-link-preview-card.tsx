@@ -596,7 +596,7 @@ function DelegationLinkCard({
 
 function IconTile({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary/10 text-primary [&>svg]:h-[18px] [&>svg]:w-[18px]">
+    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-primary/15 bg-primary/10 text-primary [&>svg]:h-[18px] [&>svg]:w-[18px]">
       {children}
     </div>
   )
@@ -642,7 +642,7 @@ function CardShell({ header, children }: { header: ReactNode; children: ReactNod
   return (
     <div
       className={cn(
-        "group/preview reveal-host relative overflow-hidden rounded-lg border bg-card transition-all hover:border-primary/50 hover:shadow-sm",
+        "group/preview reveal-host relative overflow-hidden rounded-surface border bg-card transition-all hover:border-primary/50 hover:shadow-sm",
         PREVIEW_CARD_WIDTH
       )}
     >
@@ -654,15 +654,15 @@ function CardShell({ header, children }: { header: ReactNode; children: ReactNod
 
 function CardSkeleton({ variant }: { variant: CardVariant }) {
   return (
-    <div className={cn("animate-pulse overflow-hidden rounded-lg border bg-card", PREVIEW_CARD_WIDTH)}>
+    <div className={cn("animate-pulse overflow-hidden rounded-surface border bg-card", PREVIEW_CARD_WIDTH)}>
       <div className={cn("flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5", CARD_HEADER_H)}>
-        <div className="h-3 w-20 rounded bg-muted" />
+        <div className="h-3 w-20 rounded-inline bg-muted" />
       </div>
       <div className={cn("flex items-start gap-3 px-3.5 py-3", cardBodyHeight(variant))}>
-        <div className="h-9 w-9 shrink-0 rounded-lg bg-muted" />
+        <div className="h-9 w-9 shrink-0 rounded-control bg-muted" />
         <div className="flex-1 space-y-1.5 pt-0.5">
-          <div className="h-3.5 w-32 rounded bg-muted" />
-          <div className="h-3 w-full rounded bg-muted" />
+          <div className="h-3.5 w-32 rounded-inline bg-muted" />
+          <div className="h-3 w-full rounded-inline bg-muted" />
         </div>
       </div>
     </div>
@@ -690,7 +690,10 @@ function MinimalCard({
 }) {
   return (
     <div
-      className={cn("group/preview reveal-host relative overflow-hidden rounded-lg border bg-card", PREVIEW_CARD_WIDTH)}
+      className={cn(
+        "group/preview reveal-host relative overflow-hidden rounded-surface border bg-card",
+        PREVIEW_CARD_WIDTH
+      )}
     >
       <div
         className={cn("flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5 text-muted-foreground", CARD_HEADER_H)}
@@ -702,7 +705,7 @@ function MinimalCard({
       <div
         className={cn("flex items-center gap-3 px-3.5 py-3 text-muted-foreground", reserve && cardBodyHeight(variant))}
       >
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-muted/40 [&>svg]:h-[18px] [&>svg]:w-[18px]">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border bg-muted/40 [&>svg]:h-[18px] [&>svg]:w-[18px]">
           {bodyIcon ?? kindIcon}
         </div>
         <span className={italic ? "text-sm italic" : "text-sm"}>{label}</span>

@@ -95,7 +95,7 @@ export function HighlightedText({
     if (to <= from) continue
     if (from > end) parts.push(<EmojiText key={end}>{text.slice(end, from)}</EmojiText>)
     parts.push(
-      <mark key={from} className="rounded-[2px] bg-primary/20 px-px font-medium text-foreground">
+      <mark key={from} className="rounded-inline bg-primary/20 px-px font-medium text-foreground">
         <EmojiText>{text.slice(from, to)}</EmojiText>
       </mark>
     )

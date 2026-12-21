@@ -315,11 +315,16 @@ function AttachmentListDrawer({
             const canPreview = source.full !== null && !isError && !isPaused
             const leading =
               source.thumb && !isError ? (
-                <img src={source.thumb} alt="" className="h-8 w-8 shrink-0 rounded-md object-cover" draggable={false} />
+                <img
+                  src={source.thumb}
+                  alt=""
+                  className="h-8 w-8 shrink-0 rounded-control object-cover"
+                  draggable={false}
+                />
               ) : (
                 <span
                   className={cn(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted/60 text-muted-foreground",
+                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-muted/60 text-muted-foreground",
                     isError && "bg-destructive/10 text-destructive"
                   )}
                 >
@@ -339,7 +344,7 @@ function AttachmentListDrawer({
                 {canPreview ? (
                   <button
                     type="button"
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-md active:bg-muted"
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-control active:bg-muted"
                     onClick={() => onOpenPreview(key)}
                     aria-label={`Preview ${attachment.filename}`}
                   >

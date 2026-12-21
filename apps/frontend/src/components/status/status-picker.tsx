@@ -252,7 +252,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
                 <button
                   type="button"
                   aria-label="Pick a status emoji"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-input text-lg hover:bg-muted/50"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-input text-lg hover:bg-muted/50"
                 >
                   {emoji ? (
                     <WorkspaceEmoji workspaceId={workspaceId} emoji={emoji} />
@@ -287,7 +287,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
               {presets.map((preset) => {
                 const removable = userPresetIds.has(preset.id)
                 return (
-                  <div key={preset.id} className="flex items-center rounded-md hover:bg-muted/50">
+                  <div key={preset.id} className="flex items-center rounded-control hover:bg-muted/50">
                     <button
                       type="button"
                       onClick={() => applyPreset(preset)}
@@ -310,7 +310,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
                         type="button"
                         aria-label={`Remove ${preset.text ?? "status"} preset`}
                         onClick={() => handleRemovePreset(preset.id)}
-                        className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:bg-muted hover:text-foreground"
+                        className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-muted-foreground/60 hover:bg-muted hover:text-foreground"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -366,7 +366,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
 
           <label
             htmlFor="status-pause-notifications"
-            className="flex items-center justify-between gap-3 rounded-md border border-input px-3 py-2"
+            className="flex items-center justify-between gap-3 rounded-control border border-input px-3 py-2"
           >
             <span className="flex min-w-0 items-center gap-2">
               <BellOff className="h-4 w-4 shrink-0 text-muted-foreground" />

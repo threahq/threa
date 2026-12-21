@@ -52,7 +52,7 @@ function CategoryRow({
         type="button"
         onClick={onToggle}
         aria-expanded={isExpanded}
-        className="-mx-2 flex w-[calc(100%+1rem)] items-baseline gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+        className="-mx-2 flex w-[calc(100%+1rem)] items-baseline gap-2 rounded-control px-2 py-2 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
       >
         <ChevronRight
           className={cn(
@@ -61,7 +61,7 @@ function CategoryRow({
           )}
         />
         <span
-          className="h-2 w-2 flex-none translate-y-[5px] rounded-sm"
+          className="h-2 w-2 flex-none translate-y-[5px] rounded-inline"
           style={{ background: categoryColor[group.category] }}
           aria-hidden
         />
@@ -162,7 +162,7 @@ export function CapabilityBreakdown({
                 {groups.map((group) => (
                   <span key={group.category} className="inline-flex items-center gap-1.5">
                     <span
-                      className="h-2 w-2 rounded-sm"
+                      className="h-2 w-2 rounded-inline"
                       style={{ background: categoryColor[group.category] }}
                       aria-hidden
                     />

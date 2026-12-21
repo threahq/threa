@@ -59,7 +59,7 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-md",
+        "relative overflow-hidden rounded-surface",
         fill ? "h-full w-full" : "aspect-video",
         stage ? "bg-call-stage" : "bg-muted",
         reconnecting && "opacity-50"
@@ -72,7 +72,7 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
           ref={speakingRef}
           aria-hidden
           className={cn(
-            "pointer-events-none absolute inset-0 rounded-md ring-2",
+            "pointer-events-none absolute inset-0 rounded-control ring-2",
             stage ? "ring-white" : "ring-primary"
           )}
           style={{ opacity: "var(--speaking-level, 0)" }}

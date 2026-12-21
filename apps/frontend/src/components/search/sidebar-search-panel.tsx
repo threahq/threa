@@ -165,14 +165,14 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
             </Tooltip>
             <span className="text-sm font-semibold">Search</span>
             {searchBinding && (
-              <kbd className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <kbd className="ml-auto rounded-inline bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {formatKeyBinding(searchBinding)}
               </kbd>
             )}
           </div>
 
           <div className="px-3 pb-2">
-            <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2.5 transition-all focus-within:border-primary/60 focus-within:shadow-[0_0_0_2px_hsl(var(--primary)/0.06)]">
+            <div className="flex items-center gap-2 rounded-control border border-border bg-background px-2.5 transition-all focus-within:border-primary/60 focus-within:shadow-[0_0_0_2px_hsl(var(--primary)/0.06)]">
               <SearchIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
               <RichInput
                 ref={inputRef}
@@ -252,18 +252,18 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
             <div className="px-2 py-6 text-center">
               <p className="text-xs text-muted-foreground/80">Search every message in this workspace.</p>
               <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground/60">
-                Narrow results with <code className="rounded bg-muted px-1">from:@user</code>,{" "}
-                <code className="rounded bg-muted px-1">in:#channel</code>,{" "}
-                <code className="rounded bg-muted px-1">before:2026-01-01</code>
+                Narrow results with <code className="rounded-inline bg-muted px-1">from:@user</code>,{" "}
+                <code className="rounded-inline bg-muted px-1">in:#channel</code>,{" "}
+                <code className="rounded-inline bg-muted px-1">before:2026-01-01</code>
               </p>
             </div>
           )}
 
           {hasQuery && isLoading && !hasResults && (
             <div className="flex flex-col gap-1.5 px-1 py-1">
-              <Skeleton className="h-12 rounded-md" />
-              <Skeleton className="h-12 rounded-md" />
-              <Skeleton className="h-12 rounded-md" />
+              <Skeleton className="h-12 rounded-control" />
+              <Skeleton className="h-12 rounded-control" />
+              <Skeleton className="h-12 rounded-control" />
             </div>
           )}
 

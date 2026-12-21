@@ -19,7 +19,7 @@ interface ScrubBarProps extends ScrubOptions {
   storyboard?: LoadedStoryboard | null
 }
 
-const frameClass = "relative overflow-hidden rounded-md bg-white/10 shadow-lg ring-1 ring-white/15"
+const frameClass = "relative overflow-hidden rounded-surface bg-white/10 shadow-lg ring-1 ring-white/15"
 
 interface FrameSize {
   width: number
@@ -117,7 +117,7 @@ export function ScrubBar({ src, aspect, buffered, touch, storyboard, ...options 
             <DecoderFrame src={src} aspect={aspect} size={thumbSize} hoverTime={hoverTime} scrubbing={scrubbing} />
           )
         )}
-        <span className="rounded bg-black/70 px-1.5 py-0.5 text-xs tabular-nums text-white">
+        <span className="rounded-inline bg-black/70 px-1.5 py-0.5 text-xs tabular-nums text-white">
           {formatClock(scrub.bubbleTime ?? 0, duration)}
         </span>
       </div>

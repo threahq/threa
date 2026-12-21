@@ -133,7 +133,7 @@ function SuggestionListInner<T>(
       ref={refs.setFloating}
       style={floatingStyles}
       className={cn(
-        "z-50 rounded-[10px] border bg-popover text-popover-foreground pointer-events-auto shadow-md",
+        "z-50 rounded-surface border bg-popover text-popover-foreground pointer-events-auto shadow-md",
         width
       )}
       role="listbox"
@@ -153,7 +153,7 @@ function SuggestionListInner<T>(
                 role="option"
                 aria-selected={index === selectedIndex}
                 className={cn(
-                  "flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-sm outline-none text-left",
+                  "flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-sm outline-none text-left",
                   "cursor-pointer transition-colors duration-100",
                   "hover:bg-muted",
                   index === selectedIndex && "bg-muted"

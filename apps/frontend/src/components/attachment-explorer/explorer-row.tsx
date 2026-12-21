@@ -50,7 +50,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
       type="button"
       onClick={() => (onSelectAttachment ? onSelectAttachment(item) : onSelect(item.id))}
       className={cn(
-        "group/row reveal-host flex w-full items-center gap-3 rounded-item px-3 py-2 text-left transition-colors",
+        "group/row reveal-host flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors",
         "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isSelected && "bg-muted"
       )}
@@ -58,7 +58,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
     >
       <div
         className={cn(
-          "flex h-8 w-8 flex-none items-center justify-center overflow-hidden rounded-md",
+          "flex h-8 w-8 flex-none items-center justify-center overflow-hidden rounded-control",
           !thumbnailUrl && "text-muted-foreground"
         )}
       >
@@ -91,7 +91,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
             e.stopPropagation()
             source.onFollow?.(e)
           }}
-          className="flex-none rounded p-1 text-muted-foreground reveal-actions hover:bg-background hover:text-foreground"
+          className="flex-none rounded-control p-1 text-muted-foreground reveal-actions hover:bg-background hover:text-foreground"
           aria-label={sourceLabel}
           title={sourceLabel}
         >

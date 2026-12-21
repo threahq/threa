@@ -258,7 +258,7 @@ export function LedgerRow({
           onClick={onToggle}
           aria-label="Collapse message"
           aria-expanded
-          className="flex w-full items-center gap-2 rounded py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center gap-2 rounded-inline py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {glyph}
           {time}
@@ -332,7 +332,7 @@ export function LedgerRow({
           type="button"
           onClick={handleToggle}
           aria-expanded={false}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-inline text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {glyph}
           <span className="sr-only">{authorName}: </span>
@@ -355,7 +355,7 @@ export function LedgerRow({
             if (isGalleryPreviewableAttachment(firstAttachment)) openMedia(firstAttachment.id)
           }}
           aria-label={`Open ${artifacts.attachmentCount} attachment${artifacts.attachmentCount === 1 ? "" : "s"}`}
-          className="flex shrink-0 items-center gap-0.5 rounded px-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+          className="flex shrink-0 items-center gap-0.5 rounded-inline px-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
         >
           <Paperclip className="size-3" />
           {artifacts.attachmentCount}
@@ -424,7 +424,7 @@ export function LedgerBranchRow({
           settling ? ", still settling" : ""
         }${hasDraft ? ", unsent draft" : ""}`}
         className={cn(
-          "relative flex w-full items-center gap-2 rounded border-l-2 border-muted-foreground/20 py-0.5 pl-2 text-left transition-opacity duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "relative flex w-full items-center gap-2 rounded-inline border-l-2 border-muted-foreground/20 py-0.5 pl-2 text-left transition-opacity duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           settling && "opacity-70"
         )}
       >
@@ -483,7 +483,7 @@ function LedgerLinkChip({ workspaceId, url, label }: { workspaceId: string; url:
           type="button"
           onClick={() => setMemoOpen(true)}
           aria-haspopup="dialog"
-          className="flex max-w-[10rem] shrink-0 items-center gap-0.5 rounded px-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+          className="flex max-w-[10rem] shrink-0 items-center gap-0.5 rounded-inline px-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
         >
           <Link2 aria-hidden className="size-3 shrink-0" />
           <span className="truncate">{label}</span>
@@ -510,7 +510,7 @@ function LedgerLinkChip({ workspaceId, url, label }: { workspaceId: string; url:
             },
           }
         : { target: "_blank", rel: "noreferrer" })}
-      className="flex max-w-[10rem] shrink-0 items-center gap-0.5 rounded px-1 text-[10px] text-muted-foreground no-underline transition-colors hover:text-foreground"
+      className="flex max-w-[10rem] shrink-0 items-center gap-0.5 rounded-inline px-1 text-[10px] text-muted-foreground no-underline transition-colors hover:text-foreground"
     >
       <Link2 className="size-3 shrink-0" />
       <span className="truncate">{label}</span>

@@ -18,7 +18,8 @@ import { useWorkspaceBots, type CachedBot } from "@/stores/workspace-store"
 import { StreamTypes } from "@threahq/types"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 
-const itemBase = "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-medium"
+const itemBase =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2 text-xs font-medium"
 const ghostButtonClass = cn(
   itemBase,
   "text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"

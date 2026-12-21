@@ -105,7 +105,7 @@ function ApprovalCountdown({ expiresAt }: { expiresAt: string }) {
     <span
       aria-label={`Expires in ${value}`}
       className={cn(
-        "ml-auto inline-flex shrink-0 items-center gap-1 rounded py-0.5 pl-1.5 pr-2 text-[12px] tabular-nums",
+        "ml-auto inline-flex shrink-0 items-center gap-1 rounded-inline py-0.5 pl-1.5 pr-2 text-[12px] tabular-nums",
         urgent ? "bg-destructive/10 text-destructive" : "bg-accent text-accent-foreground"
       )}
     >
@@ -191,7 +191,7 @@ function SubjectPlate({
     <div className="mt-3 flex items-center gap-3">
       <div
         className={cn(
-          "relative grid size-10 shrink-0 place-items-center rounded-[10px] text-[15px] font-medium tracking-[-0.01em]",
+          "relative grid size-10 shrink-0 place-items-center rounded-control text-[15px] font-medium tracking-[-0.01em]",
           tileClass,
           !open && "opacity-85"
         )}
@@ -243,7 +243,7 @@ function Chip({ children, className }: { children: ReactNode; className?: string
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] items-center gap-1 rounded-md bg-muted px-2 text-[12.5px] font-medium text-foreground/80",
+        "inline-flex h-[22px] items-center gap-1 rounded-control bg-muted px-2 text-[12.5px] font-medium text-foreground/80",
         className
       )}
     >
@@ -292,7 +292,7 @@ function Fact({
 }) {
   return (
     <div className={cn("flex items-start gap-2.5 text-[13px] leading-5", FACT_CLASS[tone].row)}>
-      <span className={cn("grid size-5 shrink-0 place-items-center rounded-md", FACT_CLASS[tone].icon)}>
+      <span className={cn("grid size-5 shrink-0 place-items-center rounded-control", FACT_CLASS[tone].icon)}>
         <Icon className="size-3" aria-hidden="true" />
       </span>
       <span
@@ -316,7 +316,7 @@ function SampleChips({ names, more, mono }: { names: string[]; more: number; mon
         <span
           key={`${label}-${index}`}
           className={cn(
-            "inline-flex h-5 max-w-full items-center truncate whitespace-nowrap rounded-[5px] bg-muted px-1.5 text-[12px] text-foreground/75",
+            "inline-flex h-5 max-w-full items-center truncate whitespace-nowrap rounded-inline bg-muted px-1.5 text-[12px] text-foreground/75",
             mono && "font-mono text-[11.5px]"
           )}
         >
@@ -374,7 +374,7 @@ function SubjectFacts({ subject, workspaceId }: { subject: AgentApprovalSubject;
         <FactList>
           {subject.emails.map((email) => (
             <div key={email} className="flex min-w-0 items-center gap-2.5 text-[13px] text-foreground/90">
-              <span className="grid size-5 shrink-0 place-items-center rounded-[5px] bg-muted text-[10px] font-medium uppercase">
+              <span className="grid size-5 shrink-0 place-items-center rounded-inline bg-muted text-[10px] font-medium uppercase">
                 {email.charAt(0)}
               </span>
               <span className="min-w-0 truncate">{email}</span>

@@ -26,15 +26,15 @@ function HeaderSkeleton() {
     <>
       <Skeleton className="h-6 w-40" />
       <div className="flex items-center gap-1">
-        <Skeleton className="h-8 w-8 rounded-md" />
-        <Skeleton className="h-8 w-8 rounded-md" />
+        <Skeleton className="h-8 w-8 rounded-control" />
+        <Skeleton className="h-8 w-8 rounded-control" />
       </div>
     </>
   )
 }
 
 function FooterSkeleton() {
-  return <Skeleton className="h-[46px] sm:h-24 w-full rounded-[16px] sm:rounded-md" />
+  return <Skeleton className="h-[46px] sm:h-24 w-full rounded-surface" />
 }
 
 export function StreamContentSkeleton() {

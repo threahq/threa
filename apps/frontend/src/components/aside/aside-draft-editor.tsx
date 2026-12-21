@@ -65,7 +65,7 @@ export function AsideDraftEditor({
         <Button
           variant="ghost"
           size="sm"
-          className="h-6 shrink-0 gap-1.5 rounded-md bg-primary/10 px-2.5 text-[11px] font-medium text-primary hover:bg-primary/15 hover:text-primary"
+          className="h-6 shrink-0 gap-1.5 rounded-control bg-primary/10 px-2.5 text-[11px] font-medium text-primary hover:bg-primary/15 hover:text-primary"
           disabled={!canSend || busy}
           onClick={() => void send()}
         >

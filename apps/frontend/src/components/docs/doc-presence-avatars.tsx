@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 
 const MAX_SHOWN = 3
 
-const RING_CLASS = "rounded-[7px] border-2"
+const RING_CLASS = "rounded-control border-2"
 
 interface DocPresenceAvatarsProps {
   workspaceId: string

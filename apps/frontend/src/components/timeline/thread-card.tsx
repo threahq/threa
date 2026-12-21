@@ -71,7 +71,7 @@ export function ThreadCard({
       to={getPanelUrl(panelId)}
       data-archived={archived || undefined}
       className={cn(
-        "group/thread relative flex flex-col gap-1 rounded-md py-1.5 pl-3 pr-2",
+        "group/thread relative flex flex-col gap-1 rounded-control py-1.5 pl-3 pr-2",
         ownsLeftLine && "mt-2",
         ownsLeftLine &&
           "before:content-[''] before:absolute before:left-0 before:top-[-4px] before:bottom-1 before:w-[2px] before:rounded-full",

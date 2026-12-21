@@ -77,7 +77,7 @@ function PageAccessChip({ access, id }: { access: SettingsPageAccess; id?: strin
 }
 
 const NAV_ROW_CLASSNAME =
-  "flex min-h-7 items-center gap-2.5 rounded-md px-2 text-sm outline-none transition-colors scroll-my-8 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+  "flex min-h-7 items-center gap-2.5 rounded-control px-2 text-sm outline-none transition-colors scroll-my-8 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
 
 export function SettingsNavLink({
   href,
@@ -167,7 +167,7 @@ function SettingsIndexRow({ item, history }: { item: SettingsIndexItem; history:
       to={href}
       state={history.state}
       aria-describedby={access ? accessId : undefined}
-      className="-mx-2 flex h-full min-h-12 items-start gap-3 rounded-md px-2 py-2.5 outline-none hover:bg-muted/60 active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:py-2"
+      className="-mx-2 flex h-full min-h-12 items-start gap-3 rounded-control px-2 py-2.5 outline-none hover:bg-muted/60 active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:py-2"
     >
       <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground sm:h-4 sm:w-4" aria-hidden />
       <span className="min-w-0 flex-1">
@@ -187,8 +187,8 @@ export function SettingsPageSkeleton() {
   return (
     <div className="space-y-3" aria-busy="true">
       <Skeleton className="h-4 w-32" />
-      <Skeleton className="h-24 w-full rounded-lg" />
-      <Skeleton className="h-24 w-full rounded-lg" />
+      <Skeleton className="h-24 w-full rounded-surface" />
+      <Skeleton className="h-24 w-full rounded-surface" />
     </div>
   )
 }
@@ -268,7 +268,7 @@ export function SettingsSearch({
             onQueryChange("")
             inputRef.current?.focus()
           }}
-          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-control text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>
@@ -390,7 +390,7 @@ function SettingsSearchOption({
         to={href}
         state={history.state}
         onClick={onPicked}
-        className="-mx-2 flex min-h-11 items-start gap-3 rounded-md px-2 py-3 outline-none transition-colors hover:bg-muted/60 aria-selected:bg-muted"
+        className="-mx-2 flex min-h-11 items-start gap-3 rounded-control px-2 py-3 outline-none transition-colors hover:bg-muted/60 aria-selected:bg-muted"
       >
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="min-w-0 flex-1">

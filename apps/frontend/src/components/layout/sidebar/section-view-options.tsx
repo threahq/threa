@@ -214,7 +214,7 @@ function DrawerGroup({ title, rows }: { title: string; rows: ViewRow[] }) {
           aria-pressed={row.checked}
           aria-label={rowName(row)}
           onClick={row.onSelect}
-          className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors active:bg-muted/80"
+          className="flex h-12 w-full items-center gap-3 rounded-control px-3 text-left text-sm transition-colors active:bg-muted/80"
         >
           <row.icon className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden />
           <span className="flex-1">{row.label}</span>
@@ -233,7 +233,7 @@ function DrawerSettingsRow({ link, onNavigate }: { link: SectionSettingsLink; on
       <Link
         to={href}
         onClick={onNavigate}
-        className="flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors active:bg-muted/80"
+        className="flex h-12 w-full items-center gap-3 rounded-control px-3 text-left text-sm transition-colors active:bg-muted/80"
       >
         <SettingsIcon className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden />
         <span className="flex-1">{link.label}</span>

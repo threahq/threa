@@ -57,7 +57,7 @@ export function PdfViewer({ url, filename, variant = "gallery" }: PdfViewerProps
           src={url}
           title={filename}
           referrerPolicy="no-referrer"
-          className="mx-auto block h-[60vh] w-full max-w-[800px] rounded-lg border border-border bg-white"
+          className="mx-auto block h-[60vh] w-full max-w-[800px] rounded-surface border border-border bg-white"
         />
       </div>
     )
@@ -70,7 +70,7 @@ export function PdfViewer({ url, filename, variant = "gallery" }: PdfViewerProps
         src={url}
         title={filename}
         referrerPolicy="no-referrer"
-        className="mx-auto block h-full w-full max-w-[900px] rounded-lg bg-white sm:border sm:border-border sm:shadow-2xl"
+        className="mx-auto block h-full w-full max-w-[900px] rounded-surface bg-white sm:border sm:border-border sm:shadow-2xl"
       />
     </div>
   )

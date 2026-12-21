@@ -28,7 +28,7 @@ export function MemoCapturedEvent({ event, workspaceId }: MemoCapturedEventProps
               aria-haspopup="dialog"
               className={cn(
                 "font-medium text-foreground/80 underline-offset-2 hover:underline",
-                "rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                "rounded-inline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               )}
             >
               {memo.title}

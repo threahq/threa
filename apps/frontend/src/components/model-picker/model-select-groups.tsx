@@ -53,7 +53,7 @@ export function OlderModelHint({
   )
   if (!successor) return null
   return (
-    <div className="flex w-full items-center gap-3 rounded-md bg-primary/10 py-1.5 pl-3 pr-1.5 text-xs sm:w-72">
+    <div className="flex w-full items-center gap-3 rounded-control bg-primary/10 py-1.5 pl-3 pr-1.5 text-xs sm:w-72">
       <p id={textId} className="min-w-0 flex-1">
         {successor.label} replaces this model.
       </p>

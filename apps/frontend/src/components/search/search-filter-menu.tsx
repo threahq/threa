@@ -105,7 +105,9 @@ export function SearchFilterMenu({
               <BackIcon className="h-4 w-4" />
             </Button>
             <span className="text-xs font-medium">{activeKind.label}</span>
-            <code className="ml-auto rounded bg-muted px-1 text-[10px] text-muted-foreground">{activeKind.syntax}</code>
+            <code className="ml-auto rounded-inline bg-muted px-1 text-[10px] text-muted-foreground">
+              {activeKind.syntax}
+            </code>
           </div>
           <FilterValuePicker workspaceId={workspaceId} kind={step} onCommit={commitFilter} userIds={userIds} />
         </>
@@ -118,7 +120,7 @@ export function SearchFilterMenu({
       variant="ghost"
       size="sm"
       className={cn(
-        "h-8 gap-1.5 rounded-md px-2 text-xs font-normal text-muted-foreground hover:text-foreground",
+        "h-8 gap-1.5 rounded-control px-2 text-xs font-normal text-muted-foreground hover:text-foreground",
         className
       )}
       aria-label="Add search filter"
@@ -161,7 +163,7 @@ function FilterKindList({ kinds, onPick }: { kinds: FilterKindDef[]; onPick: (ki
             <CommandItem key={kind} value={kind} keywords={[label, syntax]} onSelect={() => onPick(kind)}>
               <Icon className="h-4 w-4 text-muted-foreground" />
               <span>{label}</span>
-              <code className="ml-auto rounded bg-muted px-1 text-[10px] text-muted-foreground">{syntax}</code>
+              <code className="ml-auto rounded-inline bg-muted px-1 text-[10px] text-muted-foreground">{syntax}</code>
             </CommandItem>
           ))}
         </CommandGroup>

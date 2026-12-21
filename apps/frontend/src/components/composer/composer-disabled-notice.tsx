@@ -39,7 +39,7 @@ export function ComposerDisabledNotice({ reason, singleRow }: { reason: Composer
   const send = (
     <span
       aria-hidden="true"
-      className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
+      className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-control bg-muted text-muted-foreground"
     >
       <ArrowUp className="h-4 w-4" />
     </span>

@@ -80,14 +80,14 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
     <div className="px-timeline-gutter py-1.5">
       <div
         className={cn(
-          "rounded-[10px] border px-3 py-2 transition-colors",
+          "rounded-surface border px-3 py-2 transition-colors",
           terminal ? "border-border/60 bg-muted/20" : "border-border bg-muted/40"
         )}
       >
         <div className="flex items-center gap-3">
           <span
             className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-control transition-colors",
               terminal ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
             )}
           >
@@ -114,7 +114,7 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
                     aria-busy={approving}
                     aria-live="polite"
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium transition-colors",
+                      "inline-flex items-center gap-1 rounded-control px-1.5 py-1 text-[11px] font-medium transition-colors",
                       approved || approving
                         ? "cursor-default text-muted-foreground"
                         : "text-primary hover:bg-primary/10"
@@ -132,7 +132,7 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
                     aria-busy={denying}
                     aria-live="polite"
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors",
+                      "inline-flex items-center gap-1 rounded-control px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors",
                       denied || denying ? "cursor-default" : "hover:bg-muted hover:text-foreground"
                     )}
                   >

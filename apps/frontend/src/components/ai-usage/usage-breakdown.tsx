@@ -56,11 +56,11 @@ export function UsageSplitCard({
           </div>
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm bg-primary" />
+              <span className="h-2 w-2 rounded-inline bg-primary" />
               Assistant
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-sm bg-foreground/60" />
+              <span className="h-2 w-2 rounded-inline bg-foreground/60" />
               System
             </span>
           </div>

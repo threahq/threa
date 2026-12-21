@@ -15,7 +15,7 @@ export function AgentBlockView({ node, deleteNode, selected }: NodeViewProps) {
   return (
     <NodeViewWrapper
       className={cn(
-        "group/agent-block reveal-host my-1 rounded-md border border-primary/40 bg-primary/[0.03] px-3 py-2",
+        "group/agent-block reveal-host my-1 rounded-control border border-primary/40 bg-primary/[0.03] px-3 py-2",
         selected && "ring-2 ring-primary/30"
       )}
       data-type="agent-block"
@@ -27,7 +27,7 @@ export function AgentBlockView({ node, deleteNode, selected }: NodeViewProps) {
         <button
           type="button"
           onClick={deleteNode}
-          className="shrink-0 rounded-sm p-0.5 text-muted-foreground reveal-actions hover:text-foreground"
+          className="shrink-0 rounded-inline p-0.5 text-muted-foreground reveal-actions hover:text-foreground"
           aria-label={`Remove ${attrs.authorName || "agent"} block`}
         >
           <X className="h-3.5 w-3.5" />
@@ -56,7 +56,7 @@ function AgentIdentity({
       {actorType === "persona" ? (
         <PersonaAvatar slug={slug} avatarUrl={avatarUrl} fallback={fallback} size="sm" className="h-4 w-4 text-[8px]" />
       ) : (
-        <Avatar className="h-4 w-4 shrink-0 rounded-[4px]">
+        <Avatar className="h-4 w-4 shrink-0 rounded-inline">
           {avatarUrl && <AvatarImage src={avatarUrl} alt={authorName} />}
           <AvatarFallback className="bg-emerald-500/10 text-[8px] text-emerald-600">
             <AvatarFallbackText>{fallback}</AvatarFallbackText>

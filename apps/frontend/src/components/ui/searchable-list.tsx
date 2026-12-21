@@ -92,7 +92,7 @@ export function SearchableList<T extends SearchableListItem>({
         <div
           ref={listRef}
           role="listbox"
-          className="overflow-y-auto rounded-md border border-border bg-background"
+          className="overflow-y-auto rounded-control border border-border bg-background"
           style={{ maxHeight }}
         >
           {items.length === 0 ? (

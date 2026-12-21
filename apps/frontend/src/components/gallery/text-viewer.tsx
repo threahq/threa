@@ -45,7 +45,7 @@ export function PlainTextPanel({ content }: { content: string }) {
       <div
         ref={scrollRef}
         data-gallery-text-viewer="true"
-        className="mx-auto h-full w-full max-w-[800px] overflow-auto overscroll-contain rounded-lg bg-card text-foreground sm:border sm:border-border sm:shadow-2xl"
+        className="mx-auto h-full w-full max-w-[800px] overflow-auto overscroll-contain rounded-surface bg-card text-foreground sm:border sm:border-border sm:shadow-2xl"
       >
         {content.length < WINDOWED_FROM_CHARS ? (
           <pre className={`${TEXT_CLASSES} whitespace-pre`}>{content}</pre>

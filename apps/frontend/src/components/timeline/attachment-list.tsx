@@ -106,7 +106,7 @@ function ImageAttachment({
       <button
         type="button"
         onClick={load.retryLoad}
-        className="rounded-lg border bg-muted/50 p-2 text-xs text-muted-foreground hover:border-primary"
+        className="rounded-surface border bg-muted/50 p-2 text-xs text-muted-foreground hover:border-primary"
       >
         Failed to load image — tap to retry
       </button>
@@ -125,7 +125,7 @@ function ImageAttachment({
         {...longPress.handlers}
         style={imageTileStyle(attachment.width, attachment.height, single)}
         className={cn(
-          "group/image relative overflow-hidden rounded-lg border bg-muted/30 transition-all cursor-pointer",
+          "group/image relative overflow-hidden rounded-surface border bg-muted/30 transition-all cursor-pointer",
           "hover:border-primary hover:shadow-sm",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
           isHighlighted && "ring-2 ring-primary border-primary shadow-sm",
@@ -252,7 +252,7 @@ function VideoAttachment({
       onKeyDown={handleKeyDown}
       data-highlighted={isHighlighted || undefined}
       className={cn(
-        "group/video relative overflow-hidden rounded-lg border bg-muted/30 transition-all",
+        "group/video relative overflow-hidden rounded-surface border bg-muted/30 transition-all",
         !isProcessing && "cursor-pointer hover:border-primary hover:shadow-sm",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         isProcessing && "cursor-wait",
@@ -379,7 +379,7 @@ export function PendingAttachmentChip({ attachment, state, progress, canRetry }:
 function PendingImagePlaceholder({ attachment, state, progress, single }: PendingChipInfo & { single: boolean }) {
   return (
     <div
-      className="relative flex items-center justify-center overflow-hidden rounded-lg border bg-muted/40"
+      className="relative flex items-center justify-center overflow-hidden rounded-surface border bg-muted/40"
       style={imageTileStyle(attachment.width, attachment.height, single)}
     >
       <div className="flex flex-col items-center gap-1 px-2 text-center">

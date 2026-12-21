@@ -74,7 +74,7 @@ export function AgentSessionEvent({
     <div className="py-3">
       <Link
         to={getTraceUrl(sessionId)}
-        className="group flex items-center gap-3 px-3.5 py-2.5 rounded-[10px] text-[13px] transition-all duration-150 no-underline"
+        className="group flex items-center gap-3 px-3.5 py-2.5 rounded-surface text-[13px] transition-all duration-150 no-underline"
         style={{
           background: config.bgColor,
           border: `1px solid ${config.borderColor}`,

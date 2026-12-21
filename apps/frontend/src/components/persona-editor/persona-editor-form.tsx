@@ -259,7 +259,7 @@ export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateC
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div className="max-h-96 overflow-y-auto rounded-lg border border-input bg-muted/40 p-3">
+          <div className="max-h-96 overflow-y-auto rounded-surface border border-input bg-muted/40 p-3">
             <MarkdownContent content={defaults.systemPrompt} className="text-xs" />
           </div>
         </CollapsibleContent>

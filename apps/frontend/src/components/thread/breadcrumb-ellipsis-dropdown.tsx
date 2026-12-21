@@ -23,7 +23,7 @@ export function BreadcrumbEllipsisDropdown({ items, getNavigationUrl }: Breadcru
     <div className="contents">
       <BreadcrumbItem>
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex items-center gap-1 hover:bg-accent rounded-sm">
+          <DropdownMenuTrigger className="flex items-center gap-1 hover:bg-accent rounded-control">
             <BreadcrumbEllipsis className="h-4 w-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">

@@ -53,7 +53,7 @@ export function Stat({
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="ml-1 inline-flex rounded-sm align-middle text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="ml-1 inline-flex rounded-inline align-middle text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="How this is calculated"
               >
                 <Info className="h-3 w-3" />

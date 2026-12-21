@@ -9,7 +9,7 @@ export function SourceJumpLink({ href, label, className }: { href: string; label
       aria-label={label}
       title={label}
       className={cn(
-        "-my-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-primary/10 hover:text-foreground",
+        "-my-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-primary/10 hover:text-foreground",
         className
       )}
     >

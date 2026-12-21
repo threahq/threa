@@ -77,12 +77,12 @@ const EmojiButton = memo(function EmojiButton({
       title={`:${item.shortcode}:`}
       data-selected={isSelected ? "true" : undefined}
       className={cn(
-        "flex items-center justify-center rounded cursor-pointer",
+        "flex items-center justify-center rounded-control cursor-pointer",
         isMobile
           ? "w-full h-11 text-2xl active:scale-90 transition-transform duration-75"
           : "w-8 h-8 text-xl hover:bg-accent active:bg-accent",
         isSelected && !isMobile && "bg-accent ring-1 ring-inset ring-ring",
-        isActive && "bg-primary/10 ring-1 ring-inset ring-primary/30 rounded-lg"
+        isActive && "bg-primary/10 ring-1 ring-inset ring-primary/30 rounded-control"
       )}
       onClick={onClick}
       onMouseEnter={onMouseEnter}
@@ -359,7 +359,7 @@ function EmojiGridContent({
                 setSearch(e.target.value)
                 setSelectedIndex(0)
               }}
-              className="w-full rounded-input bg-muted/60 pl-9 pr-4 py-2 text-sm outline-none placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-ring"
+              className="w-full rounded-control bg-muted/60 pl-9 pr-4 py-2 text-sm outline-none placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-ring"
             />
           </div>
         </div>
@@ -392,7 +392,7 @@ function EmojiGridContent({
             setSelectedIndex(0)
           }}
           onKeyDown={handleKeyDown}
-          className="w-full rounded-md border bg-transparent px-2.5 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          className="w-full rounded-control border bg-transparent px-2.5 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
         />
       </div>
 

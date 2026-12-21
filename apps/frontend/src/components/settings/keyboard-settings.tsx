@@ -466,7 +466,7 @@ function ShortcutRow({
             onClick={() => (capturing ? onCancel(action.id, true) : onStartCapture(action.id))}
             onBlur={() => capturing && onCancel(action.id, false)}
             className={cn(
-              "flex min-w-0 flex-1 items-center rounded-md border px-3 text-left text-sm sm:w-40 sm:flex-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              "flex min-w-0 flex-1 items-center rounded-control border px-3 text-left text-sm sm:w-40 sm:flex-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               SETTING_CONTROL_HEIGHT,
               capturing
                 ? "border-primary bg-primary/10 font-mono font-semibold text-primary motion-safe:animate-pulse"

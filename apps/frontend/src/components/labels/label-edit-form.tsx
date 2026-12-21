@@ -56,12 +56,12 @@ export function ColorRow({ value, onChange }: { value: string; onChange: (next: 
           />
         )
       })}
-      <label className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted">
+      <label className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-control px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted">
         <input
           type="color"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+          className="h-4 w-4 cursor-pointer rounded-inline border-0 bg-transparent p-0"
           aria-label="Custom color"
         />
         <span className="font-mono tracking-tight">{value.toUpperCase()}</span>
@@ -87,7 +87,7 @@ export function EmojiField({
         trigger={
           <button
             type="button"
-            className="flex h-9 w-9 items-center justify-center rounded-md text-lg leading-none transition-colors hover:bg-muted"
+            className="flex h-9 w-9 items-center justify-center rounded-control text-lg leading-none transition-colors hover:bg-muted"
             aria-label="Search emoji"
           >
             {value ? (
@@ -107,7 +107,7 @@ export function EmojiField({
             type="button"
             onClick={() => onChange(selected ? "" : preset)}
             className={cn(
-              "h-9 w-9 rounded-md text-lg leading-none transition-colors",
+              "h-9 w-9 rounded-control text-lg leading-none transition-colors",
               selected ? "bg-muted" : "hover:bg-muted/50"
             )}
             aria-label={`Pick emoji ${preset}`}
@@ -121,7 +121,7 @@ export function EmojiField({
         <button
           type="button"
           onClick={() => onChange("")}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="inline-flex h-8 items-center gap-1.5 rounded-control px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <X className="h-4 w-4" />
           Clear

@@ -244,7 +244,7 @@ const SettingsAnchor = forwardRef<HTMLAnchorElement, Omit<ComponentPropsWithoutR
 
 function ShortcutHint({ binding }: { binding: string }) {
   return (
-    <kbd className="rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
+    <kbd className="rounded-inline bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
       {formatKeyBinding(binding)}
     </kbd>
   )

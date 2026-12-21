@@ -186,7 +186,7 @@ const QuickLinkRow = memo(function QuickLinkRow({
       onFocus={() => preloadPage(pane)}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2.5 rounded-lg px-4 py-2 text-sm font-medium transition-colors",
+        "flex items-center gap-2.5 rounded-control px-4 py-2 text-sm font-medium transition-colors",
         isActive ? "bg-primary/10" : "hover:bg-muted/50",
         !isActive && unreadCount === 0 && "text-muted-foreground"
       )}

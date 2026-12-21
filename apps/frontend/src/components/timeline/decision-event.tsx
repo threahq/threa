@@ -199,7 +199,7 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
     <div className="px-timeline-gutter py-1.5">
       <div
         className={cn(
-          "overflow-hidden rounded-card border bg-card transition-[box-shadow,border-color] duration-200",
+          "overflow-hidden rounded-surface border bg-card transition-[box-shadow,border-color] duration-200",
           open
             ? "border-border shadow-[0_1px_2px_hsl(var(--foreground)/0.05),0_8px_24px_-12px_hsl(var(--foreground)/0.14)]"
             : "border-border/70"
@@ -256,7 +256,7 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                 <MarkdownContent
                   content={bodyMarkdown}
                   messageId={event.id}
-                  className="text-[13px] leading-relaxed text-foreground/70 [&_[data-native-context]]:mb-0 [&_[data-native-context]]:rounded-lg [&_[data-native-context]]:border-border/70"
+                  className="text-[13px] leading-relaxed text-foreground/70 [&_[data-native-context]]:mb-0 [&_[data-native-context]]:rounded-surface [&_[data-native-context]]:border-border/70"
                 />
               </div>
             )}
@@ -281,7 +281,7 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                   aria-label={presentation ? APPROVAL_NOTE_LABEL : "Note (optional)"}
                   className={cn(
                     tapTarget,
-                    "h-9 min-h-9 w-full resize-none rounded-button border-border/70 bg-card py-2 text-[13px] sm:h-8 sm:min-h-8 sm:flex-1 sm:py-1.5"
+                    "h-9 min-h-9 w-full resize-none rounded-control border-border/70 bg-card py-2 text-[13px] sm:h-8 sm:min-h-8 sm:flex-1 sm:py-1.5"
                   )}
                 />
               )}

@@ -94,6 +94,29 @@ function classPattern(regex, message) {
   ]
 }
 
+const radiusGeometryAllowlist = {
+  "rounded-[1px]": "softens the 8px rotated square that draws a tooltip arrow",
+  "rounded-[2px]":
+    "chart swatches and the conversation strip's segment bar: marks under 10px that 4px would turn into circles",
+  "rounded-[inherit]": "the ScrollArea viewport takes whatever radius its root has",
+}
+
+const RADIUS_SIDES = "(-(t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee))?"
+const RADIUS_ALLOWED = [
+  "none",
+  "full",
+  "inline",
+  "control",
+  "surface",
+  "sheet",
+  ...Object.keys(radiusGeometryAllowlist).map((name) => name.slice("rounded-".length).replace(/[[\]]/g, "\\$&")),
+].join("|")
+
+export const radiusRestrictedSyntax = classPattern(
+  `/(^|[\\s:!])rounded(?!${RADIUS_SIDES}-(${RADIUS_ALLOWED})(?![\\w-]))(?=[\\s-]|$)/`,
+  "Use the radius scale (DESIGN.md §3): rounded-inline for marks in text, rounded-control for controls, rounded-surface for cards and popovers, rounded-sheet for dialogs and drawers, rounded-full for round things. Sides take the same names (rounded-l-control)."
+)
+
 export const decorativeStyleRestrictedSyntax = [
   {
     selector: "ImportDeclaration[source.value='lucide-react'] > ImportSpecifier[imported.name=/Sparkle/]",

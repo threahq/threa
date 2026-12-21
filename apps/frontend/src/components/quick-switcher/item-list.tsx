@@ -32,7 +32,7 @@ function SelectionToggle({ checked, large }: { checked: boolean; large?: boolean
       aria-hidden
       className={cn(
         "grid shrink-0 place-content-center border transition-colors",
-        large ? "h-7 w-7 rounded-md" : "h-4 w-4 rounded-full",
+        large ? "h-7 w-7 rounded-control" : "h-4 w-4 rounded-full",
         checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40 bg-transparent"
       )}
     >
@@ -220,9 +220,9 @@ function ItemRow({
     leadingVisual = <SelectionToggle checked={isChecked} large={!!item.avatarUrl} />
   } else if (item.avatarUrl) {
     leadingVisual = (
-      <Avatar className="h-7 w-7 rounded-md">
+      <Avatar className="h-7 w-7 rounded-control">
         <AvatarImage src={item.avatarUrl} alt={item.label} />
-        <AvatarFallback className="rounded-md">{iconFallback}</AvatarFallback>
+        <AvatarFallback className="rounded-control">{iconFallback}</AvatarFallback>
       </Avatar>
     )
   } else if (Icon) {
@@ -233,7 +233,7 @@ function ItemRow({
     <>
       {showUrgencyStrip && (
         <div
-          className="w-1 flex-shrink-0 rounded-l-[10px] transition-colors duration-300"
+          className="w-1 flex-shrink-0 rounded-l-control transition-colors duration-300"
           style={{ backgroundColor: URGENCY_COLORS[urgency] }}
         />
       )}
@@ -274,7 +274,7 @@ function ItemRow({
   )
 
   const className = cn(
-    "group reveal-host relative flex select-none items-stretch rounded-[10px] text-sm outline-none transition-colors",
+    "group reveal-host relative flex select-none items-stretch rounded-control text-sm outline-none transition-colors",
     selectionEnabled ? "cursor-pointer" : "cursor-default",
     isChecked && "bg-primary/[0.07] ring-1 ring-primary/45 ring-inset",
     !isChecked && selectionEnabled && "hover:bg-muted focus:bg-muted",

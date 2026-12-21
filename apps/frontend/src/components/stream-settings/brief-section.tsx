@@ -94,7 +94,7 @@ export function BriefSection({
             Someone else updated this brief while you were editing. Save again to overwrite their version, or{" "}
             <button
               type="button"
-              className="rounded-sm underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="rounded-inline underline underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => {
                 setDraft(savedContent)
                 setHadConflict(false)

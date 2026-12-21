@@ -333,7 +333,7 @@ export function MessageItem({
 
   const overflowMenu = (
     <div className={messageRowToolbarClassName(continuation)}>
-      <div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
+      <div className="flex items-center gap-0.5 rounded-control border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
         {onKeepInConversation && (
           <Tooltip>
             <TooltipTrigger asChild>

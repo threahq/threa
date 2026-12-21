@@ -243,7 +243,7 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
   )
 
   const surfaceClass = cn(
-    "flex items-center gap-3 rounded-[10px] border px-3 py-2 transition-colors",
+    "flex items-center gap-3 rounded-surface border px-3 py-2 transition-colors",
     terminal ? "border-border/60 bg-muted/20" : "border-border bg-muted/40",
     state === "waiting" && "border-primary/35 bg-primary/[0.06]"
   )

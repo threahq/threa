@@ -358,7 +358,7 @@ export function MemoDetailContent({
           <Skeleton className="h-8 w-3/4" />
           <Skeleton className="h-16 w-full" />
         </div>
-        <Skeleton className="h-32 w-full rounded-lg" />
+        <Skeleton className="h-32 w-full rounded-surface" />
       </div>
     )
   }
@@ -487,7 +487,7 @@ export function MemoDetailContent({
             {data.successorMemoId && (
               <Link
                 to={`/w/${workspaceId}/memory?memo=${data.successorMemoId}`}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-border/50 bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-control border border-border/50 bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
               >
                 Replaced by a newer memo
                 <OpenInAppIcon className="h-3 w-3 shrink-0 text-muted-foreground/40" />
@@ -499,7 +499,7 @@ export function MemoDetailContent({
                 {data.memo.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex max-w-full items-center gap-0.5 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
+                    className="inline-flex max-w-full items-center gap-0.5 rounded-control bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
                   >
                     <ChannelIcon className="h-2.5 w-2.5 shrink-0" />
                     <span className="min-w-0 truncate">{tag}</span>
@@ -539,7 +539,7 @@ export function MemoDetailContent({
           {data.sourceStream && (
             <Link
               to={buildSourceLink(workspaceId, data.sourceStream.id)}
-              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border/50 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/30 hover:bg-primary/5"
+              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-control border border-border/50 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/30 hover:bg-primary/5"
             >
               <MessageSquareQuote className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 truncate font-medium">{formatStreamRef(data.sourceStream)}</span>
@@ -550,7 +550,7 @@ export function MemoDetailContent({
           {data.rootStream && data.rootStream.id !== data.sourceStream?.id && (
             <Link
               to={buildSourceLink(workspaceId, data.rootStream.id)}
-              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border/50 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/30 hover:bg-primary/5"
+              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-control border border-border/50 bg-card px-3 py-2 text-sm transition-colors hover:border-primary/30 hover:bg-primary/5"
             >
               <span className="shrink-0 text-xs text-muted-foreground/60">in</span>
               <span className="min-w-0 truncate font-medium">{formatStreamRef(data.rootStream)}</span>
@@ -570,7 +570,7 @@ export function MemoDetailContent({
         ) : (
           <div className="space-y-3">
             {data.sourceMessages.map((message) => (
-              <div key={message.id} className="min-w-0 overflow-hidden rounded-lg border border-border/50 bg-card">
+              <div key={message.id} className="min-w-0 overflow-hidden rounded-surface border border-border/50 bg-card">
                 <div className="flex min-w-0 items-center gap-2 border-b border-border/30 px-4 py-2">
                   <span className="min-w-0 truncate text-xs font-semibold">{message.authorName}</span>
                   <span className="shrink-0 text-[10px] text-muted-foreground/40">in</span>

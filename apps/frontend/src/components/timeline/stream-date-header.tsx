@@ -44,7 +44,7 @@ export function StreamDateHeader({ dayStartMs, visible, onJumpToDate, scrollerRe
             {...forwardScroll}
             className={cn(
               visible ? "pointer-events-auto" : "pointer-events-none",
-              "inline-flex h-7 items-center gap-1.5 rounded-md border bg-card/90 px-2.5",
+              "inline-flex h-7 items-center gap-1.5 rounded-control border bg-card/90 px-2.5",
               "text-xs font-medium text-foreground shadow-sm backdrop-blur",
               "transition-colors hover:bg-accent",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"

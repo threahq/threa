@@ -24,7 +24,7 @@ export function captureErrorText(error: Pick<CallCaptureErrorInfo, "code" | "kin
 export function CaptureErrorBanner({ error, className }: { error: CallCaptureErrorInfo; className?: string }) {
   return (
     <p
-      className={cn("rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive", className)}
+      className={cn("rounded-control bg-destructive/10 px-3 py-2 text-xs text-destructive", className)}
       role="alert"
       data-testid="call-capture-error"
     >

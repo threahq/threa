@@ -77,7 +77,7 @@ export function StreamDropZone({
   return (
     <div
       {...dropProps}
-      className={cn("rounded-lg transition-colors", isOver && "bg-primary/5 ring-2 ring-primary/40 ring-inset")}
+      className={cn("rounded-control transition-colors", isOver && "bg-primary/5 ring-2 ring-primary/40 ring-inset")}
     >
       {children}
     </div>

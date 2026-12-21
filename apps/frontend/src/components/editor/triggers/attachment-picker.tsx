@@ -23,7 +23,7 @@ function AttachmentOptionContent({ item }: { item: AttachmentPickerOption }) {
   const secondary = isUpload ? "Pick a file from this device" : formatFileSize(item.attachment.sizeBytes)
   return (
     <>
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
+      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-primary/15 text-primary">
         <Icon className="h-4 w-4" />
       </div>
       <div className="flex flex-1 flex-col items-start min-w-0 overflow-hidden">

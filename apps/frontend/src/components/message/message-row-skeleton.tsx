@@ -20,7 +20,7 @@ export function MessageRowSkeleton({
         className
       )}
     >
-      {continuation ? <div className="h-8 w-8 shrink-0" /> : <Skeleton className="h-8 w-8 shrink-0 rounded-[8px]" />}
+      {continuation ? <div className="h-8 w-8 shrink-0" /> : <Skeleton className="h-8 w-8 shrink-0 rounded-control" />}
       <div className="min-w-0 flex-1">
         {!continuation && (
           <div className="mb-0.5 flex items-baseline gap-2">

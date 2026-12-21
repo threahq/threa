@@ -5,6 +5,7 @@ import {
   aiProviderImportRestriction,
   decorativeStyleRestrictedSyntax,
   lucideRestrictedImportPattern,
+  radiusRestrictedSyntax,
 } from "./patterns.js"
 
 const CASES = [
@@ -113,4 +114,46 @@ test("lucideRestrictedImportPattern sends icon imports through the dictionary", 
   })
 
   expect(actual).toEqual(ICON_CASES.map(({ why, flagged }) => ({ why, flagged })))
+})
+
+const RADIUS_CASES = [
+  { code: 'const c = "rounded-md border"', flagged: true, why: "a default radius name" },
+  { code: 'const c = "px-1 rounded"', flagged: true, why: "the bare default radius" },
+  { code: 'const c = "sm:rounded-2xl"', flagged: true, why: "a default name behind a variant" },
+  { code: 'const c = "rounded-l-lg"', flagged: true, why: "a default name on one side" },
+  { code: 'const c = "rounded-[10px]"', flagged: true, why: "an arbitrary radius" },
+  { code: "const c = `rounded-${size}`", flagged: true, why: "a radius name built at runtime" },
+  { code: 'const c = "!rounded-sm"', flagged: true, why: "an important default name" },
+  { code: 'const c = "rounded-control border"', flagged: false, why: "a scale token" },
+  {
+    code: 'const c = "rounded-none rounded-r-surface sm:rounded-sheet"',
+    flagged: false,
+    why: "tokens on sides and variants",
+  },
+  { code: 'const c = "h-2 w-2 rounded-[2px]"', flagged: false, why: "an allowlisted geometry value" },
+  { code: 'const c = "rounded-full rounded-t-inline"', flagged: false, why: "full and a side token" },
+  { code: "const r = roundedRect(box, 4)", flagged: false, why: "an identifier that starts with rounded" },
+]
+
+test("radiusRestrictedSyntax keeps radii on the named scale", () => {
+  const linter = new Linter()
+  const actual = RADIUS_CASES.map(({ code, why }) => {
+    const messages = linter.verify(
+      code,
+      [
+        {
+          files: ["**/*.ts"],
+          languageOptions: {
+            parser: tsParser as Linter.Parser,
+            parserOptions: { ecmaVersion: "latest", sourceType: "module" },
+          },
+          rules: { "no-restricted-syntax": ["error", ...radiusRestrictedSyntax] },
+        },
+      ],
+      { filename: "case.ts" }
+    )
+    return { why, flagged: messages.some((message) => message.ruleId === "no-restricted-syntax") }
+  })
+
+  expect(actual).toEqual(RADIUS_CASES.map(({ why, flagged }) => ({ why, flagged })))
 })

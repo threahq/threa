@@ -16,7 +16,7 @@ export function AsidePrivateBadge({ compact = false }: { compact?: boolean }) {
     <span
       title={compact ? "Private" : undefined}
       className={cn(
-        "flex shrink-0 items-center gap-1 rounded border border-primary/40 bg-primary/[0.07] py-0.5 text-[10.5px] font-medium text-primary",
+        "flex shrink-0 items-center gap-1 rounded-inline border border-primary/40 bg-primary/[0.07] py-0.5 text-[10.5px] font-medium text-primary",
         compact ? "px-1.5" : "px-2"
       )}
     >

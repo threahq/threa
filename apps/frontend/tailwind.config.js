@@ -6,6 +6,14 @@ export default {
   },
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
+    borderRadius: {
+      none: "0",
+      inline: "var(--radius-inline)",
+      control: "var(--radius-control)",
+      surface: "var(--radius-surface)",
+      sheet: "var(--radius-sheet)",
+      full: "9999px",
+    },
     extend: {
       spacing: {
         "timeline-gutter": "var(--timeline-gutter)",
@@ -77,17 +85,6 @@ export default {
           2: "hsl(var(--call-stage-2))",
           border: "hsl(var(--call-stage-border))",
         },
-      },
-      borderRadius: {
-        modal: "16px",
-        card: "12px",
-        input: "12px",
-        button: "10px",
-        item: "8px",
-        avatar: "8px",
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
       },
       keyframes: {
         "accordion-down": {

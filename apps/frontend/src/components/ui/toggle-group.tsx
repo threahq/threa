@@ -20,7 +20,7 @@ const ToggleGroup = React.forwardRef<
     ref={ref}
     className={cn(
       "flex items-center justify-center gap-1",
-      variant === "segmented" && "shrink-0 gap-0.5 rounded-md bg-muted p-0.5",
+      variant === "segmented" && "shrink-0 gap-0.5 rounded-control bg-muted p-0.5",
       className
     )}
     {...props}

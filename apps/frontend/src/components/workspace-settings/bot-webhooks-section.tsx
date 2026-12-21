@@ -265,7 +265,7 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
             href={WEBHOOK_DOCS_URL}
             target="_blank"
             rel="noreferrer"
-            className="rounded-sm text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-inline text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Docs
           </a>

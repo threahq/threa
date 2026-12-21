@@ -80,7 +80,7 @@ export function AttachExistingDialog({ workspaceId, personaId, open, onOpenChang
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange} disableSnapPoints>
       <ResponsiveDialogContent
-        desktopClassName="overflow-hidden p-0 gap-0 shadow-lg sm:!fixed sm:!top-[12%] sm:!translate-y-0 sm:!flex sm:!flex-col sm:max-w-[560px] sm:rounded-2xl sm:!h-[70vh]"
+        desktopClassName="overflow-hidden p-0 gap-0 shadow-lg sm:!fixed sm:!top-[12%] sm:!translate-y-0 sm:!flex sm:!flex-col sm:max-w-[560px] sm:rounded-sheet sm:!h-[70vh]"
         drawerClassName="overflow-hidden p-0 h-[85dvh]"
         hideCloseButton
       >

@@ -36,7 +36,7 @@ export function BoardRemovedCard({
         dmPeerUserId={dmPeerUserId}
         removed
       />
-      <div className="absolute inset-0 flex items-start justify-center rounded-xl bg-background/60 text-xs text-muted-foreground">
+      <div className="absolute inset-0 flex items-start justify-center rounded-surface bg-background/60 text-xs text-muted-foreground">
         <div className="sticky top-2 py-2">
           {successor ? (
             <span>

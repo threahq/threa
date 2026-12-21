@@ -144,7 +144,7 @@ function SpeedMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="h-10 w-14 shrink-0 rounded-md px-0 text-xs font-medium tabular-nums text-white hover:bg-white/20 hover:text-white"
+          className="h-10 w-14 shrink-0 rounded-control px-0 text-xs font-medium tabular-nums text-white hover:bg-white/20 hover:text-white"
           aria-label={`Playback speed ${label}`}
         >
           {label}
@@ -155,7 +155,7 @@ function SpeedMenu({
         side="top"
         align="end"
         sideOffset={6}
-        className="min-w-[6.5rem] rounded-lg border-white/10 bg-black/85 text-white shadow-lg backdrop-blur-md"
+        className="min-w-[6.5rem] rounded-surface border-white/10 bg-black/85 text-white shadow-lg backdrop-blur-md"
       >
         <DropdownMenuRadioGroup value={String(rate)} onValueChange={(v) => onSelect(Number(v))}>
           {PLAYBACK_RATES.map((r) => (

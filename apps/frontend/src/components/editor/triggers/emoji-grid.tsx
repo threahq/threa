@@ -49,7 +49,7 @@ const EmojiButton = memo(function EmojiButton({ item, isSelected, onClick, onMou
       title={`:${item.shortcode}:`}
       data-selected={isSelected ? "true" : undefined}
       className={cn(
-        "flex items-center justify-center w-8 h-8 rounded text-xl",
+        "flex items-center justify-center w-8 h-8 rounded-control text-xl",
         "cursor-pointer hover:bg-accent",
         isSelected && "bg-accent ring-1 ring-inset ring-ring"
       )}
@@ -252,7 +252,7 @@ function EmojiGridInner(
         maxHeight: availableHeight ?? undefined,
         opacity: isPositioned ? undefined : 0,
       }}
-      className="z-50 flex flex-col overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md pointer-events-auto w-[280px]"
+      className="z-50 flex flex-col overflow-hidden rounded-surface border bg-popover text-popover-foreground shadow-md pointer-events-auto w-[280px]"
       role="listbox"
       aria-label="Emoji picker"
       data-emoji-grid

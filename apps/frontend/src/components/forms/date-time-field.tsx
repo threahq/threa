@@ -27,8 +27,8 @@ export function DateTimeField({
 }: DateTimeFieldProps) {
   const inputClass =
     density === "compact"
-      ? "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-      : "w-full rounded-lg border border-input bg-muted/30 px-3 py-4 text-base focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
+      ? "w-full rounded-control border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+      : "w-full rounded-control border border-input bg-muted/30 px-3 py-4 text-base focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
 
   const labelClass = density === "compact" ? "flex flex-col gap-1.5" : "flex flex-col gap-2"
 

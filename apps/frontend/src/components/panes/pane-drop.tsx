@@ -410,7 +410,7 @@ function DropFrame({
   const { frame, badge, Icon } = FRAMED_DROPS[drop]
   return (
     <div
-      className={cn("flex items-center justify-center rounded-2xl border-2 border-dashed", frame, className)}
+      className={cn("flex items-center justify-center rounded-surface border-2 border-dashed", frame, className)}
       style={style}
     >
       <div className={cn("flex size-20 items-center justify-center rounded-full", badge)}>
@@ -478,7 +478,7 @@ function PaneDropShape({ drop, width }: { drop: PaneDropTarget["drop"]; width: n
       data-testid="pane-drop-indicator"
       data-drop={drop.kind === "edge" ? drop.side : "centre"}
       className={cn(
-        "absolute rounded-md bg-primary/10 ring-2 ring-primary/40 ring-inset",
+        "absolute rounded-control bg-primary/10 ring-2 ring-primary/40 ring-inset",
         drop.kind === "edge" ? EDGE_SHAPES[drop.side] : "inset-0",
         beside && (width === null ? "w-1/2" : "max-w-full")
       )}

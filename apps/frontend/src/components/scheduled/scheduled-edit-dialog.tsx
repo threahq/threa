@@ -475,7 +475,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
               {restoredNotice}
               <div
                 data-inline-edit
-                className="flex-1 min-h-0 overflow-y-auto rounded-modal border border-input bg-card focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full [&_.tiptap]:px-3 [&_.tiptap]:py-3"
+                className="flex-1 min-h-0 overflow-y-auto rounded-surface border border-input bg-card focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full [&_.tiptap]:px-3 [&_.tiptap]:py-3"
               >
                 {error ? <div className="p-3 text-sm text-destructive">{error}</div> : editorElement}
               </div>
@@ -547,7 +547,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
             {restoredNotice}
             <div
               data-inline-edit
-              className="rounded-modal border border-input bg-card overflow-hidden focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap]:overflow-y-auto [&_.tiptap]:px-3 [&_.tiptap]:py-3 [&_.tiptap]:min-h-[14rem] [&_.tiptap]:max-h-[24rem]"
+              className="rounded-surface border border-input bg-card overflow-hidden focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap]:overflow-y-auto [&_.tiptap]:px-3 [&_.tiptap]:py-3 [&_.tiptap]:min-h-[14rem] [&_.tiptap]:max-h-[24rem]"
             >
               {error ? <div className="p-3 text-sm text-destructive">{error}</div> : editorElement}
               {fileInput}

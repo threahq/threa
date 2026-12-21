@@ -219,7 +219,7 @@ function UpdateAction({ update }: { update: AppUpdate }) {
       disabled={busy}
       aria-busy={busy || undefined}
       onClick={() => void check()}
-      className="inline-flex h-8 items-center gap-1.5 rounded-sm px-1 text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline [@media(pointer:coarse)]:min-h-11"
+      className="inline-flex h-8 items-center gap-1.5 rounded-inline px-1 text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline [@media(pointer:coarse)]:min-h-11"
     >
       {busy ? (
         <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />

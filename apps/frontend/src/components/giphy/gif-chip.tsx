@@ -6,7 +6,7 @@ export function GifChip({ label, className }: { label: ReactNode; className?: st
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded px-1.5 py-0.5 align-baseline text-sm",
+        "inline-flex items-center gap-1 rounded-inline px-1.5 py-0.5 align-baseline text-sm",
         "bg-primary/10 font-medium text-primary [&_*]:[text-decoration:inherit]",
         className
       )}

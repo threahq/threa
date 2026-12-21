@@ -433,7 +433,7 @@ export function SidebarActionDrawer({
     header ??
     (preview ? (
       <div className="px-4 pt-1 pb-3">
-        <div className="rounded-xl bg-muted/60 px-3.5 py-2.5">
+        <div className="rounded-surface bg-muted/60 px-3.5 py-2.5">
           {(preview.authorName || preview.createdAt) && (
             <div className="mb-1 flex items-center gap-2 text-[13px] text-muted-foreground">
               {preview.authorName && <span className="truncate">{preview.authorName}</span>}
@@ -505,15 +505,15 @@ function SidebarActionDrawerGroup({ members, onClose }: { members: SidebarAction
   return (
     <div>
       {primary.separatorBefore && <Divider />}
-      <div className="flex items-stretch overflow-hidden rounded-lg">
+      <div className="flex items-stretch overflow-hidden rounded-control">
         <div className="min-w-0 flex-1">
-          <SidebarActionDrawerRow action={primary} onClose={onClose} className="rounded-none rounded-l-lg" />
+          <SidebarActionDrawerRow action={primary} onClose={onClose} className="rounded-none rounded-l-control" />
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex w-10 shrink-0 items-center justify-center rounded-r-lg border-l border-border/50 text-muted-foreground transition-colors active:bg-muted/80"
+              className="flex w-10 shrink-0 items-center justify-center rounded-r-control border-l border-border/50 text-muted-foreground transition-colors active:bg-muted/80"
               aria-label={`${primary.label} options`}
             >
               <ChevronDown className="h-4 w-4" />
@@ -541,7 +541,7 @@ function SidebarActionDrawerRow({
 }) {
   const isDestructive = action.variant === "destructive"
   const className = cn(
-    "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
+    "flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm transition-colors",
     isDestructive ? "text-destructive active:bg-destructive/10" : "active:bg-muted/80",
     rowClassName
   )

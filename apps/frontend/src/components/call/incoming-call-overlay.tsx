@@ -202,7 +202,7 @@ export function IncomingCallOverlay({ workspaceId }: { workspaceId: string }) {
         <div
           key={call.attemptId}
           role="alert"
-          className="pointer-events-auto flex items-center gap-3 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg"
+          className="pointer-events-auto flex items-center gap-3 rounded-surface border bg-popover p-3 text-popover-foreground shadow-lg"
         >
           <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
             {call.mode === "video" ? <Video className="size-4" /> : <Phone className="size-4" />}

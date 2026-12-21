@@ -25,7 +25,7 @@ function E2ePendingImageBox({
   filename: string
 }) {
   return (
-    <div className="relative flex h-40 w-full max-w-sm items-center justify-center overflow-hidden rounded-lg border bg-muted/40">
+    <div className="relative flex h-40 w-full max-w-sm items-center justify-center overflow-hidden rounded-surface border bg-muted/40">
       <div className="flex flex-col items-center gap-1 px-2 text-center">
         <LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground" />
         <span className="text-[11px] text-muted-foreground">{state === "scanning" ? "Scanning…" : "Uploading…"}</span>
@@ -50,7 +50,7 @@ function E2eImageAttachment({ workspaceId, attachmentRef }: { workspaceId: strin
     return <E2eFileAttachment workspaceId={workspaceId} attachmentRef={attachmentRef} />
   if (decrypted.status === "pending") {
     return (
-      <div className="flex h-40 w-full max-w-sm items-center justify-center rounded-lg border bg-muted/40">
+      <div className="flex h-40 w-full max-w-sm items-center justify-center rounded-surface border bg-muted/40">
         <LoaderCircle className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Decrypting attachment" />
       </div>
     )
@@ -59,7 +59,7 @@ function E2eImageAttachment({ workspaceId, attachmentRef }: { workspaceId: strin
     <img
       src={decrypted.url}
       alt={attachmentRef.filename}
-      className="max-h-80 max-w-sm rounded-lg border object-contain"
+      className="max-h-80 max-w-sm rounded-surface border object-contain"
       title={`${PREFIX}${attachmentRef.filename}`}
     />
   )
@@ -112,7 +112,7 @@ function E2eFileAttachment({ workspaceId, attachmentRef }: { workspaceId: string
   }
 
   return (
-    <div className="flex max-w-sm items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+    <div className="flex max-w-sm items-center gap-2 rounded-surface border bg-muted/40 px-3 py-2 text-sm">
       <FileLock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{attachmentRef.filename}</p>

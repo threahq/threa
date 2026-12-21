@@ -87,7 +87,7 @@ function InboxHeaderActions({
                 onClearRead()
               }}
               aria-label={`Settle ${heldCount} read`}
-              className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="flex h-5 w-5 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <CheckCheck className="h-3.5 w-3.5" />
             </button>
@@ -107,7 +107,7 @@ function InboxHeaderActions({
               onClearAll()
             }}
             aria-label={`Settle all ${totalCount}`}
-            className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="flex h-5 w-5 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <ListX className="h-3.5 w-3.5" />
           </button>

@@ -72,7 +72,7 @@ function MinimizeButton() {
       type="button"
       aria-label="Minimize call"
       onClick={() => setCallSurfaceMode("min")}
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
     >
       <Minimize2 className="h-4 w-4" />
     </button>
@@ -86,7 +86,7 @@ function PinButton() {
       aria-label="Keep call open"
       title="Keep call open"
       onClick={() => setCallSurfaceMode("standard")}
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
     >
       <Pin className="h-4 w-4" />
     </button>
@@ -150,7 +150,7 @@ function SideRailView({ roster, users, workspaceId, connectedAt, captureError }:
         type="button"
         aria-label="Expand call"
         onClick={() => setCallSurfaceMode("compact")}
-        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -449,7 +449,7 @@ export function DesktopCallDock({
             data-testid="call-dock-fullscreen-cue"
             className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center border-2 border-dashed border-primary bg-primary/10"
           >
-            <span className="rounded-md bg-background/80 px-3 py-1.5 text-sm font-medium">
+            <span className="rounded-control bg-background/80 px-3 py-1.5 text-sm font-medium">
               Release to go fullscreen
             </span>
           </div>

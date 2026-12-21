@@ -28,7 +28,7 @@ export function ModelLabLogo({ lab, label, className }: { lab: string; label: st
     <span
       aria-hidden
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-[3px] bg-muted text-[10px] font-semibold uppercase leading-none text-muted-foreground",
+        "inline-flex size-4 shrink-0 items-center justify-center rounded-inline bg-muted text-[10px] font-semibold uppercase leading-none text-muted-foreground",
         className
       )}
     >

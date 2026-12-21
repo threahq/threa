@@ -139,7 +139,7 @@ export function useMoveToSubtopic(params: {
               key={target.conversationId}
               type="button"
               onClick={() => selectTarget(target)}
-              className="flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent"
+              className="flex min-h-11 items-center gap-2 rounded-control px-3 py-2 text-left text-sm transition-colors hover:bg-accent"
             >
               {target.kind === "main" ? (
                 <ConversationIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

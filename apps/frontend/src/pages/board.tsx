@@ -53,7 +53,7 @@ export function BoardPage() {
 
 const NEW_POST_BUTTON_CLASS = cn(
   "group absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-5 z-20",
-  "flex h-14 min-w-[56px] items-center justify-end overflow-hidden rounded-2xl pl-0 pr-[18px]",
+  "flex h-14 min-w-[56px] items-center justify-end overflow-hidden rounded-surface pl-0 pr-[18px]",
   "transition-[padding,gap,background-color] duration-200 ease-out",
   "sm:hover:gap-2 sm:hover:pl-[18px]",
   "bg-gold text-gold-foreground hover:bg-gold/90",

@@ -57,7 +57,7 @@ export function StreamViewSwitch({
     <div
       role="group"
       aria-label="Stream view"
-      className={cn("flex shrink-0 gap-0.5 rounded-md bg-muted p-0.5", inSheet ? "w-full" : "items-center")}
+      className={cn("flex shrink-0 gap-0.5 rounded-control bg-muted p-0.5", inSheet ? "w-full" : "items-center")}
     >
       {STREAM_VIEWS.map((option) => {
         const to = hrefOf(option)
@@ -75,7 +75,7 @@ export function StreamViewSwitch({
               afterOverlayHistory(() => navigate(to, { replace: true }))
             }}
             className={cn(
-              "inline-flex items-center justify-center rounded-[0.3125rem] px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
+              "inline-flex items-center justify-center rounded-control px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
               "aria-[current=true]:bg-background aria-[current=true]:text-foreground aria-[current=true]:shadow-sm",
               inSheet ? "h-10 flex-1 text-sm" : "h-7 [@media(pointer:coarse)]:h-10"
             )}

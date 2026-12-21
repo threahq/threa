@@ -168,7 +168,7 @@ function ConversationPanelHeader({
           onClick={() => setMenuOpen(true)}
           aria-label={`${resolved ? "Resolved — " : ""}${title} — conversation details and actions`}
           aria-haspopup="dialog"
-          className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors active:bg-accent/50"
+          className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 py-1 text-left transition-colors active:bg-accent/50"
         >
           {identity}
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />

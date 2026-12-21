@@ -678,7 +678,7 @@ function JumpChips<Id extends string>({
               type="button"
               aria-current={active === item.id ? "location" : undefined}
               onClick={() => onJump(item.id)}
-              className="inline-flex min-h-8 max-w-full items-center rounded-md px-2 text-[0.8125rem] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=location]:bg-muted aria-[current=location]:font-medium aria-[current=location]:text-foreground"
+              className="inline-flex min-h-8 max-w-full items-center rounded-control px-2 text-[0.8125rem] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=location]:bg-muted aria-[current=location]:font-medium aria-[current=location]:text-foreground"
             >
               <span className="truncate">{item.title}</span>
             </button>
@@ -723,7 +723,7 @@ function SectionJumpList({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex min-h-11 w-full items-center gap-2 rounded-md text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 w-full items-center gap-2 rounded-control text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="text-muted-foreground">On this page</span>
               <span className="min-w-0 flex-1 font-medium">{current?.title}</span>
@@ -1053,7 +1053,7 @@ function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, o
                 <Link
                   to={tab ? getSettingsUrl(tab, id) : getSettingsUrl()}
                   state={linkHistory.state}
-                  className="-ml-2 min-w-0 flex-1 rounded-md px-2 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="-ml-2 min-w-0 flex-1 rounded-control px-2 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span className="block text-sm font-medium">{SETTINGS[id].label}</span>
                   <MetaLine

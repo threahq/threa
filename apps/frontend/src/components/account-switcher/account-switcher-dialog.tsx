@@ -39,7 +39,7 @@ interface AccountRowProps {
 function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRowProps) {
   if (account.state === "stale") {
     return (
-      <div className="flex items-center gap-2 rounded-lg px-3 py-2.5">
+      <div className="flex items-center gap-2 rounded-control px-3 py-2.5">
         <Avatar className="h-9 w-9">
           <AvatarFallback>?</AvatarFallback>
         </Avatar>
@@ -67,7 +67,7 @@ function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRow
 
   if (account.state === "active") {
     return (
-      <div className="flex items-center gap-3 rounded-lg bg-muted px-3 py-2.5">
+      <div className="flex items-center gap-3 rounded-control bg-muted px-3 py-2.5">
         <Avatar className="h-9 w-9">
           <AvatarFallback>{initials}</AvatarFallback>
         </Avatar>
@@ -85,7 +85,7 @@ function AccountRow({ account, label, onSwitch, onRemove, onReauth }: AccountRow
       <button
         type="button"
         onClick={() => onSwitch(account)}
-        className="flex flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className="flex flex-1 items-center gap-3 rounded-control px-3 py-2.5 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         <Avatar className="h-9 w-9">
           <AvatarFallback>{initials}</AvatarFallback>

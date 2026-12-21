@@ -39,7 +39,7 @@ export function HtmlViewer({ url, filename, rawMode = false, variant = "gallery"
     if (rawMode) {
       return (
         <div className="w-full">
-          <div className="mx-auto w-full max-w-[800px] max-h-[60vh] overflow-auto overscroll-contain rounded-lg border border-border bg-card text-foreground">
+          <div className="mx-auto w-full max-w-[800px] max-h-[60vh] overflow-auto overscroll-contain rounded-surface border border-border bg-card text-foreground">
             <pre className="whitespace-pre-wrap px-4 py-4 font-mono text-xs leading-relaxed text-foreground">
               {content ?? ""}
             </pre>
@@ -54,7 +54,7 @@ export function HtmlViewer({ url, filename, rawMode = false, variant = "gallery"
           title={filename}
           sandbox=""
           referrerPolicy="no-referrer"
-          className="mx-auto block h-[60vh] w-full max-w-[800px] rounded-lg border border-border bg-white"
+          className="mx-auto block h-[60vh] w-full max-w-[800px] rounded-surface border border-border bg-white"
         />
       </div>
     )
@@ -70,7 +70,7 @@ export function HtmlViewer({ url, filename, rawMode = false, variant = "gallery"
         title={filename}
         sandbox=""
         referrerPolicy="no-referrer"
-        className="mx-auto block h-full w-full max-w-[800px] rounded-lg bg-white sm:border sm:border-border sm:shadow-2xl"
+        className="mx-auto block h-full w-full max-w-[800px] rounded-surface bg-white sm:border sm:border-border sm:shadow-2xl"
       />
     </div>
   )

@@ -27,7 +27,7 @@ function ChartLegendItem({
     <button
       type="button"
       className={cn(
-        "group inline-flex items-center gap-1.5 rounded text-[11px] text-muted-foreground transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group inline-flex items-center gap-1.5 rounded-inline text-[11px] text-muted-foreground transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         !active && "opacity-40"
       )}
       onMouseEnter={() => onFocus(id)}
@@ -35,7 +35,7 @@ function ChartLegendItem({
       onFocus={() => onFocus(id)}
       onBlur={() => onFocus(null)}
     >
-      {kind === "area" && <span className="h-2.5 w-4 rounded-sm" style={{ background: color }} />}
+      {kind === "area" && <span className="h-2.5 w-4 rounded-inline" style={{ background: color }} />}
       {kind === "line-dashed" && (
         <span
           className="h-[2px] w-4"

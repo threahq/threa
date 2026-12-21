@@ -670,7 +670,7 @@ export function BoardCard({
           onClick={toggleBodyCollapsed}
           aria-expanded={!bodyCollapsed}
           aria-label={bodyCollapsed ? "Expand conversation" : "Collapse conversation"}
-          className="-ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:text-foreground"
+          className="-ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-inline text-muted-foreground/70 transition-colors hover:text-foreground"
         >
           {bodyCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
         </button>
@@ -757,12 +757,12 @@ export function BoardCard({
         className="flex min-w-0 items-center gap-1.5 transition-colors hover:text-foreground"
       >
         {dmAvatarUrl ? (
-          <Avatar className={cn("shrink-0 rounded-md", tileSize)}>
+          <Avatar className={cn("shrink-0 rounded-control", tileSize)}>
             <AvatarImage src={dmAvatarUrl} alt={contextLabel} />
-            <AvatarFallback className={cn("rounded-md", tileClassName)}>{glyph}</AvatarFallback>
+            <AvatarFallback className={cn("rounded-control", tileClassName)}>{glyph}</AvatarFallback>
           </Avatar>
         ) : (
-          <span className={cn("flex shrink-0 items-center justify-center rounded-md", tileSize, tileClassName)}>
+          <span className={cn("flex shrink-0 items-center justify-center rounded-control", tileSize, tileClassName)}>
             {glyph}
           </span>
         )}
@@ -787,7 +787,7 @@ export function BoardCard({
           ref={cardRef}
           data-type-capture-scope=""
           className={cn(
-            "board-card-hover rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_14px_-8px_rgb(0_0_0/0.10)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_6px_16px_-8px_rgb(0_0_0/0.5)]",
+            "board-card-hover rounded-surface border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_14px_-8px_rgb(0_0_0/0.10)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_6px_16px_-8px_rgb(0_0_0/0.5)]",
             BOARD_CARD_PADDING_CLASS,
             flash && "board-post-flash",
             removed && "opacity-60"
@@ -798,7 +798,7 @@ export function BoardCard({
           <div
             data-board-card-header
             className={cn(
-              "sticky top-0 z-10 -mx-3 -mt-3 rounded-t-xl border-b border-transparent bg-card px-3 pt-3 pb-2 transition-[box-shadow,border-color,padding,margin] duration-200 sm:-mx-4 sm:-mt-4 sm:px-4 sm:pt-4",
+              "sticky top-0 z-10 -mx-3 -mt-3 rounded-t-surface border-b border-transparent bg-card px-3 pt-3 pb-2 transition-[box-shadow,border-color,padding,margin] duration-200 sm:-mx-4 sm:-mt-4 sm:px-4 sm:pt-4",
               headerStuck &&
                 "mb-1.5 border-border/60 pt-2 pb-1.5 shadow-[0_4px_12px_-6px_rgb(0_0_0/0.4)] sm:mb-0 sm:pt-4 sm:pb-2"
             )}
@@ -963,7 +963,7 @@ const CARD_SKELETON_ROWS: MessageRowSkeletonShape[] = [
 
 export function BoardCardSkeleton() {
   return (
-    <div aria-hidden className={cn("rounded-xl border bg-card", BOARD_CARD_PADDING_CLASS)}>
+    <div aria-hidden className={cn("rounded-surface border bg-card", BOARD_CARD_PADDING_CLASS)}>
       <div className="-mx-3 -mt-3 px-3 pt-3 pb-2 sm:-mx-4 sm:-mt-4 sm:px-4 sm:pt-4">
         <div className="flex items-center gap-1.5">
           <div className="h-4 w-4 shrink-0" />

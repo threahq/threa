@@ -138,7 +138,7 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
       ref={refs.setFloating}
       role="dialog"
       aria-label="Dictation polish comparison"
-      className="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-md border bg-popover p-3 text-popover-foreground shadow-md text-xs leading-relaxed animate-in fade-in-0 zoom-in-95 duration-100"
+      className="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-surface border bg-popover p-3 text-popover-foreground shadow-md text-xs leading-relaxed animate-in fade-in-0 zoom-in-95 duration-100"
       style={floatingStyles}
     >
       <div className="space-y-2.5">
@@ -150,7 +150,9 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
             )}
           >
             <span>Polished</span>
-            {polishedActive && <span className="rounded bg-primary/15 px-1 text-[9px] font-medium">in editor</span>}
+            {polishedActive && (
+              <span className="rounded-inline bg-primary/15 px-1 text-[9px] font-medium">in editor</span>
+            )}
           </div>
           <p
             className={cn(
@@ -169,7 +171,7 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
             )}
           >
             <span>Original</span>
-            {rawActive && <span className="rounded bg-primary/15 px-1 text-[9px] font-medium">in editor</span>}
+            {rawActive && <span className="rounded-inline bg-primary/15 px-1 text-[9px] font-medium">in editor</span>}
           </div>
           <p
             className={cn(
@@ -187,7 +189,7 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
           e.stopPropagation()
           onToggle()
         }}
-        className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded border bg-background px-2 py-1 text-[11px] font-medium shadow-sm hover:bg-muted"
+        className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-control border bg-background px-2 py-1 text-[11px] font-medium shadow-sm hover:bg-muted"
       >
         {switchLabel}
       </button>

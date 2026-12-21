@@ -162,7 +162,7 @@ export function CollapsibleBody({
             onClick={group ? group.onToggle : own.toggle}
             aria-expanded={expanded}
             data-run-fold-toggle={group ? "" : undefined}
-            className="-mx-2 flex cursor-pointer items-center gap-1 rounded-md px-2 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="-mx-2 flex cursor-pointer items-center gap-1 rounded-control px-2 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {expanded ? (
               <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

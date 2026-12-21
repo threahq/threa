@@ -610,7 +610,7 @@ export function StreamPane({
           onClick={() => setIsMenuDrawerOpen(true)}
           aria-label={`${streamName}${agentState}${isArchived ? ", Archived" : ""}${view === "board" ? ", Board" : ""} — stream details and actions`}
           aria-haspopup="dialog"
-          className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors active:bg-accent/50"
+          className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 py-1 text-left transition-colors active:bg-accent/50"
         >
           {nameDecrypting && !pendingName ? (
             <Skeleton className="h-5 w-40" />

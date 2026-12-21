@@ -79,7 +79,7 @@ export function InboxRowClearButton({ onClear, keyHint }: { onClear: () => void;
           }}
           aria-label="Settle"
           data-reveal-over
-          className="reveal-actions-hover-only absolute right-9 top-1 z-10 flex h-6 w-6 items-center justify-center rounded hover:bg-muted"
+          className="reveal-actions-hover-only absolute right-9 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-control hover:bg-muted"
         >
           <Check className="h-3.5 w-3.5" />
         </button>
@@ -198,7 +198,7 @@ export function StreamItemAvatar({
   const sticker = reaction && (
     <ReactionSticker workspaceId={workspaceId} reaction={reaction} placement="icon" compact={dense} />
   )
-  const tileSize = dense ? "w-5 h-5 rounded-md [&>svg]:h-3 [&>svg]:w-3" : "w-8 h-8 rounded-lg"
+  const tileSize = dense ? "w-5 h-5 rounded-inline [&>svg]:h-3 [&>svg]:w-3" : "w-8 h-8 rounded-control"
   let slot = null
   if (callActive) slot = <CallActivityDot />
   else if (agentActive) slot = <AgentActivityDot />
@@ -222,9 +222,9 @@ export function StreamItemAvatar({
   let content = icon
   if (avatarUrl) {
     content = (
-      <Avatar className={dense ? "h-5 w-5 rounded-md" : "h-8 w-8 rounded-lg"}>
+      <Avatar className={dense ? "h-5 w-5 rounded-inline" : "h-8 w-8 rounded-control"}>
         <AvatarImage src={avatarUrl} alt={avatarAlt ?? "User avatar"} />
-        <AvatarFallback className={dense ? "rounded-md" : "rounded-lg"}>{icon}</AvatarFallback>
+        <AvatarFallback className={dense ? "rounded-inline" : "rounded-control"}>{icon}</AvatarFallback>
       </Avatar>
     )
   } else if (badge) {
@@ -566,7 +566,7 @@ export function StreamItem({
               data-swipe-follow
               style={swipe.isSwiping ? { transform: "translateX(var(--swipe-x))" } : undefined}
               className={cn(
-                "flex items-stretch rounded-lg text-sm transition-colors",
+                "flex items-stretch rounded-control text-sm transition-colors",
                 isActive ? "bg-primary/10" : "hover:bg-muted/50",
                 isTouchInput && canOpenDrawer && "select-none",
                 longPress.isPressed && "opacity-70 transition-opacity duration-100"

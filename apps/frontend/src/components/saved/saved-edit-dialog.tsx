@@ -76,7 +76,7 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
         <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4">
           <ResponsiveDialogHeader>
             <div className="flex items-center gap-2.5">
-              <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10">
+              <div className="flex items-center justify-center h-9 w-9 rounded-control bg-primary/10">
                 <HeaderIcon className="h-4.5 w-4.5 text-primary" />
               </div>
               <div>
@@ -169,7 +169,7 @@ function SourceMessagePreview({ workspaceId, saved }: SourceMessagePreviewProps)
   const authorName = saved.message ? getActorName(saved.message.authorId, saved.message.authorType) : null
 
   return (
-    <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2.5">
+    <div className="rounded-control border border-border/60 bg-muted/30 px-3 py-2.5">
       <div className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
         {authorName && <span className="font-medium text-foreground/80">{authorName}</span>}
         <span className="truncate">in {streamLabel}</span>

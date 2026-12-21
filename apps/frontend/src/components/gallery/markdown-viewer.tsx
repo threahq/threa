@@ -39,7 +39,7 @@ export function MarkdownViewer({ url, filename, rawMode = false, variant = "gall
   if (isInline) {
     return (
       <div className="w-full">
-        <div className="mx-auto w-full max-w-[800px] max-h-[60vh] overflow-auto overscroll-contain rounded-lg border border-border bg-card text-foreground">
+        <div className="mx-auto w-full max-w-[800px] max-h-[60vh] overflow-auto overscroll-contain rounded-surface border border-border bg-card text-foreground">
           {rawMode ? (
             <pre className="whitespace-pre-wrap px-4 py-4 font-mono text-xs leading-relaxed text-foreground">
               {content ?? ""}
@@ -60,7 +60,7 @@ export function MarkdownViewer({ url, filename, rawMode = false, variant = "gall
     <div className="absolute inset-0 pb-16 pt-14 sm:py-16">
       <div
         data-gallery-text-viewer="true"
-        className="mx-auto h-full w-full max-w-[800px] overflow-auto overscroll-contain rounded-lg bg-card text-foreground sm:border sm:border-border sm:shadow-2xl"
+        className="mx-auto h-full w-full max-w-[800px] overflow-auto overscroll-contain rounded-surface bg-card text-foreground sm:border sm:border-border sm:shadow-2xl"
       >
         <div className="px-4 py-6 sm:px-8 sm:py-8">
           <MarkdownContent content={content ?? ""} />

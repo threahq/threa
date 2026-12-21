@@ -345,7 +345,7 @@ const DocListRow = memo(function DocListRow({
     <li className="px-2">
       <Link
         to={getPanelUrl(row.doc.id)}
-        className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/60"
+        className="flex min-w-0 items-center gap-3 rounded-control px-2 py-2.5 hover:bg-muted/60"
       >
         <DocGlyph className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1">
@@ -433,7 +433,7 @@ function DocsEmpty({ kind, clearHref }: { kind: keyof typeof EMPTY_COPY; clearHr
   const { title, body, icon: Icon, accent } = EMPTY_COPY[kind]
   return (
     <div role="status" className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center">
-      <div className={cn("flex h-12 w-12 items-center justify-center rounded-card", accent)}>
+      <div className={cn("flex h-12 w-12 items-center justify-center rounded-surface", accent)}>
         <Icon className="h-5 w-5" aria-hidden />
       </div>
       <div className="space-y-1">

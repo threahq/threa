@@ -246,7 +246,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
         href={rawUrl}
         target="_blank"
         rel="noreferrer"
-        className="group flex flex-col items-center gap-3 rounded-card border border-transparent px-6 py-5 transition-colors hover:border-border hover:bg-card"
+        className="group flex flex-col items-center gap-3 rounded-surface border border-transparent px-6 py-5 transition-colors hover:border-border hover:bg-card"
       >
         <Icon className="h-8 w-8 text-muted-foreground" />
         <span className="text-xs font-medium text-primary underline-offset-4 group-hover:underline">Open original</span>
@@ -323,7 +323,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
               ) : (
                 <pre
                   ref={previewRef}
-                  className="line-clamp-5 whitespace-pre-wrap rounded-card bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80"
+                  className="line-clamp-5 whitespace-pre-wrap rounded-surface bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80"
                 >
                   <EmojiText>{stripMarkdownToInline(item.extraction.summary)}</EmojiText>
                 </pre>
@@ -403,7 +403,7 @@ function ExpandedExtract({ item, query }: ExpandedExtractProps) {
     return <p className="text-xs leading-relaxed text-muted-foreground">Couldn't load the full extract.</p>
   }
   return (
-    <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-card bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80">
+    <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-surface bg-muted/40 p-3 text-xs leading-relaxed text-foreground/80">
       <EmojiText>
         {stripMarkdownToInline(query.data?.fullText ?? query.data?.summary ?? item.extraction?.summary ?? "")}
       </EmojiText>

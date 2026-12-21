@@ -43,7 +43,7 @@ export function SendAskDetail({
     <button
       type="button"
       data-testid="send-ask-detail-trigger"
-      className="flex h-[30px] min-w-0 items-center gap-1.5 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex h-[30px] min-w-0 items-center gap-1.5 rounded-inline text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </button>

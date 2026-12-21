@@ -110,7 +110,7 @@ export function ShareMessageModal({
         </ResponsiveDialogHeader>
         {previewMarkdown && (
           <div className="border-b px-4 py-3">
-            <div className="max-h-24 overflow-hidden rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+            <div className="max-h-24 overflow-hidden rounded-surface border border-border/60 bg-muted/30 px-3 py-2">
               <MarkdownContent content={previewMarkdown} className="text-sm leading-relaxed" />
             </div>
           </div>

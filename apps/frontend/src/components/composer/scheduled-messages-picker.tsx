@@ -78,7 +78,7 @@ export function ScheduledMessagesPicker({
   useReportScheduledCount(count)
   const now = useMemo(() => new Date(), [open])
 
-  const triggerSizeClass = size === "fab" ? "h-[30px] w-[30px] rounded-md bg-background shadow-md" : "h-7 w-7"
+  const triggerSizeClass = size === "fab" ? "h-[30px] w-[30px] rounded-control bg-background shadow-md" : "h-7 w-7"
   const triggerIconClass = size === "fab" ? "h-4 w-4" : "h-3.5 w-3.5"
 
   const resetToList = () => {
@@ -412,7 +412,7 @@ function PickingMode({
             type="button"
             onClick={onToggleDuration}
             aria-expanded={showDuration}
-            className="rounded-md mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
+            className="rounded-control mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
           >
             Custom duration…
           </button>
@@ -429,7 +429,7 @@ function PickingMode({
           <button
             type="button"
             onClick={onShowCustom}
-            className="rounded-md mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
+            className="rounded-control mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
           >
             Pick a time…
           </button>
@@ -484,7 +484,7 @@ function PresetRow({ preset, timezone, prefTimezone, workSchedule, onPreset }: P
       <button
         type="button"
         onClick={() => onPreset(preset)}
-        className="flex items-center justify-between rounded-md mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
+        className="flex items-center justify-between rounded-control mx-1 px-2 py-1.5 text-left text-sm hover:bg-accent"
       >
         <span>{preset.label}</span>
         <span className="text-xs text-muted-foreground">{localLabel}</span>
@@ -497,7 +497,7 @@ function PresetRow({ preset, timezone, prefTimezone, workSchedule, onPreset }: P
       <button
         type="button"
         onClick={() => onPreset(preset)}
-        className="flex flex-1 items-center justify-between gap-2 rounded-md rounded-r-none px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus:outline-none"
+        className="flex flex-1 items-center justify-between gap-2 rounded-control rounded-r-none px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus:outline-none"
       >
         <span>{preset.label}</span>
         <span className="text-xs text-muted-foreground">{localLabel}</span>
@@ -507,7 +507,7 @@ function PresetRow({ preset, timezone, prefTimezone, workSchedule, onPreset }: P
           <button
             type="button"
             aria-label={`Other timezones for ${preset.label}`}
-            className="flex items-center justify-center rounded-md rounded-l-none border-l border-border/50 px-2 hover:bg-accent focus-visible:bg-accent focus:outline-none"
+            className="flex items-center justify-center rounded-control rounded-l-none border-l border-border/50 px-2 hover:bg-accent focus-visible:bg-accent focus:outline-none"
           >
             <ChevronDown className="h-4 w-4 text-muted-foreground" />
           </button>

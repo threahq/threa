@@ -93,7 +93,7 @@ export default function PdfPagesRenderer({ url, filename, variant }: PdfPagesRen
                   width={containerWidth - 16}
                   renderTextLayer={false}
                   renderAnnotationLayer={false}
-                  className="overflow-hidden rounded-lg bg-white shadow-md"
+                  className="overflow-hidden rounded-surface bg-white shadow-md"
                 />
               ))
             : null}

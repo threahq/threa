@@ -2417,7 +2417,7 @@ export function StreamContent({
                   {dragGhost &&
                     createPortal(
                       <div
-                        className="pointer-events-none fixed z-50 max-w-[280px] rounded-md border bg-popover/95 px-3 py-2 text-sm shadow-lg"
+                        className="pointer-events-none fixed z-50 max-w-[280px] rounded-control border bg-popover/95 px-3 py-2 text-sm shadow-lg"
                         style={{ left: dragGhost.x + 12, top: dragGhost.y + 12 }}
                       >
                         <div className="font-medium">{selectedMessageIds.size} selected</div>

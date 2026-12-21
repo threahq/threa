@@ -172,7 +172,7 @@ export function SearchRowMenu({
           <DrawerContent className="max-h-[85dvh]">
             <DrawerTitle className="sr-only">Row actions</DrawerTitle>
             <div className="px-4 pb-2 pt-1">
-              <p className="truncate rounded-xl bg-muted/60 px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
+              <p className="truncate rounded-surface bg-muted/60 px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground">
                 {target.title}
               </p>
             </div>
@@ -223,7 +223,7 @@ function RowMenuDropdownItems({ target, onClose }: { target: SearchRowMenuTarget
 }
 
 const DRAWER_ITEM_CLASS =
-  "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-[15px] text-foreground transition-colors active:bg-muted disabled:opacity-50"
+  "flex w-full items-center gap-3 rounded-control px-3 py-3 text-left text-[15px] text-foreground transition-colors active:bg-muted disabled:opacity-50"
 
 function RowMenuDrawerItems({ target, onClose }: { target: SearchRowMenuTarget; onClose: () => void }) {
   const items = useRowMenuItems(target)

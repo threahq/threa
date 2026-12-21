@@ -93,7 +93,7 @@ export function QuoteReplyBlock({
           aria-expanded={!collapsed}
           aria-label={collapseLabel}
           title={collapseLabel}
-          className="ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          className="ml-auto flex h-4 w-4 shrink-0 items-center justify-center rounded-inline text-muted-foreground hover:bg-primary/10 hover:text-foreground"
         >
           {collapsed ? (
             <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -143,7 +143,7 @@ export function QuoteReplyBlock({
   return (
     <InsideCollapsibleBlockProvider active={canToggle}>
       <div className="my-2">
-        <div className="flex items-start gap-2 rounded-md border border-border/50 bg-muted/30 px-3 py-2 text-sm">
+        <div className="flex items-start gap-2 rounded-control border border-border/50 bg-muted/30 px-3 py-2 text-sm">
           <Quote className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             {header}
@@ -165,7 +165,7 @@ export function QuoteReplyBlock({
 
 export function PrivateQuoteBlock() {
   return (
-    <div className="my-2 flex items-center gap-2 rounded-md border border-border/50 bg-muted/30 px-3 py-2 text-sm">
+    <div className="my-2 flex items-center gap-2 rounded-control border border-border/50 bg-muted/30 px-3 py-2 text-sm">
       <Lock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="text-xs font-medium text-muted-foreground">Private quote</span>
     </div>
@@ -201,7 +201,7 @@ function QuoteAuthor({
     avatar = <PersonaAvatar slug={slug} fallback={fallback} size="sm" className="h-4 w-4 text-[8px]" />
   } else if (authorId) {
     avatar = (
-      <Avatar className="h-4 w-4 rounded-[4px] shrink-0">
+      <Avatar className="h-4 w-4 rounded-inline shrink-0">
         {avatarUrl && <AvatarImage src={avatarUrl} alt={authorName} />}
         <AvatarFallback
           className={cn(

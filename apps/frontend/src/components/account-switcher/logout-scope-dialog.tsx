@@ -92,7 +92,7 @@ export function LogoutScopeDialog() {
               <button
                 type="button"
                 onClick={() => logout({ scope: "current" })}
-                className="flex w-full items-start gap-3 rounded-lg border bg-card px-4 py-3 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="flex w-full items-start gap-3 rounded-control border bg-card px-4 py-3 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <LogOut className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
@@ -108,7 +108,7 @@ export function LogoutScopeDialog() {
               <button
                 type="button"
                 onClick={() => logout({ scope: "all" })}
-                className="flex w-full items-start gap-3 rounded-lg border bg-card px-4 py-3 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="flex w-full items-start gap-3 rounded-control border bg-card px-4 py-3 text-left ring-offset-background transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <Users className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">

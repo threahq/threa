@@ -1056,7 +1056,7 @@ export function MessageComposer({
         <span>
           <Button
             disabled
-            className="h-[30px] w-[30px] shrink-0 p-0 pointer-events-none rounded-md"
+            className="h-[30px] w-[30px] shrink-0 p-0 pointer-events-none rounded-control"
             aria-label={submitLabel}
           >
             <ArrowUp className="h-4 w-4" />
@@ -1073,7 +1073,7 @@ export function MessageComposer({
       onClick={handleSubmit}
       disabled={!canSubmit}
       aria-label={sendAriaLabel}
-      className="relative h-[30px] w-[30px] shrink-0 p-0 rounded-md"
+      className="relative h-[30px] w-[30px] shrink-0 p-0 rounded-control"
     >
       <ArrowUp className="h-4 w-4" />
       {sendBadge}
@@ -1149,7 +1149,7 @@ export function MessageComposer({
       onGetChunkContent={getDictationChunkContent}
       onGetDraftContext={getDictationDraftContext}
       disabled={controlsDisabled}
-      className="h-[30px] w-[30px] rounded-md border bg-background shadow-md"
+      className="h-[30px] w-[30px] rounded-control border bg-background shadow-md"
     />
   ) : null
 
@@ -1293,7 +1293,7 @@ export function MessageComposer({
                         variant="outline"
                         size="icon"
                         aria-label="Insert emoji"
-                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-md bg-background shadow-md"
+                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-control bg-background shadow-md"
                         onPointerDown={(e) => {
                           e.preventDefault()
                           richEditorRef.current?.insertEmoji()
@@ -1316,7 +1316,7 @@ export function MessageComposer({
                         variant="outline"
                         size="icon"
                         aria-label="Insert mention"
-                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-md bg-background shadow-md"
+                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-control bg-background shadow-md"
                         onPointerDown={(e) => {
                           e.preventDefault()
                           richEditorRef.current?.insertMention()
@@ -1337,7 +1337,7 @@ export function MessageComposer({
                         variant="outline"
                         size="icon"
                         aria-label="Insert command"
-                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-md bg-background shadow-md"
+                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-control bg-background shadow-md"
                         onPointerDown={(e) => {
                           e.preventDefault()
                           richEditorRef.current?.insertSlash()
@@ -1358,7 +1358,7 @@ export function MessageComposer({
                         variant="outline"
                         size="icon"
                         aria-label="Attach files"
-                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-md bg-background shadow-md"
+                        className="h-[30px] w-[30px] shrink-0 p-0 rounded-control bg-background shadow-md"
                         onClick={handleAttachClick}
                         disabled={controlsDisabled}
                       >
@@ -1377,7 +1377,7 @@ export function MessageComposer({
                       <span>
                         <Button
                           disabled
-                          className="h-[30px] w-[30px] shrink-0 p-0 pointer-events-none rounded-md shadow-md"
+                          className="h-[30px] w-[30px] shrink-0 p-0 pointer-events-none rounded-control shadow-md"
                           aria-label={submitLabel}
                         >
                           <ArrowUp className="h-4 w-4" />
@@ -1397,7 +1397,7 @@ export function MessageComposer({
                         onClick={handleSubmit}
                         disabled={!canSubmit}
                         aria-label={sendAriaLabel}
-                        className="relative h-[30px] w-[30px] shrink-0 p-0 rounded-md shadow-md"
+                        className="relative h-[30px] w-[30px] shrink-0 p-0 rounded-control shadow-md"
                       >
                         <ArrowUp className="h-4 w-4" />
                         {sendBadge}
@@ -1413,7 +1413,7 @@ export function MessageComposer({
             {!isMobile && askRow && (
               <div
                 className={cn(
-                  "absolute inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 rounded-[10px] border bg-background p-1 pl-2.5 shadow-md -mb-1",
+                  "absolute inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 rounded-surface border bg-background p-1 pl-2.5 shadow-md -mb-1",
                   mirrored ? "-ml-1" : "-mr-1"
                 )}
               >
@@ -1548,11 +1548,13 @@ export function MessageComposer({
                     type="button"
                     onClick={() => setFormatOpen(true)}
                     onMouseDown={(e) => e.preventDefault()}
-                    className="flex items-center gap-2 self-start rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+                    className="flex items-center gap-2 self-start rounded-control bg-muted/60 px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
                   >
                     Editing table — tap{" "}
-                    <span className="rounded bg-background px-1 py-0.5 text-[11px] font-bold leading-none">Aa</span> to
-                    add or delete rows and columns
+                    <span className="rounded-inline bg-background px-1 py-0.5 text-[11px] font-bold leading-none">
+                      Aa
+                    </span>{" "}
+                    to add or delete rows and columns
                   </button>
                 )}
 

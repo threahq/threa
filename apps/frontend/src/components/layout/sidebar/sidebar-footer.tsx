@@ -136,7 +136,7 @@ const SidebarFooterTrigger = forwardRef<HTMLButtonElement, SidebarFooterTriggerP
         ref={ref}
         type={type}
         className={cn(
-          "w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+          "w-full flex items-center gap-2.5 rounded-control px-3 py-2 text-sm font-medium transition-colors",
           "hover:bg-muted/50",
           className
         )}
@@ -182,7 +182,7 @@ function SidebarStatusHeader({
       aria-label={status ? "Update your status" : "Set a status"}
       className="block w-full p-1 text-left"
     >
-      <div className="rounded-lg bg-muted/60 px-3 py-2.5 transition-colors hover:bg-muted">
+      <div className="rounded-control bg-muted/60 px-3 py-2.5 transition-colors hover:bg-muted">
         <div className="flex items-center gap-3">
           <FooterAvatar
             avatarSrc={avatarSrc}
@@ -568,7 +568,7 @@ export const SidebarFooter = memo(function SidebarFooter({
 
 function SidebarCreateButtonFace() {
   return (
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/20 text-primary transition-colors group-hover/new:bg-primary/30 group-data-[state=open]/new:bg-primary/30">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control bg-primary/20 text-primary transition-colors group-hover/new:bg-primary/30 group-data-[state=open]/new:bg-primary/30">
       <Plus className="h-4 w-4" />
     </span>
   )

@@ -49,7 +49,7 @@ export function AgentRunningChip({
       <Link
         to={getTraceUrl(target.sessionId)}
         aria-label={ariaLabel}
-        className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gold", focusRing)}
+        className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-gold", focusRing)}
       >
         <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
       </Link>
@@ -61,7 +61,7 @@ export function AgentRunningChip({
       to={getTraceUrl(target.sessionId)}
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex h-8 min-w-0 shrink-0 items-center gap-2 rounded-md px-1 text-xs font-semibold text-foreground",
+        "inline-flex h-8 min-w-0 shrink-0 items-center gap-2 rounded-control px-1 text-xs font-semibold text-foreground",
         focusRing
       )}
     >

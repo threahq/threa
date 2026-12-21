@@ -115,7 +115,7 @@ function StreamCombobox({
           role="combobox"
           aria-expanded={open}
           className={cn(
-            "inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs transition-colors",
+            "inline-flex h-7 items-center gap-1 rounded-control border px-2.5 text-xs transition-colors",
             "border-border/50 bg-background/60 hover:bg-accent/50",
             isActive && "border-primary/40 bg-primary/5"
           )}
@@ -400,7 +400,7 @@ export function MemoryPage() {
           >
             <SelectTrigger
               className={cn(
-                "h-7 w-auto gap-1.5 rounded-md border-border/50 bg-background/60 px-2.5 text-xs",
+                "h-7 w-auto gap-1.5 rounded-control border-border/50 bg-background/60 px-2.5 text-xs",
                 selectedMemoType && "border-primary/40 bg-primary/5"
               )}
             >
@@ -424,7 +424,7 @@ export function MemoryPage() {
           >
             <SelectTrigger
               className={cn(
-                "h-7 w-auto gap-1.5 rounded-md border-border/50 bg-background/60 px-2.5 text-xs",
+                "h-7 w-auto gap-1.5 rounded-control border-border/50 bg-background/60 px-2.5 text-xs",
                 selectedKnowledgeType && "border-primary/40 bg-primary/5"
               )}
             >
@@ -443,7 +443,7 @@ export function MemoryPage() {
           <Select value={selectedStatus} onValueChange={(value) => setFilter({ status: value as MemoStatus })}>
             <SelectTrigger
               className={cn(
-                "h-7 w-auto gap-1.5 rounded-md border-border/50 bg-background/60 px-2.5 text-xs",
+                "h-7 w-auto gap-1.5 rounded-control border-border/50 bg-background/60 px-2.5 text-xs",
                 selectedStatus !== "active" && "border-primary/40 bg-primary/5"
               )}
             >
@@ -464,7 +464,7 @@ export function MemoryPage() {
           >
             <SelectTrigger
               className={cn(
-                "h-7 w-auto gap-1.5 rounded-md border-border/50 bg-background/60 px-2.5 text-xs",
+                "h-7 w-auto gap-1.5 rounded-control border-border/50 bg-background/60 px-2.5 text-xs",
                 selectedScope && "border-primary/40 bg-primary/5"
               )}
             >
@@ -500,10 +500,10 @@ export function MemoryPage() {
           <div className="min-w-0 divide-y divide-border px-4 py-1 [overflow-wrap:anywhere]">
             {searchResponse.isLoading && (
               <>
-                <Skeleton className="my-2 h-20 rounded-md" />
-                <Skeleton className="my-2 h-20 rounded-md" />
-                <Skeleton className="my-2 h-20 rounded-md" />
-                <Skeleton className="my-2 h-20 rounded-md" />
+                <Skeleton className="my-2 h-20 rounded-control" />
+                <Skeleton className="my-2 h-20 rounded-control" />
+                <Skeleton className="my-2 h-20 rounded-control" />
+                <Skeleton className="my-2 h-20 rounded-control" />
               </>
             )}
 

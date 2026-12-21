@@ -176,7 +176,7 @@ export function PassphraseSetupModal({
         </ResponsiveDialogHeader>
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <ResponsiveDialogBody className="space-y-4 py-4">
-            <div className="rounded-md bg-destructive/10 p-3 text-xs text-destructive">
+            <div className="rounded-control bg-destructive/10 p-3 text-xs text-destructive">
               <p className="font-medium">Save your passphrase now — there is no recovery.</p>
               <p className="mt-1 text-destructive/90">
                 Store it in a password manager, or write it down somewhere safe. No one can reset it for you: if you
