@@ -346,6 +346,39 @@ export const MessageRepository = {
     return map
   },
 
+  async listLatestByIdsBefore(
+    db: Querier,
+    workspaceId: string,
+    streamId: string,
+    ids: string[],
+    beforeSequence: bigint,
+    limit: number
+  ): Promise<Message[]> {
+    if (ids.length === 0 || limit <= 0) return []
+
+    const result = await db.query<MessageRow>(sql`
+      SELECT ${sql.raw(SELECT_FIELDS)} FROM messages
+      WHERE workspace_id = ${workspaceId}
+        AND stream_id = ${streamId}
+        AND id = ANY(${ids})
+        AND sequence < ${beforeSequence.toString()}
+        AND deleted_at IS NULL
+      ORDER BY sequence DESC
+      LIMIT ${limit}
+    `)
+
+    if (result.rows.length === 0) return []
+
+    const foundIds = result.rows.map((r) => r.id)
+    const reactionsResult = await db.query<ReactionRow>(sql`
+      SELECT message_id, user_id, emoji FROM reactions
+      WHERE workspace_id = ${workspaceId} AND message_id = ANY(${foundIds})
+    `)
+    const reactionsByMessage = aggregateReactionsByMessage(reactionsResult.rows)
+
+    return result.rows.map((row) => mapRowToMessage(row, reactionsByMessage.get(row.id) ?? {})).reverse()
+  },
+
   async findThreadRoot(
     db: Querier,
     workspaceId: string,

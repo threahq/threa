@@ -12,7 +12,8 @@ import type { ArchiveStatus } from "@threahq/record"
 import { listDmDisplayNames, searchDmStreamsByParticipant, StreamRepository, type Stream } from "../../streams"
 import { SearchRepository } from "../../search"
 import { PeoplePurposes, UserRepository } from "../../workspaces"
-import { MessageRepository } from "../../messaging"
+import { MessageRepository, type Message } from "../../messaging"
+import { ConversationRepository, type Conversation } from "@threahq/memory"
 import { resolveActorNames } from "../actor-names"
 import { enrichMessageSearchResults } from "../researcher"
 import { resolveStreamIdentifier } from "./identifier-resolver"
@@ -543,6 +544,33 @@ export function createSearchUsersTool(deps: WorkspaceToolDeps) {
   })
 }
 
+async function extendToConversationStart(
+  db: WorkspaceToolDeps["db"],
+  workspaceId: string,
+  latest: Message[]
+): Promise<{ messages: Message[]; conversationByMessageId: Map<string, Conversation>; opening?: Conversation }> {
+  const conversationByMessageId = await ConversationRepository.findPrimariesByMessageIds(
+    db,
+    workspaceId,
+    latest.map((m) => m.id)
+  )
+  const first = latest[0]
+  const opening = first ? conversationByMessageId.get(first.id) : undefined
+  if (!first || !opening) return { messages: latest, conversationByMessageId }
+
+  const shown = new Set(latest.map((m) => m.id))
+  const earlier = await MessageRepository.listLatestByIdsBefore(
+    db,
+    workspaceId,
+    first.streamId,
+    opening.messageIds.filter((id) => !shown.has(id)),
+    first.sequence,
+    MAX_STREAM_MESSAGES - latest.length
+  )
+  for (const m of earlier) conversationByMessageId.set(m.id, opening)
+  return { messages: [...earlier, ...latest], conversationByMessageId, opening }
+}
+
 export function createGetStreamMessagesTool(deps: WorkspaceToolDeps) {
   const { db, workspaceId, accessibleStreamIds } = deps
 
@@ -553,6 +581,8 @@ export function createGetStreamMessagesTool(deps: WorkspaceToolDeps) {
 - See what's being discussed in another stream
 - Get context from a related conversation
 - Check recent activity in a channel
+
+When the most recent messages start partway through a conversation, earlier messages of that conversation are included so you see how it began. Each message carries its \`conversationId\`, and \`conversations\` gives each one's topic and summary.
 
 You can reference streams by their ID (stream_xxx), slug (general), or prefixed slug (#general).`,
     inputSchema: GetStreamMessagesSchema,
@@ -572,12 +602,13 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
           }
         }
 
-        const [messages, streams] = await Promise.all([
-          MessageRepository.list(db, workspaceId, resolved.id, { limit }).then((m) => m.reverse()),
+        const [latest, streams] = await Promise.all([
+          MessageRepository.list(db, workspaceId, resolved.id, { limit }),
           StreamRepository.findByIds(db, workspaceId, [resolved.id]),
         ])
         const stream = streams[0]
         const streamName = stream?.displayName ?? stream?.slug ?? stream?.type ?? null
+        const { messages, conversationByMessageId, opening } = await extendToConversationStart(db, workspaceId, latest)
 
         const names = await resolveActorNames(
           db,
@@ -606,6 +637,16 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
 
         logger.debug({ stream: input.stream, messageCount: results.length }, "Stream messages retrieved")
 
+        const conversations = new Map(
+          messages.flatMap((m) => {
+            const conversation = conversationByMessageId.get(m.id)
+            return conversation ? [[conversation.id, conversation] as const] : []
+          })
+        )
+        const earlierNotShown = opening
+          ? opening.messageIds.length -
+            messages.filter((m) => conversationByMessageId.get(m.id)?.id === opening.id).length
+          : 0
         return {
           provenanceStreamIds: [resolved.id],
           output: JSON.stringify({
@@ -613,6 +654,15 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
             streamId: resolved.id,
             streamName,
             url: workspaceStreamUrl(workspaceId, resolved.id),
+            ...(earlierNotShown > 0 && {
+              note: `${earlierNotShown} earlier messages of the conversation the first message belongs to are not shown.${opening?.summary ? " Its summary covers them." : ""}`,
+            }),
+            conversations: [...conversations.values()].map((c) => ({
+              id: c.id,
+              topic: c.topicSummary,
+              summary: c.summary ? truncateCodePoints(c.summary, 297, "...") : null,
+              messageCount: c.messageIds.length,
+            })),
             messages: results.map((r) => ({
               id: r.id,
               content: truncateCodePoints(r.content, 497, "..."),
@@ -620,6 +670,7 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
               authorId: r.authorId,
               authorType: r.authorType,
               date: r.createdAt,
+              conversationId: conversationByMessageId.get(r.id)?.id ?? null,
               url: workspaceMessageUrl(workspaceId, resolved.id, r.id),
             })),
           }),
