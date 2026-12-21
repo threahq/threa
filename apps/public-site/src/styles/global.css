@@ -36,15 +36,15 @@
 
 :root {
   --gold: 38 65% 50%;
-  --gold-fg: 232 5% 99%;
-  --paper: 232 5% 99%;
-  --paper-warm: 227 3% 95%;
-  --paper-sunk: 227 3% 93%;
-  --ink: 222 3% 12%;
-  --ink-soft: 222 4% 25%;
-  --night: 222 4% 7%;
-  --line: 227 4% 89%;
-  --muted: 222 2% 41%;
+  --gold-fg: 222 8% 99%;
+  --paper: 222 8% 99%;
+  --paper-warm: 222 8% 95%;
+  --paper-sunk: 222 8% 93%;
+  --ink: 222 5% 12%;
+  --ink-soft: 222 5% 25%;
+  --night: 222 5% 7%;
+  --line: 222 8% 89%;
+  --muted: 222 5% 41%;
   --emerald: 142 64% 38%;
   --emerald-soft: 142 60% 92%;
   --emerald-ink: 142 70% 27%;
@@ -56,8 +56,8 @@
 
   --pad-x: 56px;
 
-  --send-idle-bg: 227 4% 89%;
-  --send-idle-fg: 222 2% 45%;
+  --send-idle-bg: 222 8% 89%;
+  --send-idle-fg: 222 5% 45%;
   --send-armed-bg: var(--gold);
   --send-armed-fg: var(--gold-fg);
 
@@ -66,21 +66,21 @@
 
 :root[data-theme="dark"] {
   --gold: 40 62% 56%;
-  --gold-fg: 222 4% 6%;
-  --paper: 222 4% 6%;
-  --paper-warm: 222 4% 4%;
-  --paper-sunk: 222 4% 3%;
-  --ink: 227 4% 92%;
-  --ink-soft: 227 3% 74%;
-  --night: 222 4% 2.5%;
-  --line: 222 3% 20%;
-  --muted: 227 3% 57%;
+  --gold-fg: 222 5% 6%;
+  --paper: 222 5% 6%;
+  --paper-warm: 222 5% 4%;
+  --paper-sunk: 222 5% 3%;
+  --ink: 222 5% 92%;
+  --ink-soft: 222 5% 74%;
+  --night: 222 5% 2.5%;
+  --line: 222 5% 20%;
+  --muted: 222 5% 57%;
   --emerald: 142 45% 52%;
   --emerald-soft: 142 28% 16%;
   --emerald-ink: 142 45% 58%;
 
-  --send-idle-bg: 222 3% 18%;
-  --send-idle-fg: 227 3% 57%;
+  --send-idle-bg: 222 5% 18%;
+  --send-idle-fg: 222 5% 57%;
 
   color-scheme: dark;
 }
@@ -119,7 +119,7 @@ body {
 }
 .frame.night {
   background: hsl(var(--night));
-  color: hsl(227 4% 82%);
+  color: hsl(222 8% 82%);
 }
 
 .wordmark {
@@ -857,7 +857,7 @@ body {
 }
 
 [data-theme="dark"] .trace-card {
-  background: hsl(222 3% 11% / 0.6);
+  background: hsl(222 5% 11% / 0.6);
 }
 
 [data-theme="dark"] .ad {

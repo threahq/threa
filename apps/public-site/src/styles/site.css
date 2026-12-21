@@ -292,9 +292,9 @@ main a:not([class]):hover {
 }
 
 [data-theme="dark"] .app-ui {
-  --paper: 222 3% 8%;
-  --paper-warm: 222 3% 13%;
-  --line: 222 3% 18%;
+  --paper: 222 5% 8%;
+  --paper-warm: 222 5% 13%;
+  --line: 222 5% 18%;
 }
 [data-theme="dark"] .app-ui .trace-card {
   background: hsl(var(--paper-warm) / 0.5);
@@ -1286,11 +1286,11 @@ main a:not([class]):hover {
 
 .os-terminal {
   --sh-bg: var(--night);
-  --sh-border: 222 3% 22%;
-  --sh-prompt: 227 3% 60%;
-  --sh-cmd: 227 4% 92%;
-  --sh-arg: 227 3% 72%;
-  --sh-out: 227 3% 56%;
+  --sh-border: 222 5% 22%;
+  --sh-prompt: 222 5% 60%;
+  --sh-cmd: 222 5% 92%;
+  --sh-arg: 222 5% 72%;
+  --sh-out: 222 5% 56%;
 }
 .os-terminal {
   margin-top: 24px;
@@ -1504,8 +1504,8 @@ main a:not([class]):hover {
 .waitlist-band {
   padding-block: 96px;
   background: hsl(var(--night));
-  --band-ink: 227 4% 94%;
-  --band-soft: 227 3% 74%;
+  --band-ink: 222 5% 94%;
+  --band-soft: 222 5% 74%;
 }
 .waitlist-band .h2 {
   color: hsl(var(--band-ink));
@@ -1538,15 +1538,15 @@ main a:not([class]):hover {
   min-width: 0;
   height: 48px;
   padding: 0 14px;
-  background: hsl(222 3% 12%);
-  border: 1px solid hsl(222 3% 28%);
+  background: hsl(222 5% 12%);
+  border: 1px solid hsl(222 5% 28%);
   border-radius: 10px;
   font: inherit;
   font-size: 16px;
   color: hsl(var(--band-ink));
 }
 .form-row input::placeholder {
-  color: hsl(227 3% 58%);
+  color: hsl(222 5% 58%);
 }
 .form-row input[aria-invalid="true"] {
   border-color: hsl(8 70% 66%);
@@ -1564,7 +1564,7 @@ main a:not([class]):hover {
 .wl-status {
   margin: 12px 0 0;
   font-size: 14px;
-  color: hsl(227 3% 70%);
+  color: hsl(222 5% 70%);
 }
 .wl-status.is-ok {
   color: hsl(142 45% 62%);

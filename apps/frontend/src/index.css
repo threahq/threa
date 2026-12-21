@@ -232,41 +232,41 @@ html[data-input="mouse"] .message-hover-wash:hover {
   :root {
     color-scheme: light;
 
-    --background: 232 5% 99%;
-    --foreground: 222 3% 12%;
+    --background: 222 8% 99%;
+    --foreground: 222 5% 12%;
 
-    --card: 232 4% 100%;
-    --card-foreground: 222 3% 12%;
-    --popover: 232 4% 100%;
-    --popover-foreground: 222 3% 12%;
+    --card: 222 8% 100%;
+    --card-foreground: 222 5% 12%;
+    --popover: 222 8% 100%;
+    --popover-foreground: 222 5% 12%;
 
-    --primary: 222 8% 14%;
-    --primary-foreground: 232 5% 99%;
+    --primary: 222 5% 14%;
+    --primary-foreground: 222 8% 99%;
 
     --gold: 38 65% 50%;
-    --gold-foreground: 232 5% 99%;
+    --gold-foreground: 222 8% 99%;
 
-    --secondary: 227 3% 93%;
-    --secondary-foreground: 222 4% 25%;
+    --secondary: 222 8% 93%;
+    --secondary-foreground: 222 5% 25%;
 
-    --muted: 227 3% 94%;
-    --muted-foreground: 222 2% 45%;
+    --muted: 222 8% 94%;
+    --muted-foreground: 222 5% 45%;
 
-    --accent: 224 6% 95%;
-    --accent-foreground: 219 7% 35%;
+    --accent: 222 8% 95%;
+    --accent-foreground: 222 5% 35%;
 
     --destructive: 8 70% 55%;
     --destructive-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
 
-    --border: 227 4% 89%;
-    --input: 227 4% 89%;
+    --border: 222 8% 89%;
+    --input: 222 8% 89%;
 
-    --control: 222 8% 14%;
-    --control-foreground: 232 5% 99%;
+    --control: 222 5% 14%;
+    --control-foreground: 222 8% 99%;
     --ring: var(--control);
 
-    --muted-foreground-strong: 222 2% 38%;
+    --muted-foreground-strong: 222 5% 38%;
 
     --radius-inline: 4px;
     --radius-control: 8px;
@@ -275,20 +275,20 @@ html[data-input="mouse"] .message-hover-wash:hover {
 
     --timeline-gutter: 0.75rem;
 
-    --sidebar-background: 227 4% 97%;
-    --sidebar-foreground: 222 3% 25%;
-    --sidebar-primary: 222 8% 14%;
-    --sidebar-primary-foreground: 232 5% 99%;
-    --sidebar-accent: 224 5% 93%;
-    --sidebar-accent-foreground: 219 6% 30%;
-    --sidebar-border: 227 3% 91%;
-    --sidebar-ring: 222 8% 14%;
+    --sidebar-background: 222 8% 97%;
+    --sidebar-foreground: 222 5% 25%;
+    --sidebar-primary: 222 5% 14%;
+    --sidebar-primary-foreground: 222 8% 99%;
+    --sidebar-accent: 222 8% 93%;
+    --sidebar-accent-foreground: 222 5% 30%;
+    --sidebar-border: 222 8% 91%;
+    --sidebar-ring: 222 5% 14%;
 
-    --chart-1: 222 8% 14%;
-    --chart-2: 222 4% 38%;
-    --chart-3: 222 3% 55%;
-    --chart-4: 222 3% 70%;
-    --chart-5: 222 3% 82%;
+    --chart-1: 222 5% 14%;
+    --chart-2: 222 5% 38%;
+    --chart-3: 222 5% 55%;
+    --chart-4: 222 5% 70%;
+    --chart-5: 222 8% 82%;
 
     --conversation-1: 217 60% 47%;
     --conversation-2: 152 45% 36%;
@@ -299,9 +299,9 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --conversation-7: 245 50% 58%;
     --conversation-8: 88 45% 34%;
 
-    --call-stage: 222 4% 6%;
-    --call-stage-2: 222 3% 11%;
-    --call-stage-border: 222 3% 18%;
+    --call-stage: 222 5% 6%;
+    --call-stage-2: 222 5% 11%;
+    --call-stage-border: 222 5% 18%;
   }
 
   @screen sm {
@@ -313,55 +313,55 @@ html[data-input="mouse"] .message-hover-wash:hover {
   .dark {
     color-scheme: dark;
 
-    --background: 222 4% 6%;
-    --foreground: 227 4% 92%;
+    --background: 222 5% 6%;
+    --foreground: 222 5% 92%;
 
-    --card: 222 3% 9%;
-    --card-foreground: 227 4% 92%;
-    --popover: 222 3% 9%;
-    --popover-foreground: 227 4% 92%;
+    --card: 222 5% 9%;
+    --card-foreground: 222 5% 92%;
+    --popover: 222 5% 9%;
+    --popover-foreground: 222 5% 92%;
 
     --primary: 227 10% 90%;
-    --primary-foreground: 222 4% 6%;
+    --primary-foreground: 222 5% 6%;
 
     --gold: 40 55% 55%;
-    --gold-foreground: 222 4% 6%;
+    --gold-foreground: 222 5% 6%;
 
-    --secondary: 222 3% 16%;
-    --secondary-foreground: 227 3% 85%;
+    --secondary: 222 5% 16%;
+    --secondary-foreground: 222 5% 85%;
 
-    --muted: 222 3% 13%;
-    --muted-foreground: 227 3% 55%;
+    --muted: 222 5% 13%;
+    --muted-foreground: 222 5% 55%;
 
     --accent: 222 5% 16%;
-    --accent-foreground: 227 8% 70%;
+    --accent-foreground: 222 5% 70%;
 
     --destructive: 5 65% 48%;
     --destructive-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
 
-    --border: 222 3% 18%;
-    --input: 222 3% 18%;
+    --border: 222 5% 18%;
+    --input: 222 5% 18%;
 
     --control: 227 10% 90%;
-    --control-foreground: 222 4% 6%;
+    --control-foreground: 222 5% 6%;
     --ring: var(--control);
-    --muted-foreground-strong: 227 3% 64%;
+    --muted-foreground-strong: 222 5% 64%;
 
-    --sidebar-background: 222 4% 4%;
-    --sidebar-foreground: 227 3% 85%;
+    --sidebar-background: 222 5% 4%;
+    --sidebar-foreground: 222 5% 85%;
     --sidebar-primary: 227 10% 90%;
-    --sidebar-primary-foreground: 222 4% 6%;
-    --sidebar-accent: 222 4% 13%;
-    --sidebar-accent-foreground: 227 7% 75%;
-    --sidebar-border: 222 3% 13%;
+    --sidebar-primary-foreground: 222 5% 6%;
+    --sidebar-accent: 222 5% 13%;
+    --sidebar-accent-foreground: 222 5% 75%;
+    --sidebar-border: 222 5% 13%;
     --sidebar-ring: 227 10% 90%;
 
     --chart-1: 227 10% 90%;
-    --chart-2: 227 4% 70%;
-    --chart-3: 227 3% 52%;
-    --chart-4: 227 3% 38%;
-    --chart-5: 227 3% 28%;
+    --chart-2: 222 5% 70%;
+    --chart-3: 222 5% 52%;
+    --chart-4: 222 5% 38%;
+    --chart-5: 222 5% 28%;
 
     --conversation-1: 217 65% 64%;
     --conversation-2: 152 40% 54%;
@@ -372,9 +372,9 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --conversation-7: 245 60% 72%;
     --conversation-8: 88 40% 52%;
 
-    --call-stage: 222 4% 6%;
-    --call-stage-2: 222 3% 11%;
-    --call-stage-border: 222 3% 18%;
+    --call-stage: 222 5% 6%;
+    --call-stage-2: 222 5% 11%;
+    --call-stage-border: 222 5% 18%;
   }
 }
 
@@ -1485,9 +1485,9 @@ html[data-input="mouse"]
 }
 
 .high-contrast {
-  --muted-foreground: 222 3% 26%;
-  --muted-foreground-strong: 222 3% 26%;
-  --secondary-foreground: 222 4% 15%;
+  --muted-foreground: 222 5% 26%;
+  --muted-foreground-strong: 222 5% 26%;
+  --secondary-foreground: 222 5% 15%;
   --border: 0 0% 20%;
   --input: 0 0% 20%;
   --control: 0 0% 0%;
@@ -1495,9 +1495,9 @@ html[data-input="mouse"]
 }
 
 .dark.high-contrast {
-  --muted-foreground: 227 4% 80%;
-  --muted-foreground-strong: 227 4% 80%;
-  --secondary-foreground: 227 4% 92%;
+  --muted-foreground: 222 5% 80%;
+  --muted-foreground-strong: 222 5% 80%;
+  --secondary-foreground: 222 5% 92%;
   --border: 0 0% 80%;
   --input: 0 0% 80%;
   --control: 0 0% 100%;
