@@ -9,6 +9,7 @@ import { usePaneDragHandle } from "./pane-drop"
 import { PaneFocusToggle } from "./pane-focus"
 import { PanelTabStrip, usePanelCloseFocusLanding } from "./panel-tab-strip"
 import { useHeaderTabbed } from "./use-header-tabbed"
+import { ScrollFade } from "./scroll-fade"
 
 interface PaneHeaderProps {
   workspaceId: string
@@ -23,6 +24,7 @@ interface PaneHeaderProps {
   closeLabel?: string
   measureRefs?: { header: Ref<HTMLElement>; leading: Ref<HTMLDivElement>; trailing: Ref<HTMLDivElement> }
   canFoldControls?: boolean
+  scrollFade?: boolean
   className?: string
   children?: ReactNode
 }
@@ -40,6 +42,7 @@ export function PaneHeader({
   closeLabel,
   measureRefs,
   canFoldControls,
+  scrollFade = true,
   className,
   children,
 }: PaneHeaderProps) {
@@ -51,10 +54,7 @@ export function PaneHeader({
   const dragHandle = usePaneDragHandle(workspaceId, name, !tabbed && !inDrawer && !isMobile && !editingTitle)
 
   return (
-    <header
-      ref={measureRefs?.header}
-      className={cn("relative flex h-12 shrink-0 items-center gap-2 border-b px-4", className)}
-    >
+    <header ref={measureRefs?.header} className={cn("relative flex h-12 shrink-0 items-center gap-2 px-4", className)}>
       <div
         ref={measureRefs?.leading}
         className={cn(
@@ -103,6 +103,7 @@ export function PaneHeader({
             shownPanes > 1 && <span aria-hidden className="h-8 w-8 shrink-0" />
           ))}
       </div>
+      {scrollFade && <ScrollFade />}
     </header>
   )
 }

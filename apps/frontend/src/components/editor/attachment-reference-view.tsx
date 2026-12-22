@@ -85,7 +85,7 @@ function InlineImage({
   return (
     <span
       style={{ width: box.width, height: box.height }}
-      className={cn(surfaceVariants({ kind: "raised" }), "relative inline-block align-top overflow-hidden")}
+      className={cn(surfaceVariants({ kind: "media" }), "relative inline-block align-top overflow-hidden")}
     >
       {gaveUp ? (
         <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-muted-foreground">
@@ -121,7 +121,7 @@ function RowMedia({
   return (
     <span
       className={cn(
-        surfaceVariants({ kind: "raised" }),
+        surfaceVariants({ kind: "media" }),
         "relative block w-full overflow-hidden",
         tile ? "aspect-[4/3]" : !load.decoded && "aspect-video"
       )}

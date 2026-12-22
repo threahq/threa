@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom"
 import { type LucideIcon } from "@/components/icons"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PagePaneHeader, usePageHeaderFit } from "@/components/panes/page-pane-chrome"
+import { ScrollFade } from "@/components/panes/scroll-fade"
 import { useMeasuredWidth } from "@/hooks/use-element-width"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
@@ -61,11 +62,16 @@ export function PageHeaderTabs({ backTo, icon: Icon, title, value, tabs, actions
         title={title}
         measureRefs={measureRefs}
         canFoldControls={!stacked}
-        className={cn(stacked && "border-b-0")}
+        scrollFade={!stacked}
       >
         {!stacked && controls}
       </PagePaneHeader>
-      {stacked && <div className="border-b px-4 pb-2">{controls}</div>}
+      {stacked && (
+        <div className="relative px-4 pb-2">
+          {controls}
+          <ScrollFade />
+        </div>
+      )}
     </>
   )
 }

@@ -290,11 +290,11 @@ function previewPresentation(preview: LinkPreviewSummary): PreviewPresentation {
 
 function previewCardClassName(isHighlighted?: boolean): string {
   return cn(
-    surfaceVariants({ kind: "raised" }),
-    "group/preview reveal-host relative overflow-hidden transition-all",
+    surfaceVariants({ kind: "sunken" }),
+    "group/preview reveal-host relative overflow-hidden transition-colors",
     PREVIEW_CARD_WIDTH,
-    "hover:border-primary/50 hover:shadow-sm",
-    isHighlighted && "ring-2 ring-primary border-primary shadow-sm"
+    "hover:bg-muted",
+    isHighlighted && "ring-2 ring-primary"
   )
 }
 
@@ -320,7 +320,7 @@ function PreviewCardHeader({
   onDismiss?: (e: React.MouseEvent) => void
 }) {
   return (
-    <div className={cn("flex items-center gap-1.5 px-3 py-1.5 bg-muted/30", !collapsed && "border-b")}>
+    <div className={"flex items-center gap-1.5 px-3 py-1.5"}>
       {collapsed ? (
         <button
           type="button"
@@ -607,7 +607,7 @@ function GenericPreviewContent({
           )}
         </div>
         {Boolean(preview.imageUrl) && (
-          <div className="h-[4.5rem] w-28 shrink-0 overflow-hidden rounded-control border bg-muted/40 shadow-sm">
+          <div className="h-[4.5rem] w-28 shrink-0 overflow-hidden rounded-control bg-muted/40 outline outline-1 -outline-offset-1 outline-foreground/[0.08]">
             {imageError ? (
               <div className="flex h-full w-full items-center justify-center text-muted-foreground/40">
                 <ImageIcon className="h-5 w-5" />
@@ -746,7 +746,7 @@ function GitHubFileContent({ preview, data }: { preview: LinkPreviewSummary; dat
 
   if (data.renderMode === "markdown" && data.markdownContent) {
     content = (
-      <div className="mt-2 overflow-hidden rounded-control border bg-muted/20 px-2.5 py-1.5">
+      <div className="mt-2 overflow-hidden rounded-control bg-background/70 px-2.5 py-1.5">
         <MarkdownContent
           content={data.markdownContent}
           allowHtml
@@ -756,7 +756,7 @@ function GitHubFileContent({ preview, data }: { preview: LinkPreviewSummary; dat
     )
   } else if (data.lines.length > 0) {
     content = (
-      <pre className="mt-2 overflow-x-auto rounded-control border bg-muted/20 px-2.5 py-1.5 text-xs leading-snug font-mono text-foreground">
+      <pre className="mt-2 overflow-x-auto rounded-control bg-background/70 px-2.5 py-1.5 text-xs leading-snug font-mono text-foreground">
         {data.lines.map((line) => line.text).join("\n")}
       </pre>
     )
@@ -808,7 +808,7 @@ function GitHubDiffContent({ data }: { data: GitHubDiffPreviewData }) {
           <p className="mt-1 text-[11px] text-muted-foreground">Renamed from {data.previousPath}</p>
         )}
 
-        <div className="mt-2 overflow-hidden rounded-control border bg-muted/20">
+        <div className="mt-2 overflow-hidden rounded-control bg-background/70">
           <div className="overflow-x-auto font-mono text-xs leading-snug text-foreground">
             {data.lines.map((line, index) => (
               <div

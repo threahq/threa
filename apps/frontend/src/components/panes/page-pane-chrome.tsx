@@ -10,6 +10,7 @@ import { foldHeaderControls, PANE_TITLE_MIN_WIDTH } from "@/lib/pane-header-fold
 import { TAB_ACTIONS_WIDTH, tabRowReserve } from "@/lib/panel-tab-fit"
 import { cn } from "@/lib/utils"
 import { PaneHeader } from "./pane-header"
+import { ScrollFade } from "./scroll-fade"
 import { useHeaderTabbed } from "./use-header-tabbed"
 
 type MeasureRefs = NonNullable<ComponentProps<typeof PaneHeader>["measureRefs"]>
@@ -85,6 +86,7 @@ interface PagePaneHeaderProps {
   titleAccessory?: ReactNode
   measureRefs?: MeasureRefs
   canFoldControls?: boolean
+  scrollFade?: boolean
   className?: string
   children?: ReactNode
 }
@@ -97,6 +99,7 @@ export function PagePaneHeader({
   titleAccessory,
   measureRefs,
   canFoldControls,
+  scrollFade,
   className,
   children,
 }: PagePaneHeaderProps) {
@@ -122,6 +125,7 @@ export function PagePaneHeader({
       fixedTitle={title === undefined}
       measureRefs={measureRefs}
       canFoldControls={canFoldControls}
+      scrollFade={scrollFade}
       className={className}
     >
       {tabbed && titleAccessory}
@@ -149,10 +153,12 @@ export function PageSearchHeader({ workspaceId, icon, field, actionsWidth = 0, c
       back={{ to: `/w/${workspaceId}`, label: "Back to workspace" }}
       icon={icon}
       measureRefs={measureRefs}
-      className={cn("border-b-0", stacked && "mb-10")}
+      scrollFade={!stacked}
+      className={cn(stacked && "mb-10")}
     >
       <div className={cn("flex items-center gap-2", stacked ? "absolute inset-x-4 top-12 h-8" : "min-w-0 flex-[3]")}>
         {field}
+        {stacked && <ScrollFade />}
       </div>
       {children}
     </PagePaneHeader>
