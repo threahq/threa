@@ -27,9 +27,11 @@ curl -s https://openrouter.ai/api/v1/models -H "Authorization: Bearer $OPENROUTE
 | `openai/gpt-6.3-astra`          | $8.00  | $40.00 | $0.40      | $10.00      | 1.05M   |
 | `anthropic/claude-haiku-5.5`    | $0.10  | $0.50  | $0.01      | $0.125      | 1M      |
 | `anthropic/claude-haiku-4.5`    | $1.00  | $5.00  | $0.10      | $1.25       | 200K    |
+| `anthropic/claude-sonnet-5.6`   | $2.00  | $10.00 | $0.10      | $2.50       | 1M      |
 | `anthropic/claude-sonnet-5.5`   | $2.00  | $10.00 | $0.10      | $2.50       | 1M      |
 | `anthropic/claude-sonnet-5`     | $2.00  | $10.00 | $0.20      | $2.50       | 1M      |
 | `anthropic/claude-sonnet-4.6`   | $3.00  | $15.00 | $0.30      | $3.75       | 1M      |
+| `anthropic/claude-opus-5.6`     | $4.00  | $20.00 | $0.20      | $5.00       | 1M      |
 | `anthropic/claude-opus-5.5`     | $4.00  | $20.00 | $0.20      | $5.00       | 1M      |
 | `anthropic/claude-opus-5`       | $5.00  | $25.00 | $0.50      | $6.25       | 1M      |
 | `anthropic/claude-fable-5.2`    | $8.00  | $40.00 | $0.20      | $10.00      | 1M      |
@@ -103,13 +105,25 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 ---
 
+### anthropic/claude-opus-5.6
+
+**Name:** Claude Opus 5.6
+
+**Description:** Anthropic's flagship, successor to Opus 5.5 at the same price, released 2026-12-21. 1M context, image and file input, tool calling and structured output. Thinking is always on; default effort `medium`.
+
+**When to use:** explicit selection only, premium tier. No production component defaults to it; no Threa eval has run against it.
+
+**Use instead of:** `claude-opus-5.5` and `claude-opus-5`.
+
+---
+
 ### anthropic/claude-opus-5.5
 
 **Name:** Claude Opus 5.5
 
 **Description:** Anthropic's flagship, successor to Opus 5. 1M context, image and file input, tool calling and structured output.
 
-**When to use:** explicit selection only. No production component defaults to it. Added 2026-10-10 to keep the registry current; no Threa eval has run against it.
+**When to use:** superseded by `claude-opus-5.6`; it stays selectable and keeps working. No production component defaults to it. Added 2026-10-10 to keep the registry current; no Threa eval has run against it.
 
 ---
 
@@ -128,13 +142,25 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 ---
 
+### anthropic/claude-sonnet-5.6
+
+**Name:** Claude Sonnet 5.6
+
+**Description:** Anthropic's mid tier, successor to Sonnet 5.5 at the same price, released 2026-12-21. 1M context, image and file input, tool calling and structured output. Thinking is always on; default effort `medium`.
+
+**When to use:** explicit selection; recommended second in the picker, taking Sonnet 5.5's place. No production component defaults to it; no Threa eval has run against it.
+
+**Use instead of:** `claude-sonnet-5.5`, `claude-sonnet-5` and `claude-sonnet-4.6`.
+
+---
+
 ### anthropic/claude-sonnet-5.5
 
 **Name:** Claude Sonnet 5.5
 
 **Description:** Anthropic's mid tier, successor to Sonnet 5. 1M context, image and file input, tool calling and structured output.
 
-**When to use:** a default delegation model since 2026-12-14, replacing `claude-sonnet-5` at the same price. No other production component defaults to it; no Threa eval has run against it.
+**When to use:** superseded by `claude-sonnet-5.6`; it stays selectable and keeps working. A default delegation model since 2026-12-14, replacing `claude-sonnet-5` at the same price. No other production component defaults to it; no Threa eval has run against it.
 
 ---
 
