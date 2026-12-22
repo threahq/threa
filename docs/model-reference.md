@@ -148,7 +148,7 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 **Description:** Anthropic's mid tier, successor to Sonnet 5.5 at the same price, released 2026-12-21. 1M context, image and file input, tool calling and structured output. Thinking is always on; default effort `medium`.
 
-**When to use:** explicit selection; recommended second in the picker, taking Sonnet 5.5's place. No production component defaults to it; no Threa eval has run against it.
+**When to use:** a default delegation model since 2026-12-22, replacing `claude-sonnet-5.5` at the same price, and recommended second in the picker. No other production component defaults to it; no Threa eval has run against it.
 
 **Use instead of:** `claude-sonnet-5.5`, `claude-sonnet-5` and `claude-sonnet-4.6`.
 
@@ -160,7 +160,7 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 **Description:** Anthropic's mid tier, successor to Sonnet 5. 1M context, image and file input, tool calling and structured output.
 
-**When to use:** superseded by `claude-sonnet-5.6`; it stays selectable and keeps working. A default delegation model since 2026-12-14, replacing `claude-sonnet-5` at the same price. No other production component defaults to it; no Threa eval has run against it.
+**When to use:** superseded by `claude-sonnet-5.6`; it stays selectable and keeps working. Was a default delegation model from 2026-12-14 to 2026-12-22. No production component defaults to it now; no Threa eval has run against it.
 
 ---
 
