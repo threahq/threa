@@ -1,21 +1,11 @@
 import { T3AuthError, type FetchLike } from "./auth"
 import type { T3Access } from "./config"
-import { TESTED_T3_VERSIONS, compareVersions, contractGaps } from "./t3-compat"
+import { TESTED_T3_VERSIONS, compareVersions, contractGaps, type RUN_STATUSES } from "./t3-compat"
 
 const PROTOCOL_VERSION = "2025-06-18"
 const REQUEST_TIMEOUT_MS = 60_000
 
-export type RunStatus =
-  | "preparing"
-  | "queued"
-  | "starting"
-  | "running"
-  | "waiting"
-  | "completed"
-  | "interrupted"
-  | "failed"
-  | "cancelled"
-  | "rolled_back"
+export type RunStatus = (typeof RUN_STATUSES)[number]
 
 export interface ModelOption {
   id: string

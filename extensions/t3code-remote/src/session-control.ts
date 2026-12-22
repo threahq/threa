@@ -100,7 +100,8 @@ export function thinkingLevels(providers: readonly ProviderInfo[], selection: Mo
   return levelsOf(effortOptionOf(providers, selection))
 }
 
-function withEffort(
+/** `selection` thinking at `level`, when its model offers that level. */
+export function withEffort(
   providers: readonly ProviderInfo[],
   selection: ModelSelection,
   level: string

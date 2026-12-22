@@ -7,9 +7,27 @@ import type { T3ToolName } from "./t3-client"
  */
 export const TESTED_T3_VERSIONS: readonly string[] = ["0.1.6", "0.1.18-nightly.20261222.6640"]
 
+const MODEL_SELECTION = ["instanceId", "model", "options"]
+const IMAGE_ATTACHMENT = ["type=image", "id", "name", "mimeType", "sizeBytes"]
+
+/** Every run status the connector knows; `RunStatus` is this list. */
+export const RUN_STATUSES = [
+  "preparing",
+  "queued",
+  "starting",
+  "running",
+  "waiting",
+  "completed",
+  "interrupted",
+  "failed",
+  "cancelled",
+  "rolled_back",
+] as const
+
 /**
  * What the connector sends to and reads from each T3 tool, as schema paths: `a.b` nests, `a[]` is an array's items,
- * `a=v` needs `v` among the field's enum values. Only paths T3's schema spells out can be listed: it declares
+ * `a=v` needs `v` among the field's enum values. Enum values matter on results too: a renamed run status would leave
+ * turns waiting on a status that never comes. Only paths T3's schema spells out can be listed: it declares
  * `modelSelection`'s members but not their shape, and four tools publish no output schema.
  */
 export const T3_CONTRACT: Record<T3ToolName, { args: readonly string[]; result?: readonly string[] }> = {
@@ -17,43 +35,56 @@ export const T3_CONTRACT: Record<T3ToolName, { args: readonly string[]; result?:
     args: [
       "title",
       "message",
-      ...T3_ACCESS_MODES.map((mode) => `runtimeMode=${mode}`),
+      ...under("runtimeMode=", T3_ACCESS_MODES),
       "projectId",
       "scratch",
-      ...modelSelection("modelSelection"),
-      ...imageAttachments("attachments[]"),
-      "workspaceStrategy.type=worktree",
-      "workspaceStrategy.baseRef",
-      "workspaceStrategy.startFromOrigin",
+      ...under("modelSelection.", MODEL_SELECTION),
+      ...under("attachments[].", IMAGE_ATTACHMENT),
+      ...under("workspaceStrategy.", ["type=worktree", "baseRef", "startFromOrigin"]),
     ],
     result: ["threadId", "runId"],
   },
   t3_thread_send: {
     args: ["threadId", "message", "mode=queue", "mode=steer", "clientRequestId"],
-    result: ["runId", "status", "delivery"],
+    result: ["runId", ...under("status=", RUN_STATUSES), "delivery"],
   },
   t3_thread_send_attachments: {
-    args: ["threadId", "message", ...imageAttachments("attachments[]")],
-    result: ["runId", "status"],
+    args: ["threadId", "message", ...under("attachments[].", IMAGE_ATTACHMENT)],
+    result: ["runId", ...under("status=", RUN_STATUSES)],
   },
   t3_attachment_prepare_upload: {
-    args: ["upload.type=image", "upload.name", "upload.mimeType", "upload.sizeBytes"],
+    args: under("upload.", ["type=image", "name", "mimeType", "sizeBytes"]),
     result: ["attachmentId", "relativeUrl"],
   },
   t3_thread_wait: {
     args: ["threadId", "runId", "timeoutMs"],
-    result: ["runId", "status", "timedOut"],
+    result: ["runId", ...under("status=", [...RUN_STATUSES, "idle"]), "timedOut"],
   },
   t3_thread_read: {
     args: ["threadId", "view=activity", "afterPosition", "limit", "maxCharsPerItem", "itemId", "textOffset"],
     result: [
-      ...["threadId", "title", "status", "latestRunId", "activeRunId", "providerInstanceId", "model", "archived"].map(
-        (field) => `thread.${field}`
-      ),
-      ...["runId", "ordinal", "status"].map((field) => `recentRuns[].${field}`),
-      ...["position", "itemId", "runId", "visibility", "type", "status", "title", "text", "nextTextOffset"].map(
-        (field) => `items[].${field}`
-      ),
+      ...under("thread.", [
+        "threadId",
+        "title",
+        ...under("status=", [...RUN_STATUSES, "idle"]),
+        "latestRunId",
+        "activeRunId",
+        "providerInstanceId",
+        "model",
+        "archived",
+      ]),
+      ...under("recentRuns[].", ["runId", "ordinal", ...under("status=", RUN_STATUSES)]),
+      ...under("items[].", [
+        "position",
+        "itemId",
+        "runId",
+        "visibility=local",
+        "type",
+        "status=failed",
+        "title",
+        "text",
+        "nextTextOffset",
+      ]),
       "nextPosition",
       "hasMore",
     ],
@@ -66,7 +97,7 @@ export const T3_CONTRACT: Record<T3ToolName, { args: readonly string[]; result?:
     args: ["action=list", "action=read", "action=respond", "threadId", "requestId", "answers"],
   },
   t3_thread_configure: {
-    args: ["threadId", ...modelSelection("modelSelection")],
+    args: ["threadId", ...under("modelSelection.", MODEL_SELECTION)],
   },
   t3_thread_organize: {
     args: ["threadId", "action=archive"],
@@ -76,27 +107,20 @@ export const T3_CONTRACT: Record<T3ToolName, { args: readonly string[]; result?:
   },
   orchestrator_capabilities: {
     args: [],
-    result: [
-      "providers[].providerInstanceId",
-      "providers[].displayName",
-      "providers[].models[].id",
-      "providers[].models[].label",
-      "providers[].models[].options[].id",
-      "providers[].models[].options[].values",
-    ],
+    result: under("providers[].", [
+      "providerInstanceId",
+      "displayName",
+      ...under("models[].", ["id", "label", "options[].id", "options[].values"]),
+    ]),
   },
   t3_environment_read: {
     args: [],
-    result: ["preferences.defaultThreadEnvMode", "preferences.newWorktreesStartFromOrigin"],
+    result: under("preferences.", ["defaultThreadEnvMode", "newWorktreesStartFromOrigin"]),
   },
 }
 
-function modelSelection(path: string): string[] {
-  return ["instanceId", "model", "options"].map((field) => `${path}.${field}`)
-}
-
-function imageAttachments(path: string): string[] {
-  return ["type=image", "id", "name", "mimeType", "sizeBytes"].map((field) => `${path}.${field}`)
+function under(prefix: string, paths: readonly string[]): string[] {
+  return paths.map((path) => prefix + path)
 }
 
 interface Schema {
@@ -147,13 +171,18 @@ function alternatives(schema: Schema): Schema[] {
 export function compareVersions(a: string, b: string): number | undefined {
   const [left, right] = [parseVersion(a), parseVersion(b)]
   if (!left || !right) return undefined
-  for (let i = 0; i < 3; i++) if (left.core[i] !== right.core[i]) return left.core[i]! - right.core[i]!
+  for (let i = 0; i < 3; i++) {
+    if (left.core[i] !== right.core[i]) return left.core[i]! - right.core[i]!
+  }
+  // A release outranks its own prereleases.
   if (!left.pre.length || !right.pre.length) return right.pre.length - left.pre.length
   for (let i = 0; i < Math.min(left.pre.length, right.pre.length); i++) {
     const [x, y] = [left.pre[i]!, right.pre[i]!]
     if (x === y) continue
-    // Numeric identifiers compare as numbers; in ASCII they also sort before alphanumeric ones, as semver wants.
-    if (/^\d+$/.test(x) && /^\d+$/.test(y)) return Number(x) - Number(y)
+    const [xNumeric, yNumeric] = [/^\d+$/.test(x), /^\d+$/.test(y)]
+    if (xNumeric && yNumeric) return Number(x) - Number(y)
+    // A numeric identifier ranks below an alphanumeric one.
+    if (xNumeric !== yNumeric) return xNumeric ? -1 : 1
     return x < y ? -1 : 1
   }
   return left.pre.length - right.pre.length

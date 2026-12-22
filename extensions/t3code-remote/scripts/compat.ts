@@ -6,7 +6,7 @@ import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
 import { T3Auth } from "../src/auth"
-import { thinkingLevels } from "../src/session-control"
+import { thinkingLevels, withEffort } from "../src/session-control"
 import { T3Client, T3ToolError, type ModelSelection } from "../src/t3-client"
 import { TESTED_T3_VERSIONS, contractGaps } from "../src/t3-compat"
 
@@ -264,6 +264,26 @@ try {
     const before = await client.call("t3_thread_configure", { threadId })
     assert(before.modelSelection.model === turnModel.model, `thread runs ${JSON.stringify(before.modelSelection)}`)
     await client.call("t3_thread_configure", { threadId, modelSelection: turnModel })
+  })
+  await check("sets a thinking level the way /thinking does", async () => {
+    assert(threadId, "no thread to configure")
+    const { providers } = await client.call("orchestrator_capabilities", {})
+    const thinking = providers
+      .flatMap((provider) =>
+        provider.models.map((candidate) => ({ instanceId: provider.providerInstanceId, model: candidate.id }))
+      )
+      .flatMap((selection) => {
+        const level = thinkingLevels(providers, selection).at(-1)
+        const picked = level === undefined ? undefined : withEffort(providers, selection, level)
+        return picked ? [picked] : []
+      })[0]
+    assert(thinking, "no listed model offers thinking levels")
+    await client.call("t3_thread_configure", { threadId, modelSelection: thinking })
+    const after = await client.call("t3_thread_configure", { threadId })
+    assert(
+      JSON.stringify(after.modelSelection) === JSON.stringify(thinking),
+      `asked for ${JSON.stringify(thinking)}, thread runs ${JSON.stringify(after.modelSelection)}`
+    )
   })
   await check("lists pending questions", async () => {
     assert(threadId, "no thread to read")

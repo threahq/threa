@@ -277,12 +277,12 @@ describe("T3Client", () => {
     ])
   })
 
-  test("should refuse a newer untested release that dropped a tool, argument or result field the connector uses", async () => {
+  test("should refuse a newer untested release that dropped a tool, argument, enum value or result value the connector uses", async () => {
     const tools = structuredClone(released.tools).filter((tool) => tool.name !== "t3_thread_wait")
     const send = tools.find((tool) => tool.name === "t3_thread_send")!
     send.inputSchema.properties.mode!.enum = ["auto", "queue"]
     const read = tools.find((tool) => tool.name === "t3_thread_read")!
-    delete (read.outputSchema!.properties.thread!.properties as Record<string, unknown>).status
+    read.outputSchema!.properties.items!.items!.properties.visibility!.enum = ["own", "inherited", "synthetic"]
     const server = fakeServer((method) => {
       if (method === "initialize") return initialized("0.1.19", "sess_new")
       if (method === "tools/list") return sse({ jsonrpc: "2.0", id: 2, result: { tools } })
@@ -291,7 +291,7 @@ describe("T3Client", () => {
 
     await expect(client.call("t3_thread_wait", WAIT)).rejects.toThrow(
       `T3 Code 0.1.19 is untested with this connector, which runs against ${TESTED_T3_VERSIONS.join(", ")}. ` +
-        "It lacks t3_thread_send(mode=steer), t3_thread_wait, t3_thread_read → thread.status. " +
+        "It lacks t3_thread_send(mode=steer), t3_thread_wait, t3_thread_read → items[].visibility=local. " +
         "Pin T3 with `t3 update --channel stable <version> --allow-downgrade`, or install a connector release that lists it."
     )
     expect(server.seen.some(({ method }) => method === "tools/call")).toBe(false)
