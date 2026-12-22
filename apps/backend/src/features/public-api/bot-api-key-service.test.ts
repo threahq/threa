@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
+import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test"
 import { createHash } from "crypto"
 import type { Pool } from "pg"
 import { BOT_KEY_PREFIX } from "@threahq/types"
 import { BotApiKeyService } from "./bot-api-key-service"
 import { BotApiKeyRepository, type BotApiKeyRow } from "./bot-api-key-repository"
 
-afterEach(() => mock.restore())
+afterEach(() => {
+  mock.restore()
+  setSystemTime()
+})
 
 function keyRow(overrides: Partial<BotApiKeyRow>): BotApiKeyRow {
   return {
@@ -81,6 +84,30 @@ describe("BotApiKeyService.validateKey", () => {
       botId: "bot_matched",
     })
     expect(touch.mock.calls).toEqual([[pool, "ws_matched", "bak_matched"]])
+  })
+
+  test("should coalesce repeated last_used_at updates for the same key within a minute", async () => {
+    setSystemTime(new Date("2026-12-22T12:00:00Z"))
+    const value = `${BOT_KEY_PREFIX}abcdefgh-secret`
+    const matched = keyRow({
+      id: "bak_matched",
+      workspaceId: "ws_matched",
+      botId: "bot_matched",
+      keyHash: createHash("sha256").update(value).digest("hex"),
+    })
+    spyOn(BotApiKeyRepository, "findActiveByPrefix").mockResolvedValue([
+      { ...matched, botOwnerUserId: null, createdByKeyId: null },
+    ])
+    const touch = spyOn(BotApiKeyRepository, "touchLastUsed").mockResolvedValue(undefined)
+    const service = new BotApiKeyService({} as Pool, liveMintingKeys)
+
+    await service.validateKey(value)
+    await service.validateKey(value)
+    expect(touch).toHaveBeenCalledTimes(1)
+
+    setSystemTime(new Date("2026-12-22T12:01:00Z"))
+    await service.validateKey(value)
+    expect(touch).toHaveBeenCalledTimes(2)
   })
 
   test("should reject a key-minted bot key once its minting key is no longer live", async () => {

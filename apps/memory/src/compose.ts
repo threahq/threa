@@ -173,7 +173,7 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
     new MessageEmbeddingHandler(pool, jobQueue, host.streams),
   ]
   const listenerIds = outboxHandlers.map((handler) => handler.listenerId)
-  const outboxDispatcher = new OutboxDispatcher({ listenPool, fallbackPollMs: 2000 })
+  const outboxDispatcher = new OutboxDispatcher({ listenPool, outboxPool: pool, fallbackPollMs: 2000 })
   const scheduleManager = new ScheduleManager(pool, { lookaheadSeconds: 60, intervalMs: 10000, batchSize: 100 })
   const cleanupWorker = new CleanupWorker(pool, { intervalMs: 300000, expiredThresholdMs: 300000 })
   const outboxRetentionWorker = new OutboxRetentionWorker(pool, { listenerIds })

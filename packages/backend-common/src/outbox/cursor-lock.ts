@@ -35,6 +35,13 @@ interface ListenerLockRow {
   lock_run_id: string | null
 }
 
+interface ListenerRunState {
+  retry_after: Date | null
+  retry_count: number
+  last_error: string | null
+  has_pending: boolean
+}
+
 const DEFAULT_GAP_WINDOW_MS = 1000
 const DEFAULT_GAP_CEILING_MS = 60_000
 const CLOCK_SKEW_PAD_MS = 1000
@@ -160,8 +167,8 @@ export class CursorLock {
   ): Promise<boolean> {
     const now = getNow()
 
-    const isReady = await this.isReadyToProcess(now)
-    if (!isReady) {
+    const runState = await this.loadRunState(now)
+    if (!runState.ready) {
       return false
     }
 
@@ -199,7 +206,7 @@ export class CursorLock {
           }
 
           case "no_events": {
-            await this.resetRetryState(getNow())
+            if (runState.hasRetryState) await this.resetRetryState(getNow())
             continueProcessing = false
             break
           }
@@ -291,23 +298,33 @@ export class CursorLock {
     return result.rows[0]?.oldest ?? null
   }
 
-  private async isReadyToProcess(now: Date): Promise<boolean> {
-    const result = await this.pool.query<{ retry_after: Date | null }>(sql`
-      SELECT retry_after
+  private async loadRunState(now: Date): Promise<{ ready: boolean; hasRetryState: boolean }> {
+    const result = await this.pool.query<ListenerRunState>(sql`
+      SELECT
+        retry_after,
+        retry_count,
+        last_error,
+        (
+          processed_ids <> '{}'::jsonb
+          OR EXISTS (SELECT 1 FROM outbox o WHERE o.id > outbox_listeners.last_processed_id)
+        ) AS has_pending
       FROM outbox_listeners
       WHERE listener_id = ${this.listenerId}
     `)
 
     if (result.rows.length === 0) {
-      return false
+      return { ready: false, hasRetryState: false }
     }
 
-    const retryAfter = result.rows[0].retry_after
-    if (retryAfter === null) {
-      return true
+    const row = result.rows[0]
+    const hasRetryState = row.retry_count > 0 || row.retry_after !== null || row.last_error !== null
+    if (row.retry_after !== null && now < row.retry_after) {
+      return { ready: false, hasRetryState: false }
     }
-
-    return now >= retryAfter
+    if (!row.has_pending && !hasRetryState) {
+      return { ready: false, hasRetryState: false }
+    }
+    return { ready: true, hasRetryState }
   }
 
   private async tryClaimLock(now: Date): Promise<{ cursor: bigint; processedIds: ProcessedIdsMap } | null> {
@@ -324,6 +341,7 @@ export class CursorLock {
         updated_at = ${now}
       WHERE listener_id = ${this.listenerId}
         AND (locked_until IS NULL OR locked_until < ${new Date(now.getTime() + clockDriftPadMs)})
+        AND (retry_after IS NULL OR retry_after <= ${now})
       RETURNING
         listener_id,
         last_processed_id,

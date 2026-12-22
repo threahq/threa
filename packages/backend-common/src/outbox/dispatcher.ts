@@ -1,4 +1,6 @@
 import { Pool, PoolClient } from "pg"
+import { sql } from "../db/index"
+import { withSystemScope } from "../db/db-scope"
 import { OUTBOX_CHANNEL } from "./repository"
 import { logger } from "../logger"
 
@@ -9,6 +11,7 @@ export interface OutboxHandler {
 
 export interface OutboxDispatcherConfig {
   listenPool: Pool
+  outboxPool: Pool
   fallbackPollMs?: number
   keepaliveMs?: number
 }
@@ -20,6 +23,7 @@ const DEFAULT_CONFIG = {
 
 export class OutboxDispatcher {
   private listenPool: Pool
+  private outboxPool: Pool
   private fallbackPollMs: number
   private keepaliveMs: number
 
@@ -32,6 +36,7 @@ export class OutboxDispatcher {
 
   constructor(config: OutboxDispatcherConfig) {
     this.listenPool = config.listenPool
+    this.outboxPool = config.outboxPool
     this.fallbackPollMs = config.fallbackPollMs ?? DEFAULT_CONFIG.fallbackPollMs
     this.keepaliveMs = config.keepaliveMs ?? DEFAULT_CONFIG.keepaliveMs
   }
@@ -185,18 +190,45 @@ export class OutboxDispatcher {
 
   private startFallbackPoll(): void {
     this.fallbackTimer = setTimeout(() => {
-      if (!this.running) return
-
-      this.notifyHandlers()
-
-      if (this.running) {
-        this.startFallbackPoll()
-      }
+      void this.pollFallback()
     }, this.fallbackPollMs)
   }
 
-  private notifyHandlers(): void {
+  private async pollFallback(): Promise<void> {
+    if (!this.running) return
+
+    try {
+      const listenerIds = await this.listenersWithPendingWork()
+      if (this.running) this.notifyHandlers(listenerIds)
+    } catch (err) {
+      logger.warn({ err }, "Outbox fallback poll failed")
+      if (this.running) this.notifyHandlers()
+    } finally {
+      if (this.running) this.startFallbackPoll()
+    }
+  }
+
+  private async listenersWithPendingWork(): Promise<Set<string>> {
+    const listenerIds = this.handlers.map((handler) => handler.listenerId)
+    const result = await withSystemScope(() =>
+      this.outboxPool.query<{ listener_id: string }>(sql`
+        SELECT l.listener_id
+        FROM outbox_listeners l
+        WHERE l.listener_id = ANY(${listenerIds}::text[])
+          AND (l.locked_until IS NULL OR l.locked_until <= NOW())
+          AND (l.retry_after IS NULL OR l.retry_after <= NOW())
+          AND (
+            l.processed_ids <> '{}'::jsonb
+            OR l.last_processed_id < (SELECT COALESCE(MAX(id), 0) FROM outbox)
+          )
+      `)
+    )
+    return new Set(result.rows.map((row) => row.listener_id))
+  }
+
+  private notifyHandlers(listenerIds?: ReadonlySet<string>): void {
     for (const handler of this.handlers) {
+      if (listenerIds && !listenerIds.has(handler.listenerId)) continue
       try {
         handler.handle()
       } catch (err) {

@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
+import { describe, test, expect, beforeAll, afterAll, beforeEach, mock } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
 import {
@@ -37,8 +37,9 @@ describe("CursorLock", () => {
       last_error: string | null
       locked_until: Date | null
       lock_run_id: string | null
+      updated_at: Date
     }>(
-      `SELECT last_processed_id, processed_ids, retry_count, retry_after, last_error, locked_until, lock_run_id
+      `SELECT last_processed_id, processed_ids, retry_count, retry_after, last_error, locked_until, lock_run_id, updated_at
        FROM outbox_listeners WHERE listener_id = $1`,
       [testListenerId]
     )
@@ -52,11 +53,6 @@ describe("CursorLock", () => {
        RETURNING id`,
       [eventType]
     )
-    return BigInt(result.rows[0].id)
-  }
-
-  async function getLatestOutboxId(): Promise<bigint> {
-    const result = await pool.query<{ id: string }>("SELECT COALESCE(MAX(id), 0) AS id FROM outbox")
     return BigInt(result.rows[0].id)
   }
 
@@ -176,6 +172,30 @@ describe("CursorLock", () => {
     })
   })
 
+  describe("run - idle fast path", () => {
+    test("should skip a clean listener with no pending events without touching its lock or updated_at", async () => {
+      await ensureListener(pool, testListenerId, 9_000_000_000_000_000_000n)
+      const idleUpdatedAt = new Date("2026-12-01T00:00:00Z")
+      await pool.query(`UPDATE outbox_listeners SET updated_at = $1 WHERE listener_id = $2`, [
+        idleUpdatedAt,
+        testListenerId,
+      ])
+
+      const cursorLock = createTestCursorLock()
+      const processor = mock(async () => {
+        throw new Error("processor should not run when no events are pending")
+      })
+
+      expect(await cursorLock.run(processor)).toBe(false)
+      expect(processor).not.toHaveBeenCalled()
+
+      const state = await getListenerState()
+      expect(state?.updated_at).toEqual(idleUpdatedAt)
+      expect(state?.locked_until).toBeNull()
+      expect(state?.lock_run_id).toBeNull()
+    })
+  })
+
   describe("run - backoff check", () => {
     test("should return false when in retry backoff", async () => {
       await ensureListener(pool, testListenerId, 0n)
@@ -224,8 +244,8 @@ describe("CursorLock", () => {
 
   describe("run - error handling", () => {
     test("should record error and set retry backoff", async () => {
-      const baseId = await getLatestOutboxId()
-      await ensureListener(pool, testListenerId, baseId)
+      const eventId = await insertTestEvent()
+      await ensureListener(pool, testListenerId, eventId - 1n)
 
       const cursorLock = createTestCursorLock()
       const didWork = await cursorLock.run(async (): Promise<ProcessResult> => {
