@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto"
 import {
   expect,
   test,
@@ -303,21 +304,23 @@ export async function sendPanelReply(page: Page, text: string): Promise<void> {
 }
 
 export async function waitForScrollIdle(page: Page, selector: string, frames = 10): Promise<void> {
+  const waitId = randomUUID()
   await page.waitForFunction(
-    ({ selector, frames }) => {
+    ({ selector, frames, waitId }) => {
       const el = document.querySelector(selector)
       if (!(el instanceof HTMLElement)) return false
       const state = window as unknown as {
-        __scrollIdle?: { el: HTMLElement; last: number; frames: number }
+        __scrollIdle?: { waitId: string; el: HTMLElement; last: number; frames: number }
       }
-      if (state.__scrollIdle?.el !== el || state.__scrollIdle.last !== el.scrollTop) {
-        state.__scrollIdle = { el, last: el.scrollTop, frames: 0 }
+      const idle = state.__scrollIdle
+      if (idle?.waitId !== waitId || idle.el !== el || idle.last !== el.scrollTop) {
+        state.__scrollIdle = { waitId, el, last: el.scrollTop, frames: 0 }
         return false
       }
-      state.__scrollIdle.frames += 1
-      return state.__scrollIdle.frames >= frames
+      idle.frames += 1
+      return idle.frames >= frames
     },
-    { selector, frames },
+    { selector, frames, waitId },
     { polling: "raf", timeout: 10000 }
   )
 }
