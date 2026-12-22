@@ -56,11 +56,6 @@ describe("CursorLock", () => {
     return BigInt(result.rows[0].id)
   }
 
-  async function getLatestOutboxId(): Promise<bigint> {
-    const result = await pool.query<{ id: string }>("SELECT COALESCE(MAX(id), 0) AS id FROM outbox")
-    return BigInt(result.rows[0].id)
-  }
-
   async function getDeadLetters() {
     const result = await pool.query(
       `SELECT listener_id, outbox_event_id, error
