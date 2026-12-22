@@ -30,7 +30,7 @@ export function SidebarShell({ header, body, footer }: SidebarShellProps) {
         <SidebarShellBody.Provider value={body}>{SCROLL_BODY}</SidebarShellBody.Provider>
       </div>
 
-      {footer && <div className="flex-shrink-0 border-t px-2 py-2">{footer}</div>}
+      {footer && <div className="flex-shrink-0 px-2 py-2">{footer}</div>}
     </div>
   )
 }

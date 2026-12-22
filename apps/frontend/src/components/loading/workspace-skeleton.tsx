@@ -12,7 +12,7 @@ interface StreamContentShellProps {
 export function StreamContentShell({ header, content, footer }: StreamContentShellProps) {
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-12 items-center justify-between border-b px-4">{header}</header>
+      <header className="flex h-12 items-center justify-between px-4">{header}</header>
       <main className="relative flex-1 overflow-hidden" data-editor-zone="main">
         {content}
         <FloatingComposerShell>{footer}</FloatingComposerShell>
