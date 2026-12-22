@@ -218,6 +218,19 @@ html[data-input="mouse"] .message-hover-wash:hover {
   background-color: hsl(var(--muted) / 0.8);
 }
 
+html[data-input="mouse"] .message-hover-wash:hover .surface-sunken {
+  background-color: hsl(var(--background) / 0.7);
+}
+
+html[data-input="mouse"] .message-hover-wash:hover .surface-sunken:hover {
+  background-color: hsl(var(--background));
+}
+
+.high-contrast .surface-sunken {
+  outline: 1px solid hsl(var(--border));
+  outline-offset: -1px;
+}
+
 @layer base {
   html,
   body {

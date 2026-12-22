@@ -257,7 +257,7 @@ export function InlineAttachmentImage({
   const longPress = useImageLongPressDrawer({ workspaceId, attachmentId, filename, enabled: true })
   const tileStyle = imageTileStyle(width, height, single)
   const boxClass = cn(
-    surfaceVariants({ kind: "raised" }),
+    surfaceVariants({ kind: "media" }),
     "relative inline-block align-top overflow-hidden my-1",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
   )
@@ -269,7 +269,7 @@ export function InlineAttachmentImage({
         onClick={load.retryLoad}
         aria-label={`${filename} — failed to load, retry`}
         style={tileStyle}
-        className={cn(boxClass, "p-2 text-xs text-muted-foreground hover:border-primary")}
+        className={cn(boxClass, "p-2 text-xs text-muted-foreground hover:bg-muted")}
       >
         Failed to load image — tap to retry
       </button>
@@ -286,7 +286,7 @@ export function InlineAttachmentImage({
         style={tileStyle}
         className={cn(
           boxClass,
-          "cursor-pointer transition-all hover:border-primary hover:shadow-sm",
+          "cursor-pointer transition-all hover:outline-foreground/20 hover:shadow-sm",
           longPress.isPressed && "opacity-70 transition-opacity duration-100"
         )}
       >

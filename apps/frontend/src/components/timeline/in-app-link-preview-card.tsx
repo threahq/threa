@@ -643,12 +643,12 @@ function CardShell({ header, children }: { header: ReactNode; children: ReactNod
   return (
     <div
       className={cn(
-        surfaceVariants({ kind: "raised" }),
-        "group/preview reveal-host relative overflow-hidden transition-all hover:border-primary/50 hover:shadow-sm",
+        surfaceVariants({ kind: "sunken" }),
+        "group/preview reveal-host relative overflow-hidden transition-colors hover:bg-muted",
         PREVIEW_CARD_WIDTH
       )}
     >
-      <div className={cn("flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5", CARD_HEADER_H)}>{header}</div>
+      <div className={cn("flex items-center gap-2 px-3 py-1.5", CARD_HEADER_H)}>{header}</div>
       {children}
     </div>
   )
@@ -656,8 +656,8 @@ function CardShell({ header, children }: { header: ReactNode; children: ReactNod
 
 function CardSkeleton({ variant }: { variant: CardVariant }) {
   return (
-    <div className={cn(surfaceVariants({ kind: "raised" }), "animate-pulse overflow-hidden", PREVIEW_CARD_WIDTH)}>
-      <div className={cn("flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5", CARD_HEADER_H)}>
+    <div className={cn(surfaceVariants({ kind: "sunken" }), "animate-pulse overflow-hidden", PREVIEW_CARD_WIDTH)}>
+      <div className={cn("flex items-center gap-2 px-3 py-1.5", CARD_HEADER_H)}>
         <div className="h-3 w-20 rounded-inline bg-muted" />
       </div>
       <div className={cn("flex items-start gap-3 px-3.5 py-3", cardBodyHeight(variant))}>
@@ -693,14 +693,12 @@ function MinimalCard({
   return (
     <div
       className={cn(
-        surfaceVariants({ kind: "raised" }),
+        surfaceVariants({ kind: "sunken" }),
         "group/preview reveal-host relative overflow-hidden",
         PREVIEW_CARD_WIDTH
       )}
     >
-      <div
-        className={cn("flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5 text-muted-foreground", CARD_HEADER_H)}
-      >
+      <div className={cn("flex items-center gap-2 px-3 py-1.5 text-muted-foreground", CARD_HEADER_H)}>
         <span className="shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">{kindIcon}</span>
         <span className="text-xs font-medium">{kindLabel}</span>
         <DismissButton onDismiss={onDismiss} />

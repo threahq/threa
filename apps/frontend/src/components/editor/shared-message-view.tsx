@@ -9,7 +9,6 @@ import type { SharedMessageAttrs } from "./shared-message-extension"
 import { useReferenceExposed } from "./reference-audience-context"
 import { AUDIENCE_TONE } from "./reference-audience-tone"
 import { stampNodeAttrs } from "./stamp-node-attrs"
-import { surfaceVariants } from "@/components/ui/surface"
 
 export function SharedMessageView({ node, deleteNode, selected, editor, getPos }: NodeViewProps) {
   const attrs = node.attrs as SharedMessageAttrs
@@ -41,10 +40,10 @@ export function SharedMessageView({ node, deleteNode, selected, editor, getPos }
   return (
     <NodeViewWrapper
       className={cn(
-        surfaceVariants({ kind: "raised" }),
+        "rounded-surface bg-background/70",
         "my-1 flex items-start gap-2 px-3 py-2 text-sm select-none",
         "group/shared-message reveal-host",
-        exposed && tone.surface,
+        exposed && cn("border", tone.surface),
         selected && "ring-2 ring-primary/30"
       )}
       data-type="shared-message"

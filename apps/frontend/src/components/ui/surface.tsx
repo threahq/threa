@@ -7,7 +7,8 @@ const surfaceVariants = cva("", {
   variants: {
     kind: {
       raised: "border bg-card",
-      sunken: "bg-muted/60",
+      sunken: "surface-sunken bg-muted/60",
+      media: "surface-sunken bg-muted/60 outline outline-1 -outline-offset-1 outline-foreground/[0.08]",
     },
     radius: {
       surface: "rounded-surface",

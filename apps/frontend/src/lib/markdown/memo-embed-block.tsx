@@ -18,11 +18,7 @@ export function MemoEmbedBlock({ memoId, title, summary }: MemoEmbedBlockProps) 
 
   const card = (
     <div
-      className={cn(
-        surfaceVariants({ kind: "raised" }),
-        "px-3 py-2 text-sm",
-        "transition-colors group-hover:bg-muted/40"
-      )}
+      className={cn(surfaceVariants({ kind: "sunken" }), "px-3 py-2 text-sm", "transition-colors group-hover:bg-muted")}
       data-type="memo-embed"
     >
       <MemoEmbedCardBody summary={summary} fallbackTitle={title} trailing={<MemoEmbedDate summary={summary} />} />
