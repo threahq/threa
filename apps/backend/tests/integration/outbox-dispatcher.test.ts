@@ -27,85 +27,69 @@ describe("OutboxDispatcher fallback", () => {
     await pool.query("INSERT INTO outbox_listeners (listener_id, last_processed_id) VALUES ('fallback_test', 0)")
   })
 
-  test("should skip the fallback fan-out while every listener is current", async () => {
+  async function withFallbackPolling(check: (calls: () => number) => Promise<void>): Promise<void> {
     let calls = 0
-    const dispatcher = new OutboxDispatcher({
-      listenPool: pool,
-      outboxPool: pool,
-      fallbackPollMs: 10,
-    })
+    const dispatcher = new OutboxDispatcher({ listenPool: pool, outboxPool: pool, fallbackPollMs: 10 })
     dispatcher.register({ listenerId: "fallback_test", handle: () => calls++ })
-
     try {
       await dispatcher.start()
-      await new Promise((resolve) => setTimeout(resolve, 40))
-      expect(calls).toBe(0)
+      await check(() => calls)
     } finally {
       await dispatcher.stop()
     }
+  }
+
+  async function expectNoWake(calls: () => number): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(calls()).toBe(0)
+  }
+
+  async function expectWake(calls: () => number): Promise<void> {
+    await waitFor(() => calls() > 0)
+    expect(calls()).toBeGreaterThan(0)
+  }
+
+  test("should skip the fallback fan-out while every listener is current", async () => {
+    await withFallbackPolling(expectNoWake)
   })
 
   test("should ignore a backlog on a listener no registered handler owns", async () => {
-    let calls = 0
     await pool.query("INSERT INTO outbox (event_type, payload) VALUES ('test:orphan', '{}')")
     await pool.query("UPDATE outbox_listeners SET last_processed_id = (SELECT MAX(id) FROM outbox)")
     await pool.query("INSERT INTO outbox_listeners (listener_id, last_processed_id) VALUES ('orphaned_listener', 0)")
-    const dispatcher = new OutboxDispatcher({
-      listenPool: pool,
-      outboxPool: pool,
-      fallbackPollMs: 10,
-    })
-    dispatcher.register({ listenerId: "fallback_test", handle: () => calls++ })
 
-    try {
-      await dispatcher.start()
-      await new Promise((resolve) => setTimeout(resolve, 40))
-      expect(calls).toBe(0)
-    } finally {
-      await dispatcher.stop()
-    }
+    await withFallbackPolling(expectNoWake)
   })
 
   test("should wake handlers on fallback when missed notifications leave pending outbox work", async () => {
-    let calls = 0
-    const dispatcher = new OutboxDispatcher({
-      listenPool: pool,
-      outboxPool: pool,
-      fallbackPollMs: 10,
-    })
-    dispatcher.register({ listenerId: "fallback_test", handle: () => calls++ })
-
-    try {
-      await dispatcher.start()
+    await withFallbackPolling(async (calls) => {
       await pool.query("INSERT INTO outbox (event_type, payload) VALUES ('test:fallback', '{}')")
-      await waitFor(() => calls > 0)
-      expect(calls).toBeGreaterThan(0)
-    } finally {
-      await dispatcher.stop()
-    }
+      await expectWake(calls)
+    })
+  })
+
+  test("should stay idle behind an id gap until the missing event commits", async () => {
+    await pool.query("INSERT INTO outbox (id, event_type, payload) VALUES (9000000000000000003, 'test:gap', '{}')")
+    await pool.query(
+      `UPDATE outbox_listeners
+       SET last_processed_id = 9000000000000000001, processed_ids = '{"9000000000000000003": "2026-12-22T12:00:00Z"}'`
+    )
+
+    await withFallbackPolling(async (calls) => {
+      await expectNoWake(calls)
+      await pool.query("INSERT INTO outbox (id, event_type, payload) VALUES (9000000000000000002, 'test:gap', '{}')")
+      await expectWake(calls)
+    })
   })
 
   test("should leave a listener in retry backoff alone until retry_after is due", async () => {
-    let calls = 0
-    const dispatcher = new OutboxDispatcher({
-      listenPool: pool,
-      outboxPool: pool,
-      fallbackPollMs: 10,
-    })
-    dispatcher.register({ listenerId: "fallback_test", handle: () => calls++ })
+    await pool.query("UPDATE outbox_listeners SET retry_after = NOW() + interval '1 hour'")
+    await pool.query("INSERT INTO outbox (event_type, payload) VALUES ('test:backoff', '{}')")
 
-    try {
-      await dispatcher.start()
-      await pool.query("INSERT INTO outbox (event_type, payload) VALUES ('test:backoff', '{}')")
-      await pool.query("UPDATE outbox_listeners SET retry_after = NOW() + interval '1 hour'")
-      await new Promise((resolve) => setTimeout(resolve, 40))
-      expect(calls).toBe(0)
-
+    await withFallbackPolling(async (calls) => {
+      await expectNoWake(calls)
       await pool.query("UPDATE outbox_listeners SET retry_after = NOW() - interval '1 second'")
-      await waitFor(() => calls > 0)
-      expect(calls).toBeGreaterThan(0)
-    } finally {
-      await dispatcher.stop()
-    }
+      await expectWake(calls)
+    })
   })
 })
