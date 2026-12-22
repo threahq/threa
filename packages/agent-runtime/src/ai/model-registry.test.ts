@@ -32,7 +32,7 @@ describe("ModelRegistry", () => {
         .sort((a, b) => registry.getRecommendedRank(a)! - registry.getRecommendedRank(b)!)
       expect(ranked).toEqual([
         "anthropic/claude-haiku-5.5",
-        "anthropic/claude-sonnet-5.5",
+        "anthropic/claude-sonnet-5.6",
         "openai/gpt-6-luna",
         "openai/gpt-6.1-terra",
         "google/gemini-3.8-flash",
