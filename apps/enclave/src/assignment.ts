@@ -47,6 +47,7 @@ export const sessionAssignmentSchema = z
     history: z
       .array(sealedMessageSchema.extend({ role: z.enum(["user", "assistant"]), sequence: z.string().regex(/^\d+$/) }))
       .max(MAX_HISTORY_MESSAGES),
+    threadOpening: sealedMessageSchema.extend({ role: z.enum(["user", "assistant"]) }).optional(),
     prompt: sealedMessageSchema,
     system: z.string().min(1).max(MAX_SYSTEM_PROMPT_CHARS),
     systemVolatile: z.string().max(MAX_SYSTEM_PROMPT_CHARS).optional(),

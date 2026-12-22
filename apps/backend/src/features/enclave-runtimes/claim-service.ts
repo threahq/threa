@@ -19,7 +19,7 @@ import { assertStreamWritable, StreamEventRepository, StreamPoliciesRepository, 
 import { UserRepository } from "../workspaces"
 import type { UserPreferencesService } from "../user-preferences"
 import { E2eStreamActorsRepository, E2eStreamsRepository, StreamE2eKeyWrapsRepository } from "../e2e-streams"
-import { MessageRepository } from "../messaging"
+import { MessageRepository, MessageWindows } from "../messaging"
 import {
   DYNAMIC_NAMING_CLAIM_LEASE_SECONDS,
   DynamicNamingStateRepository,
@@ -376,9 +376,9 @@ export class EnclaveClaimService {
       return { kind: "no_op" }
     }
 
-    const [wraps, surrounding, rootStream, preferences, authors, allowedToolCategories] = await Promise.all([
+    const [wraps, window, rootStream, preferences, authors, allowedToolCategories] = await Promise.all([
       StreamE2eKeyWrapsRepository.listForStream(pool, workspaceId, e2eStreamId),
-      MessageRepository.findSurrounding(pool, workspaceId, triggerId, streamId, CONTEXT_WINDOW_CANDIDATE_CEILING, 0),
+      MessageWindows.around(pool, triggerStream, triggerId, CONTEXT_WINDOW_CANDIDATE_CEILING, 0),
       triggerStream.rootStreamId
         ? StreamRepository.findById(pool, workspaceId, triggerStream.rootStreamId)
         : Promise.resolve(triggerStream),
@@ -387,6 +387,7 @@ export class EnclaveClaimService {
       StreamPoliciesRepository.getToolPolicy(pool, workspaceId, triggerStream),
     ])
     if (!rootStream) return completeAsNoOp("root stream gone")
+    const { opening: threadOpening, messages: surrounding } = window
     const triggerAuthorName = authors[0]?.name
 
     const systemPrompt = await buildEnclaveSystemPrompt({
@@ -403,6 +404,7 @@ export class EnclaveClaimService {
         .filter((m) => m.id !== triggerId)
         .map((m) => m.id)
         .reverse(),
+      ...(threadOpening ? [threadOpening.id] : []),
     ]
     const attachmentCiphertexts = await this.loadAttachmentCiphertexts(workspaceId, attachmentCiphertextIds)
 
@@ -438,6 +440,7 @@ export class EnclaveClaimService {
       trigger,
       triggerAuthorName,
       priorMessages: surrounding.filter((m) => m.id !== triggerId),
+      threadOpening,
       persona: {
         systemPrompt: systemPrompt.stable,
         systemVolatilePrompt: systemPrompt.volatile,

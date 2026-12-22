@@ -40,6 +40,7 @@ describe("sessionAssignmentSchema field retention", () => {
   const FULL: Required<EnclaveSessionAssignment> = {
     ...BASE,
     history: [{ ...sealed, role: "user", sequence: "41" }],
+    threadOpening: { ...sealed, role: "user" },
     systemVolatile: "Today is Tuesday.",
     temperature: 0.3,
     maxTokens: 1024,

@@ -8,3 +8,4 @@ export { RewrapNotificationsRepository } from "./rewrap-notifications-repository
 export { REWRAP_SOCKET_REEMIT_MS, emitRewrapSocketNudge } from "./rewrap-nudge"
 export { resolveSealingContext } from "./sealing-context"
 export type { SealingActorRef } from "./sealing-context"
+export { toSealedHistory, toSealedThreadOpening } from "./sealed-messages"

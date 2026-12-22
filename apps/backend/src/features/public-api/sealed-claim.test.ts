@@ -1,4 +1,4 @@
-import { StreamEventRepository } from "../streams"
+import { StreamEventRepository, StreamRepository } from "../streams"
 import { BotRuntimeService } from "../bot-runtimes"
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Request, Response } from "express"
@@ -82,6 +82,7 @@ function arrangeSealedClaim(params: {
   wraps?: StreamE2eKeyWrap[]
   surrounding?: Message[]
   trigger?: Message
+  opening?: Message
   sessionControl?: boolean
 }) {
   const invocation = {
@@ -133,6 +134,13 @@ function arrangeSealedClaim(params: {
   spyOn(RuntimeE2eKeysRepository, "listEligibleKeyIdsForInstance").mockResolvedValue(params.keyIds ?? ["bik_1"])
   spyOn(E2eStreamsRepository, "getByStreamId").mockResolvedValue(e2eStream)
   spyOn(StreamE2eKeyWrapsRepository, "listForStream").mockResolvedValue(params.wraps ?? [botWrap({})])
+  spyOn(StreamRepository, "findById").mockResolvedValue({
+    id: "stream_thread",
+    workspaceId: "ws_1",
+    type: "thread",
+    parentAnchorId: params.opening?.id ?? null,
+  } as never)
+  spyOn(MessageRepository, "findThreadRoot").mockResolvedValue((params.opening ?? null) as never)
   spyOn(MessageRepository, "findById").mockResolvedValue(
     (params.trigger ??
       sealedMessage({ id: "msg_trigger", sequence: 4n, ciphertext: Buffer.from("trigger-ct") })) as never
@@ -189,6 +197,12 @@ describe("claimBotInvocation sealed delivery", () => {
 
   it("returns a SealedTurnContext (not plaintext context) and binds the session to the callback token + reply generation", async () => {
     const { handlers, req, insertSession, findSurrounding } = arrangeSealedClaim({
+      opening: sealedMessage({
+        id: "msg_opening",
+        streamId: "stream_channel",
+        authorId: "usr_1",
+        ciphertext: Buffer.from("opening-ct"),
+      }),
       surrounding: [
         sealedMessage({
           id: "msg_1",
@@ -238,6 +252,11 @@ describe("claimBotInvocation sealed delivery", () => {
           sequence: "2",
         },
       ],
+      threadOpening: {
+        ciphertext: Buffer.from("opening-ct").toString("base64"),
+        envelope: TRIGGER_ENVELOPE,
+        role: "user",
+      },
       prompt: { ciphertext: Buffer.from("trigger-ct").toString("base64"), envelope: TRIGGER_ENVELOPE },
       reply: { keyGeneration: 3, senderId: "bot_1" },
       trigger: {
@@ -267,7 +286,7 @@ describe("claimBotInvocation sealed delivery", () => {
       surroundingReads: findSurrounding.mock.calls.length,
       sessionInserts: insertSession.mock.calls.length,
     }).toEqual({
-      surroundingReads: 1,
+      surroundingReads: 0,
       sessionInserts: 0,
     })
   })

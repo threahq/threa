@@ -55,6 +55,7 @@ function inputs(over: Partial<BuildInvokeInputs> = {}): BuildInvokeInputs {
     trigger: msg("msg_trigger", "user", "hello"),
     triggerAuthorName: "Kris",
     priorMessages: [],
+    threadOpening: null,
     persona: PERSONA,
     replySenderId: "persona_ariadne",
     sessionId: "session_test",

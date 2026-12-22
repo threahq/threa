@@ -705,21 +705,21 @@ async function buildSealedClaimContext(
       code: "E2E_STREAM_GONE",
     })
   }
-  const [wraps, trigger, surrounding] = await Promise.all([
+  const [wraps, trigger, activeStream] = await Promise.all([
     StreamE2eKeyWrapsRepository.listForStream(pool, invocation.workspaceId, invocation.rootStreamId),
     MessageRepository.findById(pool, invocation.workspaceId, invocation.sourceMessageId),
-    MessageRepository.findSurrounding(
-      pool,
-      invocation.workspaceId,
-      invocation.sourceMessageId,
-      invocation.activeStreamId,
-      CLAIM_CONTEXT_MAX_MESSAGES,
-      0
-    ),
+    StreamRepository.findById(pool, invocation.workspaceId, invocation.activeStreamId),
   ])
-  if (!trigger || trigger.deletedAt) {
+  if (!trigger || trigger.deletedAt || !activeStream) {
     throw new HttpError("Sealed claim trigger message is gone", { status: 409, code: "TRIGGER_MESSAGE_GONE" })
   }
+  const { opening, messages: surrounding } = await MessageWindows.around(
+    pool,
+    activeStream,
+    invocation.sourceMessageId,
+    CLAIM_CONTEXT_MAX_MESSAGES,
+    0
+  )
   const priorMessages = surrounding.filter((m) => m.id !== invocation.sourceMessageId)
   const triggerAuthorName = (await resolveAuthorDisplayNames(pool, invocation.workspaceId, [trigger])).get(
     trigger.authorId
@@ -731,6 +731,7 @@ async function buildSealedClaimContext(
     trigger,
     triggerAuthorName,
     priorMessages,
+    threadOpening: opening,
     replySenderId: invocation.actorId,
     callbackToken: invocation.claimToken!,
   })

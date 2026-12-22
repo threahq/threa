@@ -4,7 +4,13 @@ import type {
   EnclaveStreamEnvelope,
   ToolPrivacyPolicy,
 } from "@threahq/types"
-import type { E2eStream, E2eStreamActor, StreamE2eKeyWrap } from "../../e2e-streams"
+import {
+  toSealedHistory,
+  toSealedThreadOpening,
+  type E2eStream,
+  type E2eStreamActor,
+  type StreamE2eKeyWrap,
+} from "../../e2e-streams"
 import type { Message } from "../../messaging"
 
 export interface PersonaInvokeConfig {
@@ -23,6 +29,7 @@ export interface BuildInvokeInputs {
   trigger: Message
   triggerAuthorName?: string
   priorMessages: Message[]
+  threadOpening: Message | null
   persona: PersonaInvokeConfig
   replySenderId: string
   sessionId: string
@@ -54,14 +61,7 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     .filter((w) => w.recipientKeyId === eikKeyId)
     .map((w) => ({ keyGeneration: w.keyGeneration, wrapEnc: w.wrapEnc, wrapCt: w.wrapCt }))
 
-  const history = priorMessages
-    .filter((m) => m.ciphertext && m.envelope)
-    .map((m) => ({
-      ciphertext: m.ciphertext!.toString("base64"),
-      envelope: m.envelope as EnclaveStreamEnvelope,
-      role: m.authorId === inputs.replySenderId ? ("assistant" as const) : ("user" as const),
-      sequence: m.sequence.toString(),
-    }))
+  const threadOpening = toSealedThreadOpening(inputs.threadOpening, inputs.replySenderId)
 
   return {
     sessionId: inputs.sessionId,
@@ -69,7 +69,8 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     workspaceId: e2e.workspaceId,
     streamId: e2e.streamId,
     wraps: chosenWraps,
-    history,
+    history: toSealedHistory(priorMessages, inputs.replySenderId),
+    ...(threadOpening && { threadOpening }),
     prompt: {
       ciphertext: trigger.ciphertext.toString("base64"),
       envelope: trigger.envelope as EnclaveStreamEnvelope,

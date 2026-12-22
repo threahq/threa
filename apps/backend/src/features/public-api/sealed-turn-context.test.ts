@@ -48,6 +48,7 @@ function inputs(over: Partial<BuildSealedTurnContextInputs> = {}): BuildSealedTu
     trigger: msg("msg_trigger", "usr_kris", "hello"),
     triggerAuthorName: "Kris",
     priorMessages: [],
+    threadOpening: null,
     replySenderId: "bot_pi",
     callbackToken: "cbtok_test",
     ...over,
@@ -164,5 +165,24 @@ describe("buildSealedTurnContext", () => {
       })
     )
     expect(ctx!.history.map((h) => h.role)).toEqual(["user", "assistant"])
+  })
+
+  it("should carry the thread's opening sealed, apart from the history, when the thread opens on a sealed message", () => {
+    const ctx = buildSealedTurnContext(inputs({ threadOpening: msg("msg_opening", "bot_pi", "opening") }))
+
+    expect(ctx).toMatchObject({
+      history: [],
+      threadOpening: {
+        ciphertext: Buffer.from("cipher:opening").toString("base64"),
+        envelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" },
+        role: "assistant",
+      },
+    })
+  })
+
+  it("should carry no opening when the thread opens on an event card", () => {
+    const card = { id: "event_call", authorId: "usr_kris", ciphertext: null, envelope: null } as unknown as Message
+
+    expect(buildSealedTurnContext(inputs({ threadOpening: card }))).not.toHaveProperty("threadOpening")
   })
 })
