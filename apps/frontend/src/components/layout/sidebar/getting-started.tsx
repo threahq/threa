@@ -181,7 +181,7 @@ export const GettingStarted = memo(function GettingStarted({ state }: { state: G
   const { tasks, doneCount, dismiss } = state
 
   return (
-    <div className="mb-2 border-b border-border pb-2">
+    <div className="mb-2 pb-2">
       <div className="flex items-center justify-between pb-0.5 pl-2 pr-0.5">
         <p className="text-xs font-medium text-muted-foreground">
           Getting started{" "}

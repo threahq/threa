@@ -712,14 +712,10 @@ export function MoreDivider({ isOpen, hiddenCount, onToggle }: MoreDividerProps)
       type="button"
       onClick={onToggle}
       aria-expanded={isOpen}
-      className="mt-0.5 flex w-full items-center gap-2 px-3 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+      className="mt-0.5 flex w-full items-center justify-center gap-1 px-3 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
     >
-      <span className="h-px flex-1 bg-border/70" aria-hidden />
-      <span className="flex items-center gap-1">
-        {label}
-        <Chevron className="h-3 w-3" aria-hidden />
-      </span>
-      <span className="h-px flex-1 bg-border/70" aria-hidden />
+      {label}
+      <Chevron className="h-3 w-3" aria-hidden />
     </button>
   )
 }

@@ -14,7 +14,7 @@ function SidebarShellBodyOutlet() {
 }
 
 const SCROLL_BODY = (
-  <ScrollArea className="h-full [&>div>div]:!block [&>div>div]:!w-full">
+  <ScrollArea edgeFade className="h-full [&>div>div]:!block [&>div>div]:!w-full">
     <div className="p-2">
       <SidebarShellBodyOutlet />
     </div>

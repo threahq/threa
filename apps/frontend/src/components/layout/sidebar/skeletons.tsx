@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 
 export function HeaderSkeleton() {
   return (
-    <div className="flex-shrink-0 border-b">
+    <div className="flex-shrink-0">
       <div className="flex h-12 items-center gap-1 px-4">
         <Skeleton className="h-8 w-8 rounded-control" />
         <Skeleton className="ml-1 h-4 w-24" />

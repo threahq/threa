@@ -96,7 +96,7 @@ export const SidebarHeader = memo(function SidebarHeader({ workspaceName, worksp
   ]
 
   return (
-    <div className="flex h-12 flex-shrink-0 items-center gap-1 border-b px-4">
+    <div className="flex h-12 flex-shrink-0 items-center gap-1 px-4">
       <SidebarToggle location="sidebar" />
       <Link
         to="/workspaces"
