@@ -20,6 +20,7 @@ import {
   mintE2eKeyRecord,
   openSealedDecisionNote,
   openSealedTurnContext,
+  parseSealedTurnContext,
   sealDecision,
   sealReply,
   sealStep,
@@ -211,6 +212,21 @@ describe("openSealedTurnContext", () => {
     expect(opened.sealing.callbackToken).toBe("cbtok_1")
     expect(opened.sealing.replyKeyGeneration).toBe(2)
     expect(bytesToBase64(opened.sealing.replySsk)).toBe(bytesToBase64(ssk))
+  })
+
+  test("should open the thread's opening apart from the history when the claim carries one over the wire", async () => {
+    const store = keyring(tempDir())
+    const { sealed, oldSsk } = await buildSealedClaim(store)
+    const opening = await ownerSealMessage(oldSsk, 1, "msg_opening", "usr_owner", "the plan this thread is about")
+    const wire = JSON.parse(JSON.stringify({ ...sealed, threadOpening: { ...opening, role: "user" } }))
+
+    const parsed = parseSealedTurnContext(wire)
+    const opened = await openSealedTurnContext({ sealed: parsed!, identities: store.identities, streamId: STREAM_ID })
+
+    expect({ threadOpening: opened.threadOpening, historySequences: opened.history.map((h) => h.sequence) }).toEqual({
+      threadOpening: { role: "user", contentMarkdown: "the plan this thread is about", attachmentRefs: [] },
+      historySequences: ["10", "11"],
+    })
   })
 
   test("history sealed under an ungranted generation is skipped, not fatal", async () => {
