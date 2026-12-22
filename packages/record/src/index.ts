@@ -1,4 +1,11 @@
-export { RecordStreamRepository, findMemoryModeStream, isMemoryAutomationOn } from "./streams"
+export {
+  RecordStreamRepository,
+  anchorMessageId,
+  threadOpeningId,
+  findMemoryModeStream,
+  isMemoryAutomationOn,
+  isMessageId,
+} from "./streams"
 export type { RecordStream } from "./streams"
 export { RecordMessageRepository, REPLY_COUNT_SUBQUERY } from "./messages"
 export type { RecordMessage, RecordThreadTreeMessage } from "./messages"

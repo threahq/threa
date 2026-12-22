@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg"
 import { sql } from "@threahq/backend-common"
 import { ConversationRepository } from "./repository"
-import { RecordStreamRepository, type RecordMessage } from "@threahq/record"
+import { RecordStreamRepository, type RecordMessage, anchorMessageId } from "@threahq/record"
 import { emitAssignmentEvents } from "./assignment-events"
 import { resolveEventAnchoredParentConversationId } from "./parent-conversation"
 import { conversationId } from "@threahq/backend-common"
@@ -230,13 +230,13 @@ async function attachThreadReplyToSource(
 ): Promise<string | null> {
   const thread = await RecordStreamRepository.findById(client, workspaceId, message.streamId)
   const source = await ConversationRepository.findByIdForUpdate(client, workspaceId, sourceConversationId)
-  const anchorMessageId = thread?.parentAnchorId?.startsWith("msg_") ? thread.parentAnchorId : null
+  const openingId = thread ? anchorMessageId(thread) : null
   if (
     !thread?.parentStreamId ||
-    !anchorMessageId ||
+    !openingId ||
     !source ||
     source.streamId !== thread.parentStreamId ||
-    !source.messageIds.includes(anchorMessageId) ||
+    !source.messageIds.includes(openingId) ||
     !(await host.access.checkStreamAccess(client, source.streamId, workspaceId, message.authorId))
   ) {
     return null

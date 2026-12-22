@@ -41,6 +41,10 @@ import datesViaLibDates from "./rules/dates-via-lib-dates.js"
 import noRawMarkdownRender from "./rules/no-raw-markdown-render.js"
 import noSuccessToast from "./rules/no-success-toast.js"
 import streamLabelOwner from "./rules/stream-label-owner.js"
+import messageAnchorOwner from "./rules/message-anchor-owner.js"
+import messageWindowOwner from "./rules/message-window-owner.js"
+import { messageAnchorOwners } from "./allowlists/message-anchor-owner.js"
+import { messageWindowOwners } from "./allowlists/message-window-owner.js"
 import noDecryptOptsAssertion from "./rules/no-decrypt-opts-assertion.js"
 import thinHandlers from "./rules/thin-handlers.js"
 import queryInRepository from "./rules/query-in-repository.js"
@@ -113,6 +117,8 @@ const threaPlugin = {
     "no-raw-markdown-render": noRawMarkdownRender,
     "no-success-toast": noSuccessToast,
     "stream-label-owner": streamLabelOwner,
+    "message-anchor-owner": messageAnchorOwner,
+    "message-window-owner": messageWindowOwner,
     "no-decrypt-opts-assertion": noDecryptOptsAssertion,
     "thin-handlers": thinHandlers,
     "query-in-repository": queryInRepository,
@@ -159,6 +165,14 @@ export function timestampPredicateExemptions(packageDir) {
 
 export function streamMembershipOwnerExemptions(packageDir) {
   return pathsUnderPackage(streamMembershipOwners, packageDir)
+}
+
+export function messageAnchorOwnerExemptions(packageDir) {
+  return pathsUnderPackage(messageAnchorOwners, packageDir)
+}
+
+export function messageWindowOwnerExemptions(packageDir) {
+  return pathsUnderPackage(messageWindowOwners, packageDir)
 }
 
 export function exemptionBlock(paths, ruleNames) {
@@ -228,6 +242,11 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       files: ["src/**/*.ts"],
       ignores: ["src/**/*.test.ts"],
       rules: { "threa/no-inline-id-minting": "error", "threa/no-coalesce-root-stream-id": "error" },
+    },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts", ...messageAnchorOwnerExemptions(packageDir)],
+      rules: { "threa/message-anchor-owner": "error" },
     },
     {
       files: ["src/**/*.ts"],

@@ -811,6 +811,32 @@ describe("Ariadne replays her own session", () => {
     })
   })
 
+  test("should let the recall judge read the message a thread hangs off when the first reply arrives", async () => {
+    const seeded = await seed()
+    const ask = await post(seeded.workspace, seeded.thread, seeded.member.id, AuthorTypes.USER, "Is Friday still on?")
+    const judged: string[] = []
+    const preparedRecall = new PreparedRecall({
+      analyticsReporter: new DisabledAnalyticsReporter(),
+      memoExplorerService: {
+        search: async () => [{ memo: { id: "memo_launch", title: "Launch date", abstract: "Friday." } }] as never,
+      },
+      scorer: {
+        score: async (query: string) => {
+          judged.push(query)
+          return [0]
+        },
+      },
+    })
+
+    await runTurn(seeded, ask, [{ kind: "reply", text: "Yes." }], [], {
+      preparedRecall,
+    } as Partial<PersonaAgentDeps>)
+
+    expect(judged).toHaveLength(1)
+    expect(judged[0]).toStartWith(`Earlier in the conversation:\n${seeded.member.name}: Launch planning\n`)
+    expect(judged[0]).toEndWith(": Is Friday still on?")
+  })
+
   test("should let the recall judge read the conversation before the latest message", async () => {
     const seeded = await seed()
     const earlier = [
@@ -848,7 +874,7 @@ describe("Ariadne replays her own session", () => {
 
     expect(judged).toHaveLength(1)
     expect(judged[0]).toStartWith(
-      `Earlier in the conversation (topic: Build host outage):\n${seeded.member.name}: The build host's disk died.\n`
+      `Earlier in the conversation (topic: Build host outage):\n${seeded.member.name}: Launch planning\n${seeded.member.name}: The build host's disk died.\n`
     )
     expect(judged[0]).toContain("Latest message:\n")
     expect(judged[0]).toEndWith(": Were we hacked?")

@@ -1,5 +1,6 @@
 import type { Querier } from "../../../db"
-import { ConversationStatuses, StreamTypes } from "@threahq/types"
+import { threadOpeningId } from "@threahq/record"
+import { ConversationStatuses } from "@threahq/types"
 import type { Stream } from "../../streams"
 import { MessageRepository, type Message } from "../../messaging"
 import type { Conversation } from "@threahq/memory"
@@ -24,7 +25,7 @@ export async function loadCrossSurfaceStitch(
 ): Promise<CrossSurfaceStitch | null> {
   const { workspaceId, thread, maxChars } = params
 
-  if (thread.type !== StreamTypes.THREAD || !thread.parentAnchorId?.startsWith("msg_") || maxChars <= 0) return null
+  if (!threadOpeningId(thread) || maxChars <= 0) return null
 
   const spawningMessage = await MessageRepository.findThreadRoot(db, workspaceId, thread)
   if (!spawningMessage) return null

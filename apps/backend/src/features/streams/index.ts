@@ -60,8 +60,6 @@ export {
 } from "./write-authority"
 export type { StreamWritePrincipal, LockedStreamAuthority, TypeReadOnlyRule } from "./write-authority"
 
-export { prependThreadNamingAnchor, renderNamingEventAnchor } from "./naming-context"
-
 export { publishThreadUpdated } from "./thread-updated"
 export type { ThreadUpdatedSource } from "./thread-updated"
 export { adjustStreamMessageCount, lockMessageCountStreams } from "./message-count"

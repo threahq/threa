@@ -1,4 +1,5 @@
 import type { Querier } from "@threahq/backend-common"
+import { threadOpeningId } from "@threahq/record"
 import { AuthorTypes, StreamTypes, type AuthorType, type StreamType } from "@threahq/types"
 import type { RecordStream } from "@threahq/record"
 import type { StreamGate } from "../host"
@@ -14,11 +15,7 @@ export function isClusteredStreamType(streamType: StreamType | string): boolean 
 }
 
 export function isMessageAnchoredThread(stream: Pick<RecordStream, "type" | "parentAnchorId">): boolean {
-  return stream.type === StreamTypes.THREAD && stream.parentAnchorId != null && isMessageAnchorId(stream.parentAnchorId)
-}
-
-export function isMessageAnchorId(anchorId: string): boolean {
-  return anchorId.startsWith("msg_")
+  return threadOpeningId(stream) !== null
 }
 
 export async function undeclaredSendPlacement(

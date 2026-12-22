@@ -20,14 +20,13 @@ import {
 } from "@threahq/types"
 import { StreamRepository, StreamMemberRepository, type Stream } from "../streams"
 import { listHostedDocs, type HostedDoc } from "../docs"
-import { MessageRepository, type Message } from "../messaging"
+import { MessageWindows, findThreadOpening, type Message } from "../messaging"
 import { UserRepository } from "../workspaces"
 import { AttachmentRepository } from "../attachments"
 import { AttachmentExtractionRepository, type PdfSection } from "../attachments"
 import { enrichMessagesWithLinkPreviews } from "../link-previews"
 import { getUtcOffset, type TemporalContext, type ParticipantTemporal } from "@threahq/backend-common"
 import { DEFAULT_CONTEXT_WINDOW_MESSAGES } from "./context-window-policy"
-import { findThreadAnchorContext } from "./thread-anchor-context"
 import { truncateCodePoints } from "../../lib/truncate"
 
 export interface Participant {
@@ -239,7 +238,7 @@ async function buildScratchpadContext(
   temporal: TemporalContext | undefined,
   maxMessages: number
 ): Promise<StreamContext> {
-  const messages = await MessageRepository.list(db, stream.workspaceId, stream.id, { limit: maxMessages })
+  const { messages } = await MessageWindows.latest(db, stream, maxMessages)
 
   return {
     streamType: stream.type,
@@ -261,8 +260,8 @@ async function buildChannelContext(
   maxMessages: number,
   currentTime?: Date
 ): Promise<StreamContext> {
-  const [messages, members] = await Promise.all([
-    MessageRepository.list(db, stream.workspaceId, stream.id, { limit: maxMessages }),
+  const [{ messages }, members] = await Promise.all([
+    MessageWindows.latest(db, stream, maxMessages),
     StreamMemberRepository.list(db, stream.workspaceId, { streamId: stream.id }),
   ])
 
@@ -297,8 +296,8 @@ async function buildDmContext(
   maxMessages: number,
   currentTime?: Date
 ): Promise<StreamContext> {
-  const [messages, members] = await Promise.all([
-    MessageRepository.list(db, stream.workspaceId, stream.id, { limit: maxMessages }),
+  const [{ messages }, members] = await Promise.all([
+    MessageWindows.latest(db, stream, maxMessages),
     StreamMemberRepository.list(db, stream.workspaceId, { streamId: stream.id }),
   ])
 
@@ -332,12 +331,11 @@ async function buildThreadContext(
   temporal: TemporalContext | undefined,
   maxMessages: number
 ): Promise<StreamContext> {
-  const messages = await MessageRepository.list(db, stream.workspaceId, stream.id, { limit: maxMessages })
+  const { opening, messages } = await MessageWindows.latest(db, stream, maxMessages)
 
   const threadPath = await buildThreadPath(db, stream)
 
-  const parentMessage = await findThreadAnchorContext(db, stream)
-  const conversationHistory = parentMessage ? [parentMessage, ...messages] : messages
+  const conversationHistory = opening ? [opening, ...messages] : messages
 
   return {
     streamType: stream.type,
@@ -348,7 +346,7 @@ async function buildThreadContext(
       slug: stream.slug,
     },
     conversationHistory,
-    pinnedHistoryPrefix: parentMessage ? 1 : 0,
+    pinnedHistoryPrefix: opening ? 1 : 0,
     threadContext: {
       depth: threadPath.length,
       path: threadPath,
@@ -364,7 +362,7 @@ async function buildThreadPath(db: Querier, stream: Stream): Promise<ThreadPathE
   while (current) {
     let anchorMessage: AnchorMessage | null = null
 
-    const message = await findThreadAnchorContext(db, current)
+    const message = await findThreadOpening(db, current)
     if (message) {
       const authorName = await resolveAuthorName(db, current.workspaceId, message.authorId, message.authorType)
       anchorMessage = {

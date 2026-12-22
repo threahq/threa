@@ -1,8 +1,8 @@
 import type { Pool } from "pg"
 import type { StreamType } from "@threahq/types"
-import { AuthorTypes, StreamTypes } from "@threahq/types"
+import { AuthorTypes } from "@threahq/types"
 import { logger } from "@threahq/backend-common"
-import { RecordMessageRepository, RecordStreamRepository, type RecordMessage } from "@threahq/record"
+import { RecordMessageRepository, RecordStreamRepository, type RecordMessage, threadOpeningId } from "@threahq/record"
 import { ConversationRepository } from "../conversations/repository"
 import type { EmbeddingServiceLike } from "../memos/embedding-service"
 import { writeEmbeddingWithSourceHashGuard } from "../memos/embedding-write-guard"
@@ -70,8 +70,9 @@ export async function loadMessageEmbeddingText(
   }
 
   let anchor: string | null = null
-  if (stream.type === StreamTypes.THREAD && stream.parentAnchorId?.startsWith("msg_")) {
-    const anchorMessage = await RecordMessageRepository.findById(pool, workspaceId, stream.parentAnchorId)
+  const openingId = threadOpeningId(stream)
+  if (openingId) {
+    const anchorMessage = await RecordMessageRepository.findById(pool, workspaceId, openingId)
     anchor = anchorMessage && !anchorMessage.deletedAt ? anchorMessage.contentMarkdown : null
   }
 

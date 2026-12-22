@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { isMessageId } from "@threahq/record"
 import { Pool } from "pg"
 import { advisoryXactLock, withClient, withTransaction, type Querier } from "../../db"
 import {
@@ -879,7 +880,7 @@ export class StreamService {
 
       const anchorId = params.parentAnchorId
       if (anchorId !== undefined) {
-        if (anchorId.startsWith("msg_")) {
+        if (isMessageId(anchorId)) {
           const anchorMessage = await MessageRepository.findByIdForUpdate(client, params.workspaceId, anchorId)
           if (!anchorMessage || anchorMessage.streamId !== params.parentStreamId) {
             throw new MessageNotFoundError()

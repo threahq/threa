@@ -7,6 +7,7 @@ import {
   RecordStreamRepository,
   type RecordMessage as Message,
   type RecordStream as Stream,
+  isMessageId,
 } from "@threahq/record"
 import { MemoryOutboxRepository as OutboxRepository } from "../outbox"
 import type { AttachmentWithExtractionContext, MemoryHost, SharedTree } from "../host"
@@ -30,12 +31,7 @@ import { cutText, SAME_MOMENT_MS } from "./boundary-extraction/shared"
 import { resolveConversationDelivery } from "./conversation-delivery"
 import { resolveEventAnchoredParentConversationId } from "./parent-conversation"
 import { viewConversationsAsPartner } from "./partner-view"
-import {
-  isClusteredAuthorType,
-  isClusteredStreamType,
-  isMessageAnchoredThread,
-  isMessageAnchorId,
-} from "./extraction-eligibility"
+import { isClusteredAuthorType, isClusteredStreamType, isMessageAnchoredThread } from "./extraction-eligibility"
 import { assignThreadReply, assignWithoutExtraction, lockThreadPlacement } from "./deterministic-assignment"
 import { isPlacementFrozenByHuman, moveThreadsWithAnchors } from "./thread-follows-anchor"
 import { conversationId } from "@threahq/backend-common"
@@ -213,7 +209,7 @@ export class BoundaryExtractionService {
       const allThreadMessages = Array.from(threadMessagesByParent.values()).flat()
       const structurallyPlacedIds = new Set(
         [...threadMessagesByParent]
-          .filter(([anchorId]) => isMessageAnchorId(anchorId))
+          .filter(([anchorId]) => isMessageId(anchorId))
           .flatMap(([, replies]) => replies.map((m) => m.id))
       )
 

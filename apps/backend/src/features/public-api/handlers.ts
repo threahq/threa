@@ -7,7 +7,13 @@ import { principalHasPermission } from "../../middleware/workspace-permission"
 import { decodeKeysetCursor, encodeKeysetCursor } from "../../lib/keyset-cursor"
 import { resolveUserAccessibleStreamIds, SearchRepository } from "../search"
 import { type BotChannelService } from "../api-keys"
-import { MessageRepository, type CreateMessageParams, type EventService, type Message } from "../messaging"
+import {
+  MessageRepository,
+  MessageWindows,
+  type CreateMessageParams,
+  type EventService,
+  type Message,
+} from "../messaging"
 import {
   resolveDeliveryVerdict,
   TrustTiers,
@@ -120,6 +126,7 @@ import {
   type EmojiEntry,
 } from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
+import { isMessageId } from "@threahq/record"
 import { randomUUID } from "crypto"
 import { attachmentId as generateAttachmentId, eventId } from "../../lib/id"
 import { withTransaction } from "../../db"
@@ -642,15 +649,15 @@ async function buildClaimContext(
   const stream = await StreamRepository.findById(pool, invocation.workspaceId, invocation.activeStreamId)
   if (!stream) return undefined
 
-  const surrounding = await MessageRepository.findSurrounding(
+  const { opening, messages: surrounding } = await MessageWindows.around(
     pool,
-    invocation.workspaceId,
+    stream,
     invocation.sourceMessageId,
-    invocation.activeStreamId,
     CLAIM_CONTEXT_MAX_MESSAGES,
     0
   )
-  const prior = surrounding.filter((m) => m.id !== invocation.sourceMessageId)
+  const messageOpening = opening && isMessageId(opening.id) ? [opening] : []
+  const prior = [...messageOpening, ...surrounding.filter((m) => m.id !== invocation.sourceMessageId)]
   const authorNames = await resolveAuthorDisplayNames(pool, invocation.workspaceId, prior)
   return {
     kind: "inline",

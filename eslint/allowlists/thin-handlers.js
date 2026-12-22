@@ -6,7 +6,7 @@ export const thinHandlerAllowlist = {
   "apps/backend/src/features/messaging/handlers.ts": 1,
   "apps/backend/src/features/public-api/bot-handlers.ts": 26,
   "apps/backend/src/features/public-api/doc-handlers.ts": 4,
-  "apps/backend/src/features/public-api/handlers.ts": 102,
+  "apps/backend/src/features/public-api/handlers.ts": 101,
   "apps/backend/src/features/streams/handlers.ts": 2,
   "apps/backend/src/features/workspaces/tier-sync-handlers.ts": 1,
   "apps/control-plane/src/features/integration-routes/handlers.ts": 2,

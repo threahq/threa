@@ -276,6 +276,55 @@ describe("Dynamic plaintext stream naming", () => {
     })
   })
 
+  test("should name an aside from the host message it hangs off", async () => {
+    const { ownerId, wsId, stream } = await createScratchpad(0)
+    const hostMessage = messageId()
+    const aside = streamId()
+    await withTransaction(pool, async (client) => {
+      await MessageRepository.insert(client, {
+        workspaceId: wsId,
+        id: hostMessage,
+        streamId: stream.id,
+        sequence: 1n,
+        authorId: ownerId,
+        authorType: "user",
+        ...testMessageContent("Plant the moon beans before frost"),
+      })
+      await StreamRepository.insert(client, {
+        id: aside,
+        workspaceId: wsId,
+        type: "aside",
+        visibility: "private",
+        companionMode: "off",
+        parentStreamId: stream.id,
+        parentAnchorId: hostMessage,
+        createdBy: ownerId,
+      })
+      await StreamMemberRepository.insert(client, wsId, aside, ownerId)
+      await MessageRepository.insert(client, {
+        workspaceId: wsId,
+        id: messageId(),
+        streamId: aside,
+        sequence: 1n,
+        authorId: ownerId,
+        authorType: "user",
+        ...testMessageContent("What does this mean?"),
+      })
+    })
+    let context = ""
+    const service = buildService(async (input) => {
+      context = input.context
+      return { action: "rename", title: "Moon bean timing" }
+    })
+
+    await service.evaluate(
+      { workspaceId: wsId, targetKind: "stream", targetId: aside, initiatingUserId: ownerId },
+      "job_aside_anchor"
+    )
+
+    expect(context).toContain("Plant the moon beans before frost")
+  })
+
   test("should not show another member's aside titles to the namer when naming an aside", async () => {
     const { ownerId, wsId } = await createScratchpad(0)
     const otherId = userId()

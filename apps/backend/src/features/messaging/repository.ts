@@ -2,7 +2,7 @@ import type { Querier } from "../../db"
 import { sql } from "../../db"
 import type { AuthorType, ConversationIntent, JSONContent } from "@threahq/types"
 import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
-import { REPLY_COUNT_SUBQUERY } from "@threahq/record"
+import { REPLY_COUNT_SUBQUERY, anchorMessageId } from "@threahq/record"
 import type { MoveEventSequenceUpdate } from "../streams"
 
 interface MessageRow {
@@ -384,8 +384,9 @@ export const MessageRepository = {
     workspaceId: string,
     stream: { parentAnchorId?: string | null }
   ): Promise<Message | null> {
-    if (!stream.parentAnchorId?.startsWith("msg_")) return null
-    const parent = await MessageRepository.findById(db, workspaceId, stream.parentAnchorId)
+    const anchorId = anchorMessageId(stream)
+    if (!anchorId) return null
+    const parent = await MessageRepository.findById(db, workspaceId, anchorId)
     if (!parent || parent.deletedAt) return null
     return parent
   },

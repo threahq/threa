@@ -1,4 +1,5 @@
 import { Pool } from "pg"
+import { anchorMessageId, threadOpeningId } from "@threahq/record"
 import { withClient, withTransaction, type Querier } from "../../db"
 import {
   ConversationRepository,
@@ -257,8 +258,8 @@ export class ConversationService {
     const memberIdsToFetch = new Set<string>()
     for (const conversation of conversations) {
       const stream = streamById.get(conversation.streamId)
-      const anchorMessageId = stream?.parentAnchorId?.startsWith("msg_") ? stream.parentAnchorId : null
-      if (stream?.type === StreamTypes.THREAD && anchorMessageId) memberIdsToFetch.add(anchorMessageId)
+      const openingId = stream ? threadOpeningId(stream) : null
+      if (openingId) memberIdsToFetch.add(openingId)
       for (const id of conversation.messageIds) memberIdsToFetch.add(id)
     }
     const memberIds = [...memberIdsToFetch]
@@ -272,11 +273,11 @@ export class ConversationService {
     const hydrateIds = new Set<string>()
     for (const conversation of conversations) {
       const stream = streamById.get(conversation.streamId)
-      const anchorMessageId = stream?.parentAnchorId?.startsWith("msg_") ? stream.parentAnchorId : null
+      const openingId = stream ? threadOpeningId(stream) : null
       let originId: string | undefined
       let replyIds: string[]
-      if (stream?.type === StreamTypes.THREAD && anchorMessageId) {
-        originId = anchorMessageId
+      if (openingId) {
+        originId = openingId
         replyIds = conversation.messageIds
       } else {
         originId = conversation.messageIds[0]
@@ -781,7 +782,7 @@ export class ConversationService {
         })
       }
 
-      const forkMessageId = threadStream.parentAnchorId?.startsWith("msg_") ? threadStream.parentAnchorId : null
+      const forkMessageId = anchorMessageId(threadStream)
       if (!forkMessageId || !source.messageIds.includes(forkMessageId)) {
         throw new HttpError("Thread's fork message is not in the conversation", {
           status: 400,
@@ -1420,9 +1421,8 @@ export class ConversationService {
 
     const memberSet = new Set<string>([...conversation.messageIds, ...conversation.secondaryMessageIds])
     const stream = await StreamRepository.findById(client, conversation.workspaceId, conversation.streamId)
-    if (stream?.type === StreamTypes.THREAD && stream.parentAnchorId?.startsWith("msg_")) {
-      memberSet.add(stream.parentAnchorId)
-    }
+    const openingId = stream ? threadOpeningId(stream) : null
+    if (openingId) memberSet.add(openingId)
 
     if (!memberSet.has(targetMessageId)) {
       throw new HttpError("Message not found", { status: 404, code: "MESSAGE_NOT_FOUND" })

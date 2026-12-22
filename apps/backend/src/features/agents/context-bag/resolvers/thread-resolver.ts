@@ -1,10 +1,8 @@
 import type { Querier } from "../../../../db"
 import { ContextIntents, ContextRefKinds, type ContextRef } from "@threahq/types"
 import { HttpError } from "../../../../lib/errors"
-import type { Message } from "../../../messaging"
-import { MessageRepository } from "../../../messaging"
-import { StreamRepository, checkStreamAccess } from "../../../streams"
-import { findThreadAnchorContext } from "../../thread-anchor-context"
+import { MessageRepository, MessageWindows, type MessageWindow } from "../../../messaging"
+import { StreamRepository, checkStreamAccess, type Stream } from "../../../streams"
 import { hydrateRenderableItems } from "../renderable-items"
 import type { Resolver } from "../types"
 
@@ -38,13 +36,12 @@ export const ThreadResolver: Resolver<ThreadRef> = {
     }
 
     const useDiscussWindow = options?.intent === ContextIntents.DISCUSS_THREAD
-    const messages = useDiscussWindow
-      ? await fetchDiscussWindow(db, workspaceId, ref)
-      : await MessageRepository.list(db, workspaceId, ref.streamId, { limit: MAX_FETCH })
+    const { opening: root, messages } = useDiscussWindow
+      ? await fetchDiscussWindow(db, stream, ref)
+      : await MessageWindows.latest(db, stream, MAX_FETCH)
 
     const anchored = useDiscussWindow ? messages : await applyAnchors(db, workspaceId, messages, ref)
 
-    const root = await findThreadAnchorContext(db, stream)
     const withRoot = root && !anchored.some((m) => m.id === root.id) ? [root, ...anchored] : anchored
 
     const hydrated = await hydrateRenderableItems(db, stream.workspaceId, withRoot)
@@ -65,27 +62,18 @@ export const ThreadResolver: Resolver<ThreadRef> = {
   },
 }
 
-async function fetchDiscussWindow(db: Querier, workspaceId: string, ref: ThreadRef): Promise<Message[]> {
-  if (!ref.originMessageId) {
-    return MessageRepository.list(db, workspaceId, ref.streamId, { limit: DISCUSS_WINDOW_TOTAL })
-  }
+async function fetchDiscussWindow(db: Querier, stream: Stream, ref: ThreadRef): Promise<MessageWindow> {
+  if (!ref.originMessageId) return MessageWindows.latest(db, stream, DISCUSS_WINDOW_TOTAL)
 
-  const surrounding = await MessageRepository.findSurrounding(
+  const { opening, messages: surrounding } = await MessageWindows.around(
     db,
-    workspaceId,
+    stream,
     ref.originMessageId,
-    ref.streamId,
     DISCUSS_WINDOW_TOTAL,
     DISCUSS_WINDOW_TOTAL
   )
-  if (surrounding.length === 0) {
-    return MessageRepository.list(db, workspaceId, ref.streamId, { limit: DISCUSS_WINDOW_TOTAL })
-  }
-
   const targetIdx = surrounding.findIndex((m) => m.id === ref.originMessageId)
-  if (targetIdx < 0) {
-    return MessageRepository.list(db, workspaceId, ref.streamId, { limit: DISCUSS_WINDOW_TOTAL })
-  }
+  if (targetIdx < 0) return MessageWindows.latest(db, stream, DISCUSS_WINDOW_TOTAL)
 
   const beforeAvailable = targetIdx
   const afterAvailable = surrounding.length - 1 - targetIdx
@@ -102,7 +90,7 @@ async function fetchDiscussWindow(db: Querier, workspaceId: string, ref: ThreadR
     takeBefore += extraBefore
   }
 
-  return surrounding.slice(targetIdx - takeBefore, targetIdx + takeAfter + 1)
+  return { opening, messages: surrounding.slice(targetIdx - takeBefore, targetIdx + takeAfter + 1) }
 }
 
 async function applyAnchors<T extends { id: string; sequence: bigint; streamId?: string }>(
