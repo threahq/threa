@@ -242,6 +242,8 @@ async function expectLandedOn(page: Page, seed: Seed, part: number): Promise<voi
 
 async function scrollByHand(page: Page, seed: Seed, deltaY: number, phone: boolean): Promise<void> {
   const box = (await scroller(page, seed).boundingBox())!
+  const scrollTop = () => scroller(page, seed).evaluate((el) => el.scrollTop)
+  const before = await scrollTop()
   const x = box.x + box.width / 3
   const y = box.y + box.height / 2
   if (phone) {
@@ -257,6 +259,7 @@ async function scrollByHand(page: Page, seed: Seed, deltaY: number, phone: boole
     await page.mouse.move(x, y)
     await page.mouse.wheel(0, deltaY)
   }
+  await expect.poll(scrollTop, { message: "the hand scroll should move the timeline" }).not.toBe(before)
   await waitForScrollIdle(page, scrollerSelector(seed))
 }
 
