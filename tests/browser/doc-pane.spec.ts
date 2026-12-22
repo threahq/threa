@@ -218,6 +218,46 @@ test.describe("Doc pane", () => {
     }
   })
 
+  test("should keep words typed straight after clicking past a line that ends in a teammate's caret", async ({
+    browser,
+  }) => {
+    const ownerContext = await browser.newContext()
+    const owner = await ownerContext.newPage()
+    const { testId } = await loginAndCreateWorkspace(owner, "doc-caret")
+    const workspaceId = workspaceIdFromUrl(owner)
+    const channelId = await createChannelViaApi(owner, workspaceId, `caret-docs-${testId}`, "public")
+    const docId = await createDocViaApi(owner, workspaceId, channelId)
+    const member = await joinWorkspace(browser, workspaceId, "doc-caret-member", testId)
+
+    try {
+      await expectApiOk(
+        await owner.request.post(`/api/workspaces/${workspaceId}/streams/${channelId}/members`, {
+          data: { memberId: await userIdByEmail(owner, workspaceId, member.email) },
+        }),
+        "Add member to channel"
+      )
+      await openChannel(member.page, workspaceId, channelId)
+      await anchorRow(member.page, docId).click()
+      const memberEditor = docEditor(member.page, docId)
+      await expect(memberEditor).toHaveAttribute("contenteditable", "true", { timeout: 15000 })
+
+      await openChannel(owner, workspaceId, channelId)
+      await anchorRow(owner, docId).click()
+      await typeAtEnd(owner, docEditor(owner, docId), "Shared line. ")
+      await expect.poll(() => docText(memberEditor), { timeout: 15000 }).toBe("Shared line. ")
+      await expect(memberEditor.locator("p > .ProseMirror-yjs-cursor")).toHaveCount(1)
+
+      await memberEditor.evaluate((el) =>
+        el.addEventListener("click", () => document.execCommand("insertText", false, "Typed at once."), { once: true })
+      )
+      await memberEditor.click()
+      await expect.poll(() => docText(memberEditor)).toBe("Shared line. Typed at once.")
+    } finally {
+      await ownerContext.close()
+      await member.context.close()
+    }
+  })
+
   test("should merge edits made offline when the member reconnects, and ship edits from a pane closed offline", async ({
     browser,
   }) => {
