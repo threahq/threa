@@ -7,7 +7,8 @@ import { join } from "node:path"
 import { parseArgs } from "node:util"
 import { T3Auth } from "../src/auth"
 import { thinkingLevels } from "../src/session-control"
-import { TESTED_T3_VERSIONS, T3Client, T3ToolError, type ModelSelection } from "../src/t3-client"
+import { T3Client, T3ToolError, type ModelSelection } from "../src/t3-client"
+import { TESTED_T3_VERSIONS, contractGaps } from "../src/t3-compat"
 
 const RELEASES = "https://github.com/pingdotgg/t3code/releases/download"
 const TURN_TIMEOUT_MS = 180_000
@@ -103,8 +104,9 @@ async function waitForServer(url: string, server: ChildProcess, output: () => st
   while (Date.now() < deadline) {
     if (!running(server))
       throw new Error(`T3 exited (${server.exitCode ?? server.signalCode}) before listening:\n${output()}`)
+    // T3 answers 503 while it is still starting.
     const listening = await fetch(url).then(
-      () => true,
+      (res) => res.status !== 503,
       () => false
     )
     if (listening) return
@@ -185,6 +187,10 @@ try {
 
   await check("reports its version on connect", async () => {
     await client.call("t3_environment_read", {})
+  })
+  await check("publishes every tool, argument and result field the connector uses", async () => {
+    const lacking = contractGaps(await client.listTools())
+    assert(!lacking.length, `lacks ${lacking.join(", ")}`)
   })
   await check("lists thinking levels in the format /thinking reads", async () => {
     const { providers } = await client.call("orchestrator_capabilities", {})
@@ -292,5 +298,5 @@ if (checks.some((entry) => entry.error)) fail(`T3 Code ${version} is not compati
 console.log(
   TESTED_T3_VERSIONS.includes(version)
     ? `T3 Code ${version} passed and is already in TESTED_T3_VERSIONS.`
-    : `T3 Code ${version} passed. Add "${version}" to TESTED_T3_VERSIONS in src/t3-client.ts and release the connector.`
+    : `T3 Code ${version} passed. Add "${version}" to TESTED_T3_VERSIONS in src/t3-compat.ts.`
 )

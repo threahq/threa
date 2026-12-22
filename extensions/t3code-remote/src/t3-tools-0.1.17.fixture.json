@@ -1,0 +1,2378 @@
+{
+  "serverInfo": {
+    "name": "T3 Code",
+    "version": "0.1.17"
+  },
+  "tools": [
+    {
+      "name": "orchestrator_capabilities",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          },
+          "search": {
+            "type": "string"
+          },
+          "refresh": {
+            "type": "boolean"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "parentThreadId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inheritedProviderInstanceId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inheritedModel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inheritedOptions": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "boolean"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["id", "value"],
+                  "additionalProperties": true
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runtimeMode": {
+            "type": "string",
+            "enum": ["approval-required", "auto-accept-edits", "auto", "full-access"]
+          },
+          "interactionMode": {
+            "type": "string",
+            "enum": ["default", "plan"]
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "providerInstanceId": {
+                  "type": "string"
+                },
+                "driverKind": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "options": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "type": "array",
+                                  "items": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "default": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "boolean"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": ["id", "values"],
+                              "additionalProperties": true
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "favorite": {
+                        "anyOf": [
+                          {
+                            "type": "boolean",
+                            "enum": [true]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["id"],
+                    "additionalProperties": true
+                  }
+                },
+                "omittedModels": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "runtimeModes": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": ["approval-required", "auto-accept-edits", "auto", "full-access"]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "canRunChildTask": {
+                  "type": "boolean"
+                },
+                "canRunCrossProviderChildTask": {
+                  "type": "boolean"
+                },
+                "constraints": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "providerInstanceId",
+                "driverKind",
+                "displayName",
+                "models",
+                "canRunChildTask",
+                "canRunCrossProviderChildTask",
+                "constraints"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "features": {
+            "type": "object",
+            "properties": {
+              "appOwnedSubagents": {
+                "type": "boolean"
+              },
+              "asyncPolling": {
+                "type": "boolean"
+              },
+              "cancellation": {
+                "type": "boolean"
+              },
+              "batchThreadCreation": {
+                "type": "boolean"
+              },
+              "threadManagement": {
+                "type": "boolean"
+              },
+              "incrementalThreadRead": {
+                "type": "boolean"
+              },
+              "scheduledTasks": {
+                "type": "boolean"
+              },
+              "maxBatchThreads": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": ["Infinity", "-Infinity", "NaN"]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "appOwnedSubagents",
+              "asyncPolling",
+              "cancellation",
+              "batchThreadCreation",
+              "threadManagement",
+              "incrementalThreadRead",
+              "scheduledTasks",
+              "maxBatchThreads"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "parentThreadId",
+          "inheritedProviderInstanceId",
+          "inheritedModel",
+          "runtimeMode",
+          "interactionMode",
+          "providers",
+          "features"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "t3_thread_read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "textOffset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "view": {
+            "type": "string",
+            "enum": ["messages", "activity"]
+          },
+          "afterPosition": {
+            "type": "integer",
+            "minimum": -1
+          },
+          "beforePosition": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "runLimit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxCharsPerItem": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": ["threadId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "thread": {
+            "type": "object",
+            "properties": {
+              "threadId": {
+                "type": "string"
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "link": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "createdBy": {
+                "type": "string",
+                "enum": ["user", "agent", "system"]
+              },
+              "creationSource": {
+                "type": "string",
+                "enum": ["web", "mobile", "mcp", "provider", "server"]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "idle",
+                  "preparing",
+                  "queued",
+                  "starting",
+                  "running",
+                  "waiting",
+                  "completed",
+                  "interrupted",
+                  "failed",
+                  "cancelled",
+                  "rolled_back"
+                ]
+              },
+              "latestRunId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "activeRunId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "providerInstanceId": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "runtimeMode": {
+                "type": "string",
+                "enum": ["approval-required", "auto-accept-edits", "auto", "full-access"]
+              },
+              "interactionMode": {
+                "type": "string",
+                "enum": ["default", "plan"]
+              },
+              "linkedPullRequest": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "type": "string"
+                      },
+                      "repository": {
+                        "type": "string"
+                      },
+                      "number": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["projectId", "repository", "number", "url"],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pullRequests": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "host": {
+                          "type": "string"
+                        },
+                        "repository": {
+                          "type": "string"
+                        },
+                        "number": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": ["manual", "created", "agent", "stack", "stack-dismissed"]
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": ["open", "closed", "merged"]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "watching": {
+                          "type": "boolean"
+                        },
+                        "watchStartedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "host",
+                        "repository",
+                        "number",
+                        "url",
+                        "source",
+                        "state",
+                        "watching",
+                        "watchStartedAt"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pullRequestCount": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "openPullRequestCount": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "titleRegeneration": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "requestId": {
+                        "type": "string"
+                      },
+                      "startedAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["requestId", "startedAt"],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lastTitleRegeneration": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": ["renamed", "unchanged", "failed"]
+                      },
+                      "message": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "requestId": {
+                        "type": "string"
+                      },
+                      "completedAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["status", "requestId", "completedAt"],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "branch": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "worktreePath": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "parentThreadId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "relationshipToParent": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["fork", "subagent"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "readOnly": {
+                "anyOf": [
+                  {
+                    "type": "boolean",
+                    "enum": [true]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "delegatedFrom": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "environmentId": {
+                        "type": "string"
+                      },
+                      "threadId": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["environmentId", "threadId", "title"],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "runCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "itemCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "pendingRequestCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "pendingQuestionRequestIds": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "archived": {
+                "type": "boolean"
+              },
+              "settled": {
+                "type": "boolean"
+              },
+              "settledAt": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "snoozed": {
+                "type": "boolean"
+              },
+              "snoozedUntil": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pinned": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "group": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "icon": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["lucide"]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "color": {
+                                "type": "string",
+                                "enum": [
+                                  "gray",
+                                  "red",
+                                  "orange",
+                                  "amber",
+                                  "yellow",
+                                  "lime",
+                                  "green",
+                                  "emerald",
+                                  "teal",
+                                  "cyan",
+                                  "sky",
+                                  "blue",
+                                  "indigo",
+                                  "violet",
+                                  "purple",
+                                  "fuchsia",
+                                  "pink",
+                                  "rose"
+                                ]
+                              }
+                            },
+                            "required": ["kind", "name", "color"],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["emoji"]
+                              },
+                              "emoji": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["kind", "emoji"],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["monogram"]
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "color": {
+                                "type": "string",
+                                "enum": [
+                                  "gray",
+                                  "red",
+                                  "orange",
+                                  "amber",
+                                  "yellow",
+                                  "lime",
+                                  "green",
+                                  "emerald",
+                                  "teal",
+                                  "cyan",
+                                  "sky",
+                                  "blue",
+                                  "indigo",
+                                  "violet",
+                                  "purple",
+                                  "fuchsia",
+                                  "pink",
+                                  "rose"
+                                ]
+                              }
+                            },
+                            "required": ["kind", "text", "color"],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["id", "name"],
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "blockedOnThreadWait": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pendingBackgroundTasks": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "taskId": {
+                          "type": "string"
+                        },
+                        "runId": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["subagent", "command", "monitor", "background_task"]
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "awaited": {
+                          "anyOf": [
+                            {
+                              "type": "boolean",
+                              "enum": [true]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "childThreadId": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["taskId", "kind"],
+                      "additionalProperties": true
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "threadId",
+              "projectId",
+              "title",
+              "createdBy",
+              "creationSource",
+              "status",
+              "latestRunId",
+              "activeRunId",
+              "providerInstanceId",
+              "model",
+              "runtimeMode",
+              "interactionMode",
+              "linkedPullRequest",
+              "titleRegeneration",
+              "branch",
+              "worktreePath",
+              "parentThreadId",
+              "relationshipToParent",
+              "runCount",
+              "itemCount",
+              "pendingRequestCount",
+              "archived",
+              "settled",
+              "settledAt",
+              "snoozed",
+              "snoozedUntil",
+              "createdAt",
+              "updatedAt"
+            ],
+            "additionalProperties": true
+          },
+          "recentRuns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "runId": {
+                  "type": "string"
+                },
+                "ordinal": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "preparing",
+                    "queued",
+                    "starting",
+                    "running",
+                    "waiting",
+                    "completed",
+                    "interrupted",
+                    "failed",
+                    "cancelled",
+                    "rolled_back"
+                  ]
+                },
+                "providerInstanceId": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "executedModel": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "requestedAt": {
+                  "type": "string"
+                },
+                "startedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "completedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "runId",
+                "ordinal",
+                "status",
+                "providerInstanceId",
+                "model",
+                "requestedAt",
+                "startedAt",
+                "completedAt"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": ["local", "inherited", "synthetic"]
+                },
+                "sourceThreadId": {
+                  "type": "string"
+                },
+                "itemId": {
+                  "type": "string"
+                },
+                "subagentId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "runId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "messageId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "createdBy": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["user", "agent", "system"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "creationSource": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["web", "mobile", "mcp", "provider", "server"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "senderThreadId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": {
+                  "type": "string"
+                },
+                "fileOperation": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["create", "edit", "delete", "move"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["idle", "pending", "running", "waiting", "completed", "failed", "cancelled", "interrupted"]
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "commandDescription": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "commandDescriptionTruncated": {
+                  "anyOf": [
+                    {
+                      "type": "boolean",
+                      "enum": [true]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "text": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "commandInput": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "commandOutput": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "textTruncated": {
+                  "type": "boolean"
+                },
+                "nextTextOffset": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "updatedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "position",
+                "visibility",
+                "sourceThreadId",
+                "itemId",
+                "runId",
+                "messageId",
+                "createdBy",
+                "creationSource",
+                "type",
+                "status",
+                "title",
+                "text",
+                "textTruncated",
+                "updatedAt"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "nextPosition": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "earlierPosition": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["thread", "recentRuns", "items", "nextPosition", "hasMore"],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "t3_thread_send",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["auto", "queue", "steer", "restart"]
+          },
+          "freshContext": {
+            "type": "boolean"
+          },
+          "outputSchema": {
+            "type": "object"
+          },
+          "clientRequestId": {
+            "type": "string"
+          }
+        },
+        "required": ["threadId", "message"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "taskId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "preparing",
+              "queued",
+              "starting",
+              "running",
+              "waiting",
+              "completed",
+              "interrupted",
+              "failed",
+              "cancelled",
+              "rolled_back"
+            ]
+          },
+          "delivery": {
+            "type": "string",
+            "enum": ["started", "queued", "steered", "restarted"]
+          },
+          "read": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["threadId", "messageId", "runId", "status", "delivery"],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "t3_thread_wait",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "timeoutMs": {
+            "type": "number"
+          },
+          "untilDelegatedWorkSettled": {
+            "type": "boolean"
+          },
+          "untilOutput": {
+            "type": "boolean"
+          }
+        },
+        "required": ["threadId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "pendingQuestionRequestIds": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "preparing",
+              "queued",
+              "starting",
+              "running",
+              "waiting",
+              "completed",
+              "interrupted",
+              "failed",
+              "cancelled",
+              "rolled_back"
+            ]
+          },
+          "timedOut": {
+            "type": "boolean"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resultRun": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "preparing",
+                      "queued",
+                      "starting",
+                      "running",
+                      "waiting",
+                      "completed",
+                      "interrupted",
+                      "failed",
+                      "cancelled",
+                      "rolled_back"
+                    ]
+                  }
+                },
+                "required": ["runId", "status"],
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "output": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["threadId", "runId", "status", "timedOut"],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "t3_thread_interrupt",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "stop": {
+            "type": "boolean"
+          },
+          "clientRequestId": {
+            "type": "string"
+          }
+        },
+        "required": ["threadId"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "interrupt_requested",
+              "no_active_run",
+              "completed",
+              "failed",
+              "cancelled",
+              "interrupted",
+              "rolled_back"
+            ]
+          }
+        },
+        "required": ["threadId", "runId", "status"],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "t3_thread_configure",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "modelSelection": {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "options": {
+                "type": "object"
+              }
+            },
+            "required": ["instanceId", "model"]
+          }
+        }
+      }
+    },
+    {
+      "name": "t3_thread_transfer",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["fork", "merge_back", "status"]
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "sourcePoint": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["latest_stable", "run", "checkpoint"]
+              },
+              "runId": {
+                "type": "string"
+              },
+              "checkpointId": {
+                "type": "string"
+              }
+            },
+            "required": ["type"]
+          },
+          "targetThreadId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["action"]
+      }
+    },
+    {
+      "name": "t3_thread_organize",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": ["pin", "unpin", "snooze", "unsnooze", "settle", "unsettle", "archive", "unarchive", "mark_unread"]
+          },
+          "snoozedUntil": {
+            "type": "string"
+          }
+        },
+        "required": ["action"]
+      }
+    },
+    {
+      "name": "t3_pending_request",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["list", "read", "respond"]
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "answers": {
+            "type": "object"
+          }
+        },
+        "required": ["action"]
+      }
+    },
+    {
+      "name": "t3_attachment_prepare_upload",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "upload": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["image", "file"]
+              },
+              "name": {
+                "type": "string"
+              },
+              "mimeType": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["image/gif", "image/jpeg", "image/png", "image/webp"]
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "sizeBytes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10485760
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 52428800
+                  }
+                ]
+              }
+            },
+            "required": ["type", "name", "mimeType", "sizeBytes"]
+          }
+        },
+        "required": ["upload"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "attachmentId": {
+            "type": "string"
+          },
+          "relativeUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "uploadUrl": {
+            "type": "string"
+          }
+        },
+        "required": ["attachmentId", "relativeUrl", "expiresAt"],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "t3_thread_send_attachments",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "clientRequestId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 120000
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["image", "file"]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "mimeType": {
+                  "type": "string"
+                },
+                "sizeBytes": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10485760
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 52428800
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": ["pasted-text"]
+                    }
+                  },
+                  "required": ["_tag"]
+                }
+              },
+              "required": ["type", "id", "name", "mimeType", "sizeBytes"]
+            },
+            "minItems": 1,
+            "maxItems": 8
+          }
+        },
+        "required": ["attachments"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "preparing",
+              "queued",
+              "starting",
+              "running",
+              "waiting",
+              "completed",
+              "interrupted",
+              "failed",
+              "cancelled",
+              "rolled_back"
+            ]
+          }
+        },
+        "required": ["threadId", "messageId", "runId", "status"],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "t3_thread_launch",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "scratch": {
+            "type": "boolean"
+          },
+          "reviewPullRequest": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "generateTitle": {
+            "type": "boolean"
+          },
+          "modelSelection": {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "options": {
+                "type": "object"
+              }
+            },
+            "required": ["instanceId", "model"]
+          },
+          "runtimeMode": {
+            "type": "string",
+            "enum": ["approval-required", "auto-accept-edits", "auto", "full-access"]
+          },
+          "interactionMode": {
+            "type": "string",
+            "enum": ["default", "plan"]
+          },
+          "workspaceStrategy": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["root", "existing_worktree", "worktree"]
+              },
+              "branch": {
+                "type": "string"
+              },
+              "worktreePath": {
+                "type": "string"
+              },
+              "baseRef": {
+                "type": "string"
+              },
+              "startFromOrigin": {
+                "type": "boolean"
+              },
+              "repositories": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["path"]
+                },
+                "maxItems": 128
+              }
+            },
+            "required": ["type"]
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 120000
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["image", "file"]
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "mimeType": {
+                  "type": "string"
+                },
+                "sizeBytes": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10485760
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 52428800
+                    }
+                  ]
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": ["pasted-text"]
+                    }
+                  },
+                  "required": ["_tag"]
+                }
+              },
+              "required": ["type", "id", "name", "mimeType", "sizeBytes"]
+            },
+            "maxItems": 8
+          },
+          "outputSchema": {
+            "type": "object"
+          },
+          "clientRequestId": {
+            "type": "string"
+          },
+          "notifyOnCompletion": {
+            "type": "boolean"
+          },
+          "delegatedFrom": {
+            "type": "object",
+            "properties": {
+              "environmentId": {
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": ["environmentId", "threadId", "title"]
+          },
+          "workflowRun": {
+            "type": "object",
+            "properties": {
+              "environmentId": {
+                "type": "string"
+              },
+              "runId": {
+                "type": "string"
+              },
+              "workflow": {
+                "type": "string"
+              },
+              "step": {
+                "type": "string"
+              }
+            },
+            "required": ["environmentId", "runId", "workflow", "step"]
+          }
+        },
+        "required": ["title"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "modelSelection": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "anyOf": [
+                  {},
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "instanceId": {
+                "anyOf": [
+                  {},
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "model": {},
+              "options": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "boolean"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["id", "value"],
+                      "additionalProperties": true
+                    }
+                  },
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["model"],
+            "additionalProperties": true
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "preparing",
+                  "queued",
+                  "starting",
+                  "running",
+                  "waiting",
+                  "completed",
+                  "interrupted",
+                  "failed",
+                  "cancelled",
+                  "rolled_back"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["threadId", "projectId", "modelSelection", "runId", "status"],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "t3_environment_read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "serverVersion": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "object",
+            "properties": {
+              "os": {
+                "type": "string",
+                "enum": ["darwin", "linux", "windows", "unknown"]
+              },
+              "arch": {
+                "type": "string",
+                "enum": ["arm64", "x64", "other"]
+              },
+              "machine": {}
+            },
+            "required": ["os", "arch"],
+            "additionalProperties": true
+          },
+          "preferences": {
+            "type": "object",
+            "properties": {
+              "defaultThreadEnvMode": {},
+              "newWorktreesStartFromOrigin": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "enableProviderUpdateChecks": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "backgroundActivity": {
+                "type": "object",
+                "properties": {
+                  "profile": {
+                    "type": "string",
+                    "enum": ["balanced", "performance", "battery-saver", "custom"]
+                  }
+                },
+                "required": ["profile"],
+                "additionalProperties": true
+              },
+              "sourceControlWritingStyle": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string"
+                  },
+                  "followChangeRequestTemplates": {
+                    "type": "boolean"
+                  },
+                  "customInstructions": {
+                    "type": "string"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["mode", "followChangeRequestTemplates", "customInstructions", "truncated"],
+                "additionalProperties": true
+              }
+            },
+            "required": ["backgroundActivity", "sourceControlWritingStyle"],
+            "additionalProperties": true
+          },
+          "machine": {
+            "type": "object",
+            "properties": {
+              "pressure": {
+                "type": "object",
+                "properties": {
+                  "memory": {
+                    "type": "string",
+                    "enum": ["none", "elevated", "severe"]
+                  },
+                  "cpu": {
+                    "type": "string",
+                    "enum": ["none", "elevated", "severe"]
+                  },
+                  "io": {
+                    "type": "string",
+                    "enum": ["none", "elevated", "severe"]
+                  },
+                  "disk": {
+                    "type": "string",
+                    "enum": ["none", "elevated", "severe"]
+                  }
+                },
+                "required": ["memory", "cpu", "io", "disk"],
+                "additionalProperties": true
+              },
+              "cpuCount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": ["Infinity", "-Infinity", "NaN"]
+                  }
+                ]
+              },
+              "cpuUsedPercent": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": ["Infinity", "-Infinity", "NaN"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "memoryAvailableGb": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": ["Infinity", "-Infinity", "NaN"]
+                  }
+                ]
+              },
+              "memoryTotalGb": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": ["Infinity", "-Infinity", "NaN"]
+                  }
+                ]
+              },
+              "diskFreeGb": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": ["Infinity", "-Infinity", "NaN"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["pressure", "cpuCount", "cpuUsedPercent", "memoryAvailableGb", "memoryTotalGb", "diskFreeGb"],
+            "additionalProperties": true
+          }
+        },
+        "required": ["environmentId", "label", "serverVersion", "platform", "preferences"],
+        "additionalProperties": true
+      }
+    }
+  ]
+}

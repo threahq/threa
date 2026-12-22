@@ -1,10 +1,9 @@
 import { T3AuthError, type FetchLike } from "./auth"
 import type { T3Access } from "./config"
+import { TESTED_T3_VERSIONS, compareVersions, contractGaps } from "./t3-compat"
 
 const PROTOCOL_VERSION = "2025-06-18"
 const REQUEST_TIMEOUT_MS = 60_000
-/** T3 Code releases `bun run compat` passed against; the client refuses any other server. */
-export const TESTED_T3_VERSIONS: readonly string[] = ["0.1.6"]
 
 export type RunStatus =
   | "preparing"
@@ -195,6 +194,7 @@ interface JsonRpcMessage {
     isError?: boolean
     content?: Array<{ text?: string }>
     serverInfo?: { version?: unknown }
+    tools?: unknown
   }
   error?: { message?: string }
 }
@@ -242,6 +242,12 @@ export class T3Client {
     return result.structuredContent as T3Tools[K]["result"]
   }
 
+  /** The server's `tools/list` answer: every tool with its input and output schema. */
+  async listTools(): Promise<unknown> {
+    await this.open()
+    return this.tools(this.sessionId)
+  }
+
   async upload(relativeUrl: string, bytes: Uint8Array): Promise<void> {
     const res = await this.fetchImpl(new URL(relativeUrl, this.baseUrl).href, {
       method: "POST",
@@ -252,7 +258,10 @@ export class T3Client {
       throw new Error(`T3 Code upload answered ${res.status}: ${(await res.text()).slice(0, 300)}`)
   }
 
-  /** Calls only ever see a session that passed the version check and finished initializing. */
+  /**
+   * Calls only ever see a session that passed the version check and finished initializing: a tested release, or a
+   * newer one whose tool schemas still carry everything the connector uses.
+   */
   private open(): Promise<void> {
     if (this.sessionId) return Promise.resolve()
     this.opening ??= (async () => {
@@ -262,17 +271,27 @@ export class T3Client {
         undefined
       )
       const version = message?.result?.serverInfo?.version
-      if (typeof version !== "string" || !this.testedVersions.includes(version)) {
-        throw new Error(
+      const refuse = (lacking: string[] = []) =>
+        new Error(
           `T3 Code ${typeof version === "string" ? version : "(unreported version)"} is untested with this connector, ` +
-            `which runs against ${this.testedVersions.join(", ")}. Pin T3 with ` +
-            "`t3 update --channel stable <version> --allow-downgrade`, or install a connector release that lists it."
+            `which runs against ${this.testedVersions.join(", ")}. ` +
+            (lacking.length ? `It lacks ${lacking.join(", ")}. ` : "") +
+            "Pin T3 with `t3 update --channel stable <version> --allow-downgrade`, or install a connector release that lists it."
         )
-      }
+      const [oldest = ""] = [...this.testedVersions].sort((a, b) => compareVersions(a, b) ?? 0)
+      if (typeof version !== "string" || (compareVersions(version, oldest) ?? -1) < 0) throw refuse()
       await this.rpc("notifications/initialized", undefined, sessionId, true)
+      if (!this.testedVersions.includes(version)) {
+        const lacking = contractGaps(await this.tools(sessionId))
+        if (lacking.length) throw refuse(lacking)
+      }
       this.sessionId = sessionId
     })().finally(() => (this.opening = undefined))
     return this.opening
+  }
+
+  private async tools(sessionId: string | undefined): Promise<unknown> {
+    return (await this.rpc("tools/list", {}, sessionId)).message?.result?.tools
   }
 
   /** `sessionId` in the answer is the one the server assigned, or the one sent. */
