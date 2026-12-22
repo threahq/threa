@@ -123,6 +123,27 @@ export async function runEnclaveTurn(
     })
   }
 
+  let threadOpening: { modelMessage: ModelMessage; chars: number } | null = null
+  const sealedOpening = request.threadOpening
+  const openingSsk = sealedOpening && sskByGeneration.get(sealedOpening.envelope.keyGeneration)
+  if (sealedOpening && openingSsk) {
+    try {
+      const raw = await openMessageAsString({
+        key: openingSsk,
+        envelope: sealedOpening.envelope,
+        ciphertext: base64ToBytes(sealedOpening.ciphertext),
+      })
+      const { contentMarkdown, attachmentRefs } = parseSealedPayload(raw)
+      for (const ref of attachmentRefs) refsById.set(ref.attachmentId, ref)
+      threadOpening = {
+        modelMessage: { role: sealedOpening.role, content: withAttachmentNote(contentMarkdown, attachmentRefs) },
+        chars: contentMarkdown.length,
+      }
+    } catch {
+      logger.warn({ sessionId: request.sessionId }, "Thread opening could not be opened; the turn runs without it")
+    }
+  }
+
   const promptSsk = sskByGeneration.get(request.prompt.envelope.keyGeneration)
   if (!promptSsk) throw new InvokeError("No SSK wrap for the prompt's key generation")
   const promptRaw = await openMessageAsString({
@@ -134,8 +155,15 @@ export async function runEnclaveTurn(
   for (const ref of promptRefs) refsById.set(ref.attachmentId, ref)
   const promptContent = await buildUserContent(promptText, promptRefs, ciphertextById)
 
-  const { kept, overflow } = splitVerbatimWindow(opened, promptText.length, request.maxChars)
-  const messages: ModelMessage[] = kept.map((item) => item.modelMessage)
+  const { kept, overflow } = splitVerbatimWindow(
+    opened,
+    promptText.length + (threadOpening?.chars ?? 0),
+    request.maxChars
+  )
+  const messages: ModelMessage[] = [
+    ...(threadOpening ? [threadOpening.modelMessage] : []),
+    ...kept.map((item) => item.modelMessage),
+  ]
   messages.push({ role: "user", content: promptContent } as ModelMessage)
 
   const replySsk = sskByGeneration.get(request.reply.keyGeneration)

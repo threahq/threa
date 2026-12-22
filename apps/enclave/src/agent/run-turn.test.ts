@@ -312,6 +312,75 @@ describe("runEnclaveTurn", () => {
     expect(opened).toBe("Rolling memory of the older turns.")
   })
 
+  it("should keep the thread's opening first and out of the fold when the window overflows", async () => {
+    const keyPair = await createEnclaveKeyPair()
+    const ssk = generateStreamKey()
+    const wrap = await wrapSskToEnclave(keyPair, ssk)
+    const opening = await sealUnder(ssk, "The thread hangs off this plan.", "msg_opening", "usr_owner")
+    const h1 = await sealUnder(ssk, "Old message one, plenty of content.", "msg_1", "usr_owner")
+    const h2 = await sealUnder(ssk, "Newest history kept verbatim.", "msg_2", "usr_owner")
+    const prompt = await sealUnder(ssk, "Now answer.", "msg_user", "usr_owner")
+    const chat = stubChat([textReply("Answered."), textReply("Rolling memory of the older turns.")])
+    const { onMessage, onStepStarted, onStep, onSubstep } = collector()
+    let foldedThrough: string | null = null
+
+    await runEnclaveTurn(
+      {
+        keyPair,
+        rawChat: chat.fn,
+        onMessage,
+        onStepStarted,
+        onStep,
+        onSubstep,
+        onSealedSummary: async (s) => void (foldedThrough = s.lastSummarizedSequence),
+      },
+      baseRequest({
+        wraps: [wrap],
+        prompt,
+        maxChars: 1,
+        threadOpening: { ...opening, role: "user" },
+        history: [
+          { ...h1, role: "user", sequence: "1" },
+          { ...h2, role: "user", sequence: "2" },
+        ],
+      })
+    )
+
+    expect({
+      turn: nonSystemMessages(chat.seen[0]),
+      foldedThrough,
+      foldSawOpening: JSON.stringify(chat.seen[1]?.messages).includes("The thread hangs off this plan."),
+    }).toEqual({
+      turn: [
+        { role: "user", content: "The thread hangs off this plan." },
+        { role: "user", content: "Newest history kept verbatim." },
+        { role: "user", content: "Now answer." },
+      ],
+      foldedThrough: "1",
+      foldSawOpening: false,
+    })
+  })
+
+  it("should run the turn without the opening when the opening does not decrypt", async () => {
+    const keyPair = await createEnclaveKeyPair()
+    const ssk = generateStreamKey()
+    const wrap = await wrapSskToEnclave(keyPair, ssk)
+    const foreign = await sealUnder(generateStreamKey(), "Unreadable opening.", "msg_opening", "usr_owner")
+    const prompt = await sealUnder(ssk, "Now answer.", "msg_user", "usr_owner")
+    const chat = stubChat(textReply("Answered."))
+    const { onMessage, onStepStarted, onStep, onSubstep, sent } = collector()
+
+    await runEnclaveTurn(
+      { keyPair, rawChat: chat.fn, onMessage, onStepStarted, onStep, onSubstep },
+      baseRequest({ wraps: [wrap], prompt, threadOpening: { ...foreign, role: "user" } })
+    )
+
+    expect({ turn: nonSystemMessages(chat.seen[0]), replies: sent.length }).toEqual({
+      turn: [{ role: "user", content: "Now answer." }],
+      replies: 1,
+    })
+  })
+
   it("skips the fold when a prior summary was shipped but its generation can't be opened (no data loss on key roll)", async () => {
     const keyPair = await createEnclaveKeyPair()
     const ssk = generateStreamKey()
