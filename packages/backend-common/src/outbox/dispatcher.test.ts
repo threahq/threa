@@ -30,7 +30,7 @@ async function waitFor(predicate: () => boolean, timeoutMs = 200): Promise<void>
 
 describe("OutboxDispatcher", () => {
   it("should notify every handler immediately on a LISTEN notification", async () => {
-    const outboxQuery = mock(async () => ({ rows: [{ has_work: false }] }))
+    const outboxQuery = mock(async () => ({ rows: [] }))
     const { client, listenPool, outboxPool, handlers } = makeHarness(outboxQuery)
     const dispatcher = new OutboxDispatcher({ listenPool, outboxPool, fallbackPollMs: 60_000 })
 
@@ -47,7 +47,7 @@ describe("OutboxDispatcher", () => {
   })
 
   it("should skip the fallback fan-out when no listener has pending outbox work", async () => {
-    const outboxQuery = mock(async () => ({ rows: [{ has_work: false }] }))
+    const outboxQuery = mock(async () => ({ rows: [] }))
     const { listenPool, outboxPool, handlers } = makeHarness(outboxQuery)
     const dispatcher = new OutboxDispatcher({ listenPool, outboxPool, fallbackPollMs: 5 })
 
@@ -65,8 +65,27 @@ describe("OutboxDispatcher", () => {
     }
   })
 
-  it("should wake handlers on fallback when a listener has pending outbox work", async () => {
-    const outboxQuery = mock(async () => ({ rows: [{ has_work: true }] }))
+  it("should wake only the handlers whose listener has pending outbox work on fallback", async () => {
+    const outboxQuery = mock(async () => ({ rows: [{ listener_id: "second" }] }))
+    const { listenPool, outboxPool, handlers } = makeHarness(outboxQuery)
+    const dispatcher = new OutboxDispatcher({ listenPool, outboxPool, fallbackPollMs: 5 })
+
+    for (const handler of handlers) dispatcher.register(handler)
+
+    try {
+      await dispatcher.start()
+      await waitFor(() => handlers[1].handle.mock.calls.length > 0)
+
+      expect(handlers.map((handler) => handler.handle.mock.calls.length > 0)).toEqual([false, true])
+    } finally {
+      await dispatcher.stop()
+    }
+  })
+
+  it("should wake every handler on fallback when the pending-work query fails", async () => {
+    const outboxQuery = mock(async () => {
+      throw new Error("pool exhausted")
+    })
     const { listenPool, outboxPool, handlers } = makeHarness(outboxQuery)
     const dispatcher = new OutboxDispatcher({ listenPool, outboxPool, fallbackPollMs: 5 })
 

@@ -45,6 +45,27 @@ describe("OutboxDispatcher fallback", () => {
     }
   })
 
+  test("should ignore a backlog on a listener no registered handler owns", async () => {
+    let calls = 0
+    await pool.query("INSERT INTO outbox (event_type, payload) VALUES ('test:orphan', '{}')")
+    await pool.query("UPDATE outbox_listeners SET last_processed_id = (SELECT MAX(id) FROM outbox)")
+    await pool.query("INSERT INTO outbox_listeners (listener_id, last_processed_id) VALUES ('orphaned_listener', 0)")
+    const dispatcher = new OutboxDispatcher({
+      listenPool: pool,
+      outboxPool: pool,
+      fallbackPollMs: 10,
+    })
+    dispatcher.register({ listenerId: "fallback_test", handle: () => calls++ })
+
+    try {
+      await dispatcher.start()
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      expect(calls).toBe(0)
+    } finally {
+      await dispatcher.stop()
+    }
+  })
+
   test("should wake handlers on fallback when missed notifications leave pending outbox work", async () => {
     let calls = 0
     const dispatcher = new OutboxDispatcher({
