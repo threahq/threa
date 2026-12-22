@@ -14,7 +14,7 @@ import type { ModelOption, ModelSelection } from "./t3-client"
 
 export const DEFAULT_T3_URL = "http://127.0.0.1:3773"
 
-const T3_ACCESS_MODES = ["approval-required", "auto-accept-edits", "auto", "full-access"] as const
+export const T3_ACCESS_MODES = ["approval-required", "auto-accept-edits", "auto", "full-access"] as const
 export type T3Access = (typeof T3_ACCESS_MODES)[number]
 
 export interface T3Install {

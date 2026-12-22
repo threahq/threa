@@ -6,11 +6,13 @@ import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { parseArgs } from "node:util"
 import { T3Auth } from "../src/auth"
-import { thinkingLevels } from "../src/session-control"
-import { TESTED_T3_VERSIONS, T3Client, T3ToolError, type ModelSelection } from "../src/t3-client"
+import { thinkingLevels, withEffort } from "../src/session-control"
+import { T3Client, T3ToolError, type ModelSelection } from "../src/t3-client"
+import { TESTED_T3_VERSIONS, contractGaps } from "../src/t3-compat"
 
 const RELEASES = "https://github.com/pingdotgg/t3code/releases/download"
 const TURN_TIMEOUT_MS = 180_000
+const STILL_STARTING = 503
 const UNSETTLED = new Set(["preparing", "queued", "starting", "running"])
 const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -104,7 +106,7 @@ async function waitForServer(url: string, server: ChildProcess, output: () => st
     if (!running(server))
       throw new Error(`T3 exited (${server.exitCode ?? server.signalCode}) before listening:\n${output()}`)
     const listening = await fetch(url).then(
-      () => true,
+      (res) => res.status !== STILL_STARTING,
       () => false
     )
     if (listening) return
@@ -186,6 +188,10 @@ try {
   await check("reports its version on connect", async () => {
     await client.call("t3_environment_read", {})
   })
+  await check("publishes every tool, argument and result field the connector uses", async () => {
+    const lacking = contractGaps(await client.listTools())
+    assert(!lacking.length, `lacks ${lacking.join(", ")}`)
+  })
   await check("lists thinking levels in the format /thinking reads", async () => {
     const { providers } = await client.call("orchestrator_capabilities", {})
     const offered = providers.flatMap((provider) =>
@@ -259,6 +265,26 @@ try {
     assert(before.modelSelection.model === turnModel.model, `thread runs ${JSON.stringify(before.modelSelection)}`)
     await client.call("t3_thread_configure", { threadId, modelSelection: turnModel })
   })
+  await check("sets a thinking level the way /thinking does", async () => {
+    assert(threadId, "no thread to configure")
+    const { providers } = await client.call("orchestrator_capabilities", {})
+    const thinking = providers
+      .flatMap((provider) =>
+        provider.models.map((candidate) => ({ instanceId: provider.providerInstanceId, model: candidate.id }))
+      )
+      .flatMap((selection) => {
+        const level = thinkingLevels(providers, selection).at(-1)
+        const picked = level === undefined ? undefined : withEffort(providers, selection, level)
+        return picked ? [picked] : []
+      })[0]
+    assert(thinking, "no listed model offers thinking levels")
+    await client.call("t3_thread_configure", { threadId, modelSelection: thinking })
+    const after = await client.call("t3_thread_configure", { threadId })
+    assert(
+      JSON.stringify(after.modelSelection) === JSON.stringify(thinking),
+      `asked for ${JSON.stringify(thinking)}, thread runs ${JSON.stringify(after.modelSelection)}`
+    )
+  })
   await check("lists pending questions", async () => {
     assert(threadId, "no thread to read")
     const pending = (await client.call("t3_pending_request", { action: "list", threadId })) as { requestIds: unknown }
@@ -292,5 +318,5 @@ if (checks.some((entry) => entry.error)) fail(`T3 Code ${version} is not compati
 console.log(
   TESTED_T3_VERSIONS.includes(version)
     ? `T3 Code ${version} passed and is already in TESTED_T3_VERSIONS.`
-    : `T3 Code ${version} passed. Add "${version}" to TESTED_T3_VERSIONS in src/t3-client.ts and release the connector.`
+    : `T3 Code ${version} passed. Add "${version}" to TESTED_T3_VERSIONS in src/t3-compat.ts.`
 )

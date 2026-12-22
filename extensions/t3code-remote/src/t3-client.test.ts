@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { T3AuthError } from "./auth"
-import { TESTED_T3_VERSIONS, T3Client, T3ToolError, type T3TokenSource } from "./t3-client"
+import { T3Client, T3ToolError, type T3TokenSource } from "./t3-client"
+import { TESTED_T3_VERSIONS } from "./t3-compat"
+import released from "./t3-tools-0.1.17.fixture.json"
 
 interface Seen {
   method: string
@@ -239,19 +241,14 @@ describe("T3Client", () => {
     expect(server.seen.filter(({ method }) => method === "initialize")).toHaveLength(2)
   })
 
-  test("refuses a T3 Code release it was not tested against, and checks again on the next call", async () => {
+  test("should refuse a T3 Code release older than every tested one, and check again on the next call", async () => {
     const server = fakeServer((method, _seen, count) =>
-      method === "initialize" && count === 1
-        ? Response.json(
-            { jsonrpc: "2.0", id: 1, result: { serverInfo: { name: "T3 Code", version: "9.9.9" } } },
-            { headers: { "mcp-session-id": "sess_untested" } }
-          )
-        : undefined
+      method === "initialize" && count === 1 ? initialized("0.1.5", "sess_old") : undefined
     )
     const client = new T3Client("http://t3.test", tokens(), server.fetch)
 
     await expect(client.call("t3_thread_wait", WAIT)).rejects.toThrow(
-      `T3 Code 9.9.9 is untested with this connector, which runs against ${TESTED_T3_VERSIONS.join(", ")}. ` +
+      `T3 Code 0.1.5 is untested with this connector, which runs against ${TESTED_T3_VERSIONS.join(", ")}. ` +
         "Pin T3 with `t3 update --channel stable <version> --allow-downgrade`, or install a connector release that lists it."
     )
     await client.call("t3_thread_wait", WAIT)
@@ -263,4 +260,47 @@ describe("T3Client", () => {
       ["tools/call", "sess_2"],
     ])
   })
+
+  test("should load a newer untested release when its tools still carry everything the connector uses", async () => {
+    const server = fakeServer((method) => {
+      if (method === "initialize") return initialized(released.serverInfo.version, "sess_new")
+      if (method === "tools/list") return sse({ jsonrpc: "2.0", id: 2, result: { tools: released.tools } })
+    })
+    const client = new T3Client("http://t3.test", tokens(), server.fetch)
+
+    expect(await client.call("t3_thread_wait", WAIT)).toEqual({ runId: "run_1", status: "completed", timedOut: false })
+    expect(server.seen.map(({ method, session }) => [method, session])).toEqual([
+      ["initialize", null],
+      ["notifications/initialized", "sess_new"],
+      ["tools/list", "sess_new"],
+      ["tools/call", "sess_new"],
+    ])
+  })
+
+  test("should refuse a newer untested release that dropped a tool, argument, enum value or result value the connector uses", async () => {
+    const tools = structuredClone(released.tools).filter((tool) => tool.name !== "t3_thread_wait")
+    const send = tools.find((tool) => tool.name === "t3_thread_send")!
+    send.inputSchema.properties.mode!.enum = ["auto", "queue"]
+    const read = tools.find((tool) => tool.name === "t3_thread_read")!
+    read.outputSchema!.properties.items!.items!.properties.visibility!.enum = ["own", "inherited", "synthetic"]
+    const server = fakeServer((method) => {
+      if (method === "initialize") return initialized("0.1.19", "sess_new")
+      if (method === "tools/list") return sse({ jsonrpc: "2.0", id: 2, result: { tools } })
+    })
+    const client = new T3Client("http://t3.test", tokens(), server.fetch)
+
+    await expect(client.call("t3_thread_wait", WAIT)).rejects.toThrow(
+      `T3 Code 0.1.19 is untested with this connector, which runs against ${TESTED_T3_VERSIONS.join(", ")}. ` +
+        "It lacks t3_thread_send(mode=steer), t3_thread_wait, t3_thread_read → items[].visibility=local. " +
+        "Pin T3 with `t3 update --channel stable <version> --allow-downgrade`, or install a connector release that lists it."
+    )
+    expect(server.seen.some(({ method }) => method === "tools/call")).toBe(false)
+  })
 })
+
+function initialized(version: string, session: string): Response {
+  return Response.json(
+    { jsonrpc: "2.0", id: 1, result: { serverInfo: { name: "T3 Code", version } } },
+    { headers: { "mcp-session-id": session } }
+  )
+}
