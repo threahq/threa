@@ -174,15 +174,15 @@ export function compareVersions(a: string, b: string): number | undefined {
   for (let i = 0; i < 3; i++) {
     if (left.core[i] !== right.core[i]) return left.core[i]! - right.core[i]!
   }
-  // A release outranks its own prereleases.
-  if (!left.pre.length || !right.pre.length) return right.pre.length - left.pre.length
+  const [leftIsRelease, rightIsRelease] = [!left.pre.length, !right.pre.length]
+  if (leftIsRelease || rightIsRelease) return Number(leftIsRelease) - Number(rightIsRelease)
   for (let i = 0; i < Math.min(left.pre.length, right.pre.length); i++) {
     const [x, y] = [left.pre[i]!, right.pre[i]!]
     if (x === y) continue
     const [xNumeric, yNumeric] = [/^\d+$/.test(x), /^\d+$/.test(y)]
     if (xNumeric && yNumeric) return Number(x) - Number(y)
-    // A numeric identifier ranks below an alphanumeric one.
-    if (xNumeric !== yNumeric) return xNumeric ? -1 : 1
+    const numericRanksLower = xNumeric ? -1 : 1
+    if (xNumeric !== yNumeric) return numericRanksLower
     return x < y ? -1 : 1
   }
   return left.pre.length - right.pre.length

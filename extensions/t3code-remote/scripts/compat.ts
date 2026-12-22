@@ -12,6 +12,7 @@ import { TESTED_T3_VERSIONS, contractGaps } from "../src/t3-compat"
 
 const RELEASES = "https://github.com/pingdotgg/t3code/releases/download"
 const TURN_TIMEOUT_MS = 180_000
+const STILL_STARTING = 503
 const UNSETTLED = new Set(["preparing", "queued", "starting", "running"])
 const PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -104,9 +105,8 @@ async function waitForServer(url: string, server: ChildProcess, output: () => st
   while (Date.now() < deadline) {
     if (!running(server))
       throw new Error(`T3 exited (${server.exitCode ?? server.signalCode}) before listening:\n${output()}`)
-    // T3 answers 503 while it is still starting.
     const listening = await fetch(url).then(
-      (res) => res.status !== 503,
+      (res) => res.status !== STILL_STARTING,
       () => false
     )
     if (listening) return
