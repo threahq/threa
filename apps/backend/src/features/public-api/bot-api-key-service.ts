@@ -16,6 +16,7 @@ import {
   type UserApiKeyService,
 } from "../user-api-keys"
 import { BotChannelAccessRepository } from "../api-keys"
+import { KeyTouchThrottle } from "../../lib/key-touch-throttle"
 
 const KEY_BYTE_LENGTH = 32
 
@@ -64,6 +65,7 @@ export interface ValidatedBotApiKey {
 export class BotApiKeyService {
   private pool: Pool
   private mintingKeys: Pick<UserApiKeyService, "isMintingKeyLive">
+  private lastUsedTouches = new KeyTouchThrottle()
 
   constructor(pool: Pool, mintingKeys: Pick<UserApiKeyService, "isMintingKeyLive">) {
     this.pool = pool
@@ -225,9 +227,11 @@ export class BotApiKeyService {
       return null
     }
 
-    withWorkspaceScope(match.workspaceId, () =>
-      BotApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id)
-    ).catch((err) => logger.warn({ err, keyId: match.id }, "API key last-used update failed"))
+    if (this.lastUsedTouches.shouldTouch(`${match.workspaceId}:${match.id}`)) {
+      withWorkspaceScope(match.workspaceId, () =>
+        BotApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id)
+      ).catch((err) => logger.warn({ err, keyId: match.id }, "API key last-used update failed"))
+    }
 
     return {
       id: match.id,

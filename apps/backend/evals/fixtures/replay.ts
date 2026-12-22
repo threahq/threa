@@ -175,7 +175,7 @@ export async function startReplayPipeline(deps: {
   )
 
   const listenPool = createDatabasePool(deps.connectionString, { ...SIM_CLOCK_POOL_CONFIG, max: 2 })
-  const outboxDispatcher = new OutboxDispatcher({ listenPool, fallbackPollMs: 2000 })
+  const outboxDispatcher = new OutboxDispatcher({ listenPool, outboxPool: deps.pool, fallbackPollMs: 2000 })
   const handlers = [
     new MessageEmbeddingHandler(pool, jobQueue, memoryHost.streams),
     new BoundaryExtractionHandler(pool, jobQueue, memoryHost.streams),

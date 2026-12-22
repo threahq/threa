@@ -231,7 +231,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
     handle: () => debouncer.trigger(),
   }
 
-  const outboxDispatcher = new OutboxDispatcher({ listenPool })
+  const outboxDispatcher = new OutboxDispatcher({ listenPool, outboxPool: pool })
 
   let authzPoller: WorkosAuthzPoller | undefined
   let authLogPoller: AuthLogPoller | undefined

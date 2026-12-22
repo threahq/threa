@@ -1,4 +1,5 @@
 import { Pool, PoolClient } from "pg"
+import { withSystemScope } from "../db/db-scope"
 import { OUTBOX_CHANNEL } from "./repository"
 import { logger } from "../logger"
 
@@ -9,6 +10,7 @@ export interface OutboxHandler {
 
 export interface OutboxDispatcherConfig {
   listenPool: Pool
+  outboxPool?: Pool
   fallbackPollMs?: number
   keepaliveMs?: number
 }
@@ -20,6 +22,7 @@ const DEFAULT_CONFIG = {
 
 export class OutboxDispatcher {
   private listenPool: Pool
+  private outboxPool: Pool
   private fallbackPollMs: number
   private keepaliveMs: number
 
@@ -32,6 +35,7 @@ export class OutboxDispatcher {
 
   constructor(config: OutboxDispatcherConfig) {
     this.listenPool = config.listenPool
+    this.outboxPool = config.outboxPool ?? config.listenPool
     this.fallbackPollMs = config.fallbackPollMs ?? DEFAULT_CONFIG.fallbackPollMs
     this.keepaliveMs = config.keepaliveMs ?? DEFAULT_CONFIG.keepaliveMs
   }
@@ -185,14 +189,40 @@ export class OutboxDispatcher {
 
   private startFallbackPoll(): void {
     this.fallbackTimer = setTimeout(() => {
-      if (!this.running) return
-
-      this.notifyHandlers()
-
-      if (this.running) {
-        this.startFallbackPoll()
-      }
+      void this.pollFallback()
     }, this.fallbackPollMs)
+  }
+
+  private async pollFallback(): Promise<void> {
+    if (!this.running) return
+
+    try {
+      const hasWork = await this.outboxHasPendingWork()
+      if (this.running && hasWork) this.notifyHandlers()
+    } catch (err) {
+      logger.warn({ err }, "Outbox fallback poll failed")
+      if (this.running) this.notifyHandlers()
+    } finally {
+      if (this.running) this.startFallbackPoll()
+    }
+  }
+
+  private async outboxHasPendingWork(): Promise<boolean> {
+    const result = await withSystemScope(() =>
+      this.outboxPool.query<{ has_work: boolean }>(`
+        SELECT EXISTS (
+          SELECT 1
+          FROM outbox_listeners l
+          WHERE (l.locked_until IS NULL OR l.locked_until <= NOW())
+            AND (l.retry_after IS NULL OR l.retry_after <= NOW())
+            AND (
+              l.processed_ids <> '{}'::jsonb
+              OR l.last_processed_id < (SELECT COALESCE(MAX(id), 0) FROM outbox)
+            )
+        ) AS has_work
+      `)
+    )
+    return result.rows[0]?.has_work === true
   }
 
   private notifyHandlers(): void {

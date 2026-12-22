@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
+import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test"
 import { createHash } from "crypto"
 import type { Pool } from "pg"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import { UserApiKeyService, type AdminKeyApprovalRequest, type ApproveAdminKey } from "./service"
 import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 
-afterEach(() => mock.restore())
+afterEach(() => {
+  mock.restore()
+  setSystemTime()
+})
 
 function keyRow(overrides: Partial<UserApiKeyRow>): UserApiKeyRow {
   return {
@@ -233,5 +236,27 @@ describe("UserApiKeyService.validateKey", () => {
       userId: "usr_matched",
     })
     expect(touch.mock.calls).toEqual([[pool, "ws_matched", "uak_matched"]])
+  })
+
+  test("should coalesce repeated last_used_at updates for the same key within a minute", async () => {
+    setSystemTime(new Date("2026-12-22T12:00:00Z"))
+    const value = "threa_uk_abcdefgh-secret"
+    const matched = keyRow({
+      id: "uak_matched",
+      workspaceId: "ws_matched",
+      userId: "usr_matched",
+      keyHash: createHash("sha256").update(value).digest("hex"),
+    })
+    spyOn(UserApiKeyRepository, "findActiveByPrefix").mockResolvedValue([matched])
+    const touch = spyOn(UserApiKeyRepository, "touchLastUsed").mockResolvedValue(undefined)
+    const service = new UserApiKeyService({} as Pool, ownerInactive)
+
+    await service.validateKey(value)
+    await service.validateKey(value)
+    expect(touch).toHaveBeenCalledTimes(1)
+
+    setSystemTime(new Date("2026-12-22T12:01:00Z"))
+    await service.validateKey(value)
+    expect(touch).toHaveBeenCalledTimes(2)
   })
 })

@@ -6,6 +6,7 @@ import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 import { userApiKeyId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 import { HttpError } from "../../lib/errors"
+import { KeyTouchThrottle } from "../../lib/key-touch-throttle"
 import type { NamedSample, WorkspacePermissionSlug } from "@threahq/types"
 import {
   sampleNames,
@@ -164,6 +165,7 @@ async function adminKeyApproval(
 export class UserApiKeyService {
   private pool: Pool
   private workspaceAuthzService: Pick<WorkspaceAuthzService, "resolveUserMembership">
+  private lastUsedTouches = new KeyTouchThrottle()
 
   constructor(pool: Pool, workspaceAuthzService: Pick<WorkspaceAuthzService, "resolveUserMembership">) {
     this.pool = pool
@@ -324,9 +326,11 @@ export class UserApiKeyService {
     const match = candidates.find((k) => verifyApiKey(value, k))
     if (!match) return null
 
-    withWorkspaceScope(match.workspaceId, () =>
-      UserApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id)
-    ).catch((err) => logger.warn({ err, keyId: match.id }, "API key last-used update failed"))
+    if (this.lastUsedTouches.shouldTouch(`${match.workspaceId}:${match.id}`)) {
+      withWorkspaceScope(match.workspaceId, () =>
+        UserApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id)
+      ).catch((err) => logger.warn({ err, keyId: match.id }, "API key last-used update failed"))
+    }
 
     return {
       id: match.id,

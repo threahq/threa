@@ -1808,7 +1808,7 @@ export async function startServer(): Promise<ServerInstance> {
     }
   })
 
-  const outboxDispatcher = new OutboxDispatcher({ listenPool: pools.listen })
+  const outboxDispatcher = new OutboxDispatcher({ listenPool: pools.listen, outboxPool: pools.main })
 
   const botNamespace = io.of("/bot")
   const broadcastHandler = new BroadcastHandler(pools.realtime, io, botNamespace)
