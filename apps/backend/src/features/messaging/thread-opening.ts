@@ -78,8 +78,7 @@ export interface MessageWindow {
 }
 
 async function withOpening(db: Querier, stream: AnchoredStream, messages: Message[]): Promise<MessageWindow> {
-  const opening = await findThreadOpening(db, stream)
-  return { opening, messages: opening ? messages.filter((m) => m.id !== opening.id) : messages }
+  return { opening: await findThreadOpening(db, stream), messages }
 }
 
 export const MessageWindows = {

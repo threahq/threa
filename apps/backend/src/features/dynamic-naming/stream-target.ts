@@ -75,8 +75,8 @@ export class DynamicNamingStreamTarget implements DynamicNamingTargetAdapter {
       const stream = await StreamRepository.findById(client, target.workspaceId, target.targetId)
       if (!stream) return null
       if (await E2eStreamsRepository.isE2eStream(client, target.workspaceId, target.targetId)) return null
-      const { messages: replies } = await MessageWindows.latest(client, stream, DYNAMIC_NAMING_MAX_MESSAGES)
-      const anchor = await findAnchorOpening(client, stream)
+      const { opening, messages: replies } = await MessageWindows.latest(client, stream, DYNAMIC_NAMING_MAX_MESSAGES)
+      const anchor = opening ?? (await findAnchorOpening(client, stream))
       const anchored = anchor ? [anchor, ...replies] : replies
       const sharedTree = await findSharedTree(client, target.workspaceId, stream.id)
       const messages = await viewAsPartner(client, target.workspaceId, sharedTree, anchored)

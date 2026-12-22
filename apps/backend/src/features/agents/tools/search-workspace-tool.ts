@@ -590,35 +590,26 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
     execute: async (input): Promise<AgentToolResult> => {
       try {
         const limit = Math.min(input.limit ?? 10, MAX_STREAM_MESSAGES)
+        const noMessages: AgentToolResult = {
+          output: JSON.stringify({
+            stream: input.stream,
+            messages: [],
+            message: "No messages found in this stream (it may be empty or you may not have access)",
+          }),
+        }
 
         const resolved = await resolveStreamIdentifier(db, workspaceId, input.stream, accessibleStreamIds)
-        if (!resolved.resolved) {
-          return {
-            output: JSON.stringify({
-              stream: input.stream,
-              messages: [],
-              message: "No messages found in this stream (it may be empty or you may not have access)",
-            }),
-          }
-        }
+        if (!resolved.resolved) return noMessages
 
         const [stream] = await StreamRepository.findByIds(db, workspaceId, [resolved.id])
-        if (!stream) {
-          return {
-            output: JSON.stringify({
-              stream: input.stream,
-              messages: [],
-              message: "No messages found in this stream (it may be empty or you may not have access)",
-            }),
-          }
-        }
+        if (!stream) return noMessages
         const streamName = stream.displayName ?? stream.slug ?? stream.type
         const window = await MessageWindows.latest(db, stream, limit)
-        const { messages, conversationByMessageId, opening } = await extendToConversationStart(
-          db,
-          workspaceId,
-          window.messages
-        )
+        const {
+          messages,
+          conversationByMessageId,
+          opening: firstConversation,
+        } = await extendToConversationStart(db, workspaceId, window.messages)
         const threadOpening = window.opening
 
         const names = await resolveActorNames(
@@ -636,15 +627,7 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
           createdAt: m.createdAt.toISOString(),
         }))
 
-        if (results.length === 0 && !threadOpening) {
-          return {
-            output: JSON.stringify({
-              stream: input.stream,
-              messages: [],
-              message: "No messages found in this stream (it may be empty or you may not have access)",
-            }),
-          }
-        }
+        if (results.length === 0 && !threadOpening) return noMessages
 
         logger.debug({ stream: input.stream, messageCount: results.length }, "Stream messages retrieved")
 
@@ -654,9 +637,9 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
             return conversation ? [[conversation.id, conversation] as const] : []
           })
         )
-        const earlierNotShown = opening
-          ? opening.messageIds.length -
-            messages.filter((m) => conversationByMessageId.get(m.id)?.id === opening.id).length
+        const earlierNotShown = firstConversation
+          ? firstConversation.messageIds.length -
+            messages.filter((m) => conversationByMessageId.get(m.id)?.id === firstConversation.id).length
           : 0
         return {
           provenanceStreamIds: [resolved.id],
@@ -677,7 +660,7 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
               },
             }),
             ...(earlierNotShown > 0 && {
-              note: `${earlierNotShown} earlier messages of the conversation the first message belongs to are not shown.${opening?.summary ? " Its summary covers them." : ""}`,
+              note: `${earlierNotShown} earlier messages of the conversation the first message belongs to are not shown.${firstConversation?.summary ? " Its summary covers them." : ""}`,
             }),
             conversations: [...conversations.values()].map((c) => ({
               id: c.id,
