@@ -398,6 +398,8 @@ export interface EnclaveSealedMessage {
   envelope: EnclaveStreamEnvelope
 }
 
+export type EnclaveSealedThreadOpening = EnclaveSealedMessage & { role: "user" | "assistant" }
+
 export interface EnclaveSskWrap {
   keyGeneration: number
   wrapEnc: string
@@ -454,6 +456,7 @@ export interface EnclaveSessionAssignment {
   callbackToken: string
   wraps: EnclaveSskWrap[]
   history: (EnclaveSealedMessage & { role: "user" | "assistant"; sequence: string })[]
+  threadOpening?: EnclaveSealedThreadOpening
   prompt: EnclaveSealedMessage
   system: string
   systemVolatile?: string
@@ -475,6 +478,7 @@ export interface SealedTurnContext {
   callbackToken: string
   wraps: EnclaveSskWrap[]
   history: (EnclaveSealedMessage & { role: "user" | "assistant"; sequence: string })[]
+  threadOpening?: EnclaveSealedThreadOpening
   prompt: EnclaveSealedMessage
   reply: { keyGeneration: number; senderId: string }
   trigger?: { messageId: string; authorName: string; authorType: AuthorType; createdAt: string }

@@ -71,6 +71,7 @@ export {
 export type {
   BotIdentityKey,
   DecryptedHistoryItem,
+  DecryptedThreadOpening,
   OpenedSealedTurn,
   ProvisionRecipient,
   ProvisionedWrap,

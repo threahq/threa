@@ -1119,7 +1119,11 @@ export class RemoteSession {
     if (identities.length === 0) return fail("no bot identity key")
     try {
       const opened = await openSealedTurnContext({ sealed, identities, streamId: invocation.rootStreamId })
-      const messages: ExternalHistoryMessage[] = opened.history.map((item) => ({
+      const rows = [
+        ...(opened.threadOpening ? [{ ...opened.threadOpening, sequence: "opening" }] : []),
+        ...opened.history,
+      ]
+      const messages: ExternalHistoryMessage[] = rows.map((item) => ({
         messageId: `${SEALED_HISTORY_ID_PREFIX}${item.sequence}`,
         role: item.role,
         authorId: "",
@@ -1127,7 +1131,7 @@ export class RemoteSession {
         contentMarkdown: item.contentMarkdown,
         createdAt: "",
       }))
-      const historyRefs = opened.history.flatMap((item) => item.attachmentRefs)
+      const historyRefs = rows.flatMap((item) => item.attachmentRefs)
       return {
         ...invocation,
         sealedContext: undefined,

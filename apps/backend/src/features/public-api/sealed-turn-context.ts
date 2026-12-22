@@ -1,5 +1,5 @@
 import type { InvocationInputUpdateWire, SealedTurnContext, EnclaveStreamEnvelope } from "@threahq/types"
-import type { E2eStream, StreamE2eKeyWrap } from "../e2e-streams"
+import { toSealedHistory, toSealedThreadOpening, type E2eStream, type StreamE2eKeyWrap } from "../e2e-streams"
 import type { Message } from "../messaging"
 
 export interface BuildSealedTurnContextInputs {
@@ -9,6 +9,7 @@ export interface BuildSealedTurnContextInputs {
   trigger: Message
   triggerAuthorName?: string
   priorMessages: Message[]
+  threadOpening: Message | null
   replySenderId: string
   callbackToken: string
 }
@@ -88,19 +89,13 @@ export function buildSealedTurnContext(inputs: BuildSealedTurnContextInputs): Se
     .filter((wrap) => wrap.recipientKind === "bot" && wrap.recipientKeyId === bikKeyId)
     .map((wrap) => ({ keyGeneration: wrap.keyGeneration, wrapEnc: wrap.wrapEnc, wrapCt: wrap.wrapCt }))
 
-  const history = priorMessages
-    .filter((m) => m.ciphertext && m.envelope)
-    .map((m) => ({
-      ciphertext: m.ciphertext!.toString("base64"),
-      envelope: m.envelope as EnclaveStreamEnvelope,
-      role: m.authorId === inputs.replySenderId ? ("assistant" as const) : ("user" as const),
-      sequence: m.sequence.toString(),
-    }))
+  const threadOpening = toSealedThreadOpening(inputs.threadOpening, inputs.replySenderId)
 
   return {
     callbackToken: inputs.callbackToken,
     wraps: chosenWraps,
-    history,
+    history: toSealedHistory(priorMessages, inputs.replySenderId),
+    ...(threadOpening && { threadOpening }),
     prompt: update.prompt,
     reply: update.reply,
     ...(inputs.triggerAuthorName

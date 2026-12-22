@@ -629,6 +629,7 @@ export type {
   E2eActorRewrapInput,
   EnclaveStreamEnvelope,
   EnclaveSealedMessage,
+  EnclaveSealedThreadOpening,
   EnclaveSskWrap,
   SealedReply,
   SealedComplete,

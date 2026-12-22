@@ -8,8 +8,4 @@ export const messageWindowOwners = {
     "reads one message either side of each search hit, then adds the opening of every hit's thread itself",
   "apps/backend/src/features/agents/companion/cross-surface-stitch.ts":
     "reads the parent stream around a thread's opening to find the conversation the thread forked from",
-  "apps/backend/src/features/enclave-runtimes/claim-service.ts":
-    "sealed history is ordered by the active stream's sequence, which the enclave folds by; the opening lives in another stream and needs its own protocol field",
-  "apps/backend/src/features/public-api/handlers.ts":
-    "sealed claim history is ordered by the active stream's sequence; the opening lives in another stream and needs its own protocol field",
 }

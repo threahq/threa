@@ -53,6 +53,8 @@ export interface SealedTurnContext {
   callbackToken: string
   wraps: SealedSskWrap[]
   history: (SealedMessageWire & { role: "user" | "assistant"; sequence: string })[]
+  /** The message the thread opens on. It sits in the parent stream, so it has no sequence of this stream's. */
+  threadOpening?: SealedMessageWire & { role: "user" | "assistant" }
   prompt: SealedMessageWire
   reply: { keyGeneration: number; senderId: string }
   trigger?: { messageId: string; authorName: string; authorType: string; createdAt: string }
@@ -78,10 +80,14 @@ export interface DecryptedHistoryItem {
   attachmentRefs: AttachmentRef[]
 }
 
+/** The decrypted message a thread opens on; show it ahead of `history`. */
+export type DecryptedThreadOpening = Omit<DecryptedHistoryItem, "sequence">
+
 export interface OpenedSealedTurn {
   promptMarkdown: string
   /** Refs sealed into the trigger message's payload (the files attached to the request itself). */
   promptAttachmentRefs: AttachmentRef[]
+  threadOpening?: DecryptedThreadOpening
   history: DecryptedHistoryItem[]
   sealing: SealingState
 }
@@ -243,10 +249,18 @@ export function parseSealedTurnContext(raw: unknown): SealedTurnContext | undefi
     }
   }
   const trigger = c.trigger as Record<string, unknown> | undefined
+  const opening = c.threadOpening as Record<string, unknown> | undefined
   return {
     callbackToken: c.callbackToken,
     wraps,
     history,
+    ...(isSealedMessage(opening) && {
+      threadOpening: {
+        ciphertext: opening.ciphertext,
+        envelope: opening.envelope,
+        role: opening.role === "assistant" ? ("assistant" as const) : ("user" as const),
+      },
+    }),
     prompt: c.prompt,
     reply: { keyGeneration: reply.keyGeneration, senderId: reply.senderId },
     ...(trigger &&
@@ -315,10 +329,9 @@ export async function openSealedTurnContext(params: {
   const replySsk = sskByGeneration.get(sealed.reply.keyGeneration)
   if (!replySsk) throw new Error("Sealed claim: no SSK wrap for the reply's key generation")
 
-  const history: DecryptedHistoryItem[] = []
-  for (const item of sealed.history) {
+  const openRow = async (item: SealedMessageWire & { role: "user" | "assistant" }) => {
     const ssk = sskByGeneration.get(item.envelope.keyGeneration)
-    if (!ssk) continue
+    if (!ssk) return undefined
     try {
       const raw = await openMessageAsString({
         key: ssk,
@@ -326,20 +339,23 @@ export async function openSealedTurnContext(params: {
         ciphertext: base64ToBytes(item.ciphertext),
       })
       const payload = parseSealedPayload(raw)
-      history.push({
-        role: item.role,
-        sequence: item.sequence,
-        contentMarkdown: payload.contentMarkdown,
-        attachmentRefs: payload.attachmentRefs,
-      })
+      return { role: item.role, contentMarkdown: payload.contentMarkdown, attachmentRefs: payload.attachmentRefs }
     } catch {
-      continue
+      return undefined
     }
   }
+
+  const history: DecryptedHistoryItem[] = []
+  for (const item of sealed.history) {
+    const row = await openRow(item)
+    if (row) history.push({ ...row, sequence: item.sequence })
+  }
+  const threadOpening = sealed.threadOpening && (await openRow(sealed.threadOpening))
 
   return {
     promptMarkdown: promptPayload.contentMarkdown,
     promptAttachmentRefs: promptPayload.attachmentRefs,
+    ...(threadOpening && { threadOpening }),
     history,
     sealing: {
       streamId,

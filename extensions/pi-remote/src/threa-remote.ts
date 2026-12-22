@@ -55,7 +55,6 @@ import {
   type E2eKeyStoreKind,
   type InvocationInputUpdate,
   type ObservedClaimHandle,
-  type DecryptedHistoryItem,
   type SealedReplyBody,
   type SealingState,
   NO_RESPONSE_SENTINEL,
@@ -2764,7 +2763,8 @@ async function hydrateSealedClaim(
   if (identities.length === 0) return fail("no bot identity key")
   try {
     const opened = await openSealedTurnContext({ sealed, identities, streamId })
-    const historyLines = opened.history.map((item: DecryptedHistoryItem) => `- ${item.role}: ${item.contentMarkdown}`)
+    const rows = [...(opened.threadOpening ? [opened.threadOpening] : []), ...opened.history]
+    const historyLines = rows.map((item) => `- ${item.role}: ${item.contentMarkdown}`)
     const historyText =
       historyLines.length > 0 ? ["Recent Threa stream context (oldest first):", ...historyLines].join("\n") : ""
     return {
@@ -2776,7 +2776,7 @@ async function hydrateSealedClaim(
       sealedHistoryContextText: historyText,
       sealedContextText: historyText,
       sealedSourceAttachmentRefs: opened.promptAttachmentRefs,
-      sealedHistoryAttachmentRefs: opened.history.flatMap((item) => item.attachmentRefs),
+      sealedHistoryAttachmentRefs: rows.flatMap((item) => item.attachmentRefs),
     }
   } catch (error) {
     return fail(scrubSealedError(error))
