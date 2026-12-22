@@ -1,35 +1,35 @@
 import { useEffect, useRef, useState } from "react"
-import { cn } from "@/lib/utils"
+import { SCROLL_FADE_PX } from "@/components/ui/scroll-area"
 import { usePaneCovered } from "./pane-host"
 
-function scrolledUnder(el: HTMLElement): boolean {
+function scrolledUnder(el: HTMLElement): number {
   const rect = el.getBoundingClientRect()
-  if (rect.width === 0) return false
+  if (rect.width === 0) return 0
   let node = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 1)
   const pane = el.closest("[data-panel-tab]")
-  if (pane && node && !pane.contains(node)) return false
+  if (pane && node && !pane.contains(node)) return 0
   while (node && node !== document.body) {
-    if (node.scrollTop > 0) return true
+    if (node.scrollTop > 0) return node.scrollTop
     node = node.parentElement
   }
-  return false
+  return 0
 }
 
 export function ScrollFade() {
   const ref = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(false)
+  const [opacity, setOpacity] = useState(0)
   const covered = usePaneCovered()
 
   useEffect(() => {
     const el = ref.current
     if (!el || covered) {
-      setVisible(false)
+      setOpacity(0)
       return
     }
     let frame = 0
     const check = () => {
       frame = 0
-      setVisible(scrolledUnder(el))
+      setOpacity(Math.min(1, scrolledUnder(el) / SCROLL_FADE_PX))
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(check)
@@ -49,11 +49,8 @@ export function ScrollFade() {
       ref={ref}
       aria-hidden
       data-scroll-fade=""
-      className={cn(
-        "pointer-events-none absolute inset-x-0 top-full z-10 h-10 transition-opacity duration-150",
-        "bg-[linear-gradient(hsl(var(--background))_0%,hsl(var(--background)/0.85)_25%,hsl(var(--background)/0)_100%)]",
-        visible ? "opacity-100" : "opacity-0"
-      )}
+      className="pointer-events-none absolute inset-x-0 top-full z-10 bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)/0))]"
+      style={{ height: SCROLL_FADE_PX, opacity }}
     />
   )
 }
