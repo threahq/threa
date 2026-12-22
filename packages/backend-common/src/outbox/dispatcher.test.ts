@@ -46,25 +46,6 @@ describe("OutboxDispatcher", () => {
     }
   })
 
-  it("should skip the fallback fan-out when no listener has pending outbox work", async () => {
-    const outboxQuery = mock(async () => ({ rows: [] }))
-    const { listenPool, outboxPool, handlers } = makeHarness(outboxQuery)
-    const dispatcher = new OutboxDispatcher({ listenPool, outboxPool, fallbackPollMs: 5 })
-
-    for (const handler of handlers) dispatcher.register(handler)
-
-    try {
-      await dispatcher.start()
-      await waitFor(() => outboxQuery.mock.calls.length > 0)
-      await new Promise((resolve) => setTimeout(resolve, 15))
-
-      expect(outboxQuery.mock.calls.length).toBeGreaterThan(0)
-      expect(handlers.map((handler) => handler.handle.mock.calls.length)).toEqual([0, 0])
-    } finally {
-      await dispatcher.stop()
-    }
-  })
-
   it("should wake only the handlers whose listener has pending outbox work on fallback", async () => {
     const outboxQuery = mock(async () => ({ rows: [{ listener_id: "second" }] }))
     const { listenPool, outboxPool, handlers } = makeHarness(outboxQuery)

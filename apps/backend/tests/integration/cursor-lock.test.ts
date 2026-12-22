@@ -132,7 +132,8 @@ describe("CursorLock", () => {
     })
 
     test("should return false when lock is already held", async () => {
-      await ensureListener(pool, testListenerId, 0n)
+      const eventId = await insertTestEvent()
+      await ensureListener(pool, testListenerId, eventId - 1n)
 
       const futureTime = new Date(Date.now() + 60_000)
       await pool.query(
@@ -198,7 +199,8 @@ describe("CursorLock", () => {
 
   describe("run - backoff check", () => {
     test("should return false when in retry backoff", async () => {
-      await ensureListener(pool, testListenerId, 0n)
+      const eventId = await insertTestEvent()
+      await ensureListener(pool, testListenerId, eventId - 1n)
 
       const futureTime = new Date(Date.now() + 60_000)
       await pool.query(`UPDATE outbox_listeners SET retry_after = $1 WHERE listener_id = $2`, [
@@ -285,15 +287,15 @@ describe("CursorLock", () => {
 
   describe("lock release on errors", () => {
     test("should release lock even when processor throws", async () => {
-      await ensureListener(pool, testListenerId, 0n)
+      const eventId = await insertTestEvent()
+      await ensureListener(pool, testListenerId, eventId - 1n)
 
       const cursorLock = createTestCursorLock()
 
-      try {
-        await cursorLock.run(async () => {
-          throw new Error("Unexpected crash")
-        })
-      } catch {}
+      const run = cursorLock.run(async () => {
+        throw new Error("Unexpected crash")
+      })
+      await expect(run).rejects.toThrow("Unexpected crash")
 
       const state = await getListenerState()
       expect(state!.locked_until).toBeNull()

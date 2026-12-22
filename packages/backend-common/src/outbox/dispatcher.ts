@@ -1,6 +1,5 @@
 import { Pool, PoolClient } from "pg"
-import { sql } from "../db/index"
-import { withSystemScope } from "../db/db-scope"
+import { findClaimableListeners } from "./cursor-lock"
 import { OUTBOX_CHANNEL } from "./repository"
 import { logger } from "../logger"
 
@@ -198,32 +197,17 @@ export class OutboxDispatcher {
     if (!this.running) return
 
     try {
-      const listenerIds = await this.listenersWithPendingWork()
-      if (this.running) this.notifyHandlers(listenerIds)
+      const claimable = await findClaimableListeners(
+        this.outboxPool,
+        this.handlers.map((handler) => handler.listenerId)
+      )
+      if (this.running) this.notifyHandlers(claimable)
     } catch (err) {
       logger.warn({ err }, "Outbox fallback poll failed")
       if (this.running) this.notifyHandlers()
     } finally {
       if (this.running) this.startFallbackPoll()
     }
-  }
-
-  private async listenersWithPendingWork(): Promise<Set<string>> {
-    const listenerIds = this.handlers.map((handler) => handler.listenerId)
-    const result = await withSystemScope(() =>
-      this.outboxPool.query<{ listener_id: string }>(sql`
-        SELECT l.listener_id
-        FROM outbox_listeners l
-        WHERE l.listener_id = ANY(${listenerIds}::text[])
-          AND (l.locked_until IS NULL OR l.locked_until <= NOW())
-          AND (l.retry_after IS NULL OR l.retry_after <= NOW())
-          AND (
-            l.processed_ids <> '{}'::jsonb
-            OR l.last_processed_id < (SELECT COALESCE(MAX(id), 0) FROM outbox)
-          )
-      `)
-    )
-    return new Set(result.rows.map((row) => row.listener_id))
   }
 
   private notifyHandlers(listenerIds?: ReadonlySet<string>): void {

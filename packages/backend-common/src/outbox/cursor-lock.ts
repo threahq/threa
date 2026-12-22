@@ -1,4 +1,5 @@
 import { Pool } from "pg"
+import { composeSql } from "../db/compose"
 import { sql, withClient } from "../db/index"
 import { withSystemScope } from "../db/db-scope"
 import { opaqueToken } from "../id"
@@ -35,16 +36,10 @@ interface ListenerLockRow {
   lock_run_id: string | null
 }
 
-interface ListenerRunState {
-  retry_after: Date | null
-  retry_count: number
-  last_error: string | null
-  has_pending: boolean
-}
-
 const DEFAULT_GAP_WINDOW_MS = 1000
 const DEFAULT_GAP_CEILING_MS = 60_000
 const CLOCK_SKEW_PAD_MS = 1000
+const LOCK_EXPIRY_PAD_MS = 100
 
 export interface CompactState {
   cursor: bigint
@@ -127,6 +122,31 @@ export function hasUnfilledGaps(cursor: bigint, processedIds: ProcessedIdsMap, n
   return false
 }
 
+function isClaimable(now: Date) {
+  return sql`(
+    (locked_until IS NULL OR locked_until < ${new Date(now.getTime() + LOCK_EXPIRY_PAD_MS)})
+    AND (retry_after IS NULL OR retry_after <= ${now})
+    AND EXISTS (
+      SELECT 1
+      FROM outbox
+      WHERE outbox.id > outbox_listeners.last_processed_id
+        AND NOT outbox_listeners.processed_ids ? outbox.id::text
+    )
+  )`
+}
+
+export async function findClaimableListeners(pool: Pool, listenerIds: string[]): Promise<Set<string>> {
+  const result = await withSystemScope(() =>
+    pool.query<{ listener_id: string }>(composeSql`
+      SELECT listener_id
+      FROM outbox_listeners
+      WHERE listener_id = ANY(${listenerIds}::text[])
+        AND ${isClaimable(new Date())}
+    `)
+  )
+  return new Set(result.rows.map((row) => row.listener_id))
+}
+
 export class CursorLock {
   readonly batchSize: number
 
@@ -167,11 +187,6 @@ export class CursorLock {
   ): Promise<boolean> {
     const now = getNow()
 
-    const runState = await this.loadRunState(now)
-    if (!runState.ready) {
-      return false
-    }
-
     const lockResult = await this.tryClaimLock(now)
     if (!lockResult) {
       return false
@@ -206,7 +221,6 @@ export class CursorLock {
           }
 
           case "no_events": {
-            if (runState.hasRetryState) await this.resetRetryState(getNow())
             continueProcessing = false
             break
           }
@@ -298,50 +312,18 @@ export class CursorLock {
     return result.rows[0]?.oldest ?? null
   }
 
-  private async loadRunState(now: Date): Promise<{ ready: boolean; hasRetryState: boolean }> {
-    const result = await this.pool.query<ListenerRunState>(sql`
-      SELECT
-        retry_after,
-        retry_count,
-        last_error,
-        (
-          processed_ids <> '{}'::jsonb
-          OR EXISTS (SELECT 1 FROM outbox o WHERE o.id > outbox_listeners.last_processed_id)
-        ) AS has_pending
-      FROM outbox_listeners
-      WHERE listener_id = ${this.listenerId}
-    `)
-
-    if (result.rows.length === 0) {
-      return { ready: false, hasRetryState: false }
-    }
-
-    const row = result.rows[0]
-    const hasRetryState = row.retry_count > 0 || row.retry_after !== null || row.last_error !== null
-    if (row.retry_after !== null && now < row.retry_after) {
-      return { ready: false, hasRetryState: false }
-    }
-    if (!row.has_pending && !hasRetryState) {
-      return { ready: false, hasRetryState: false }
-    }
-    return { ready: true, hasRetryState }
-  }
-
   private async tryClaimLock(now: Date): Promise<{ cursor: bigint; processedIds: ProcessedIdsMap } | null> {
     this.runId = opaqueToken()
     const lockedUntil = new Date(now.getTime() + this.lockDurationMs)
 
-    const clockDriftPadMs = 100
-
-    const result = await this.pool.query<ListenerLockRow>(sql`
+    const result = await this.pool.query<ListenerLockRow>(composeSql`
       UPDATE outbox_listeners
       SET
         locked_until = ${lockedUntil},
         lock_run_id = ${this.runId},
         updated_at = ${now}
       WHERE listener_id = ${this.listenerId}
-        AND (locked_until IS NULL OR locked_until < ${new Date(now.getTime() + clockDriftPadMs)})
-        AND (retry_after IS NULL OR retry_after <= ${now})
+        AND ${isClaimable(now)}
       RETURNING
         listener_id,
         last_processed_id,
@@ -423,19 +405,6 @@ export class CursorLock {
         last_error = NULL,
         updated_at = ${now}
       WHERE listener_id = ${this.listenerId}
-    `)
-  }
-
-  private async resetRetryState(now: Date): Promise<void> {
-    await this.pool.query(sql`
-      UPDATE outbox_listeners
-      SET
-        retry_count = 0,
-        retry_after = NULL,
-        last_error = NULL,
-        updated_at = ${now}
-      WHERE listener_id = ${this.listenerId}
-        AND (retry_count > 0 OR retry_after IS NOT NULL OR last_error IS NOT NULL)
     `)
   }
 
