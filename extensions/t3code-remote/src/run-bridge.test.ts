@@ -545,6 +545,45 @@ describe("T3TurnRunner", () => {
     expect(session.replies.at(-1)).toEqual({ invocationId: "binv_2", text: "Docs updated." })
   })
 
+  test("should reply in full when two neighbouring items are too long to share a page", async () => {
+    const { t3, session, runner } = setup()
+    const output = "o".repeat(9000)
+    const answer = "a".repeat(9000)
+    t3.script("run_1", [
+      {
+        status: "running",
+        items: [item(1, "user_message", { text: "Fix it" }), item(2, "assistant_message", { text: output })],
+      },
+      { status: "completed", items: [item(3, "assistant_message", { text: answer })] },
+    ])
+    await runner.deliverTurn(turn())
+    await session.settled()
+
+    expect(session.replies).toEqual([{ invocationId: "binv_1", text: answer }])
+  })
+
+  test("should reply in full when a new thread's activity outgrows a page behind its first message", async () => {
+    const { t3, session, runner } = setup()
+    const answer = "a".repeat(9000)
+    t3.script("run_1", [
+      {
+        status: "running",
+        items: [item(0, "user_message", { text: "Fix it" }), item(1, "command_execution", { status: "running" })],
+      },
+      {
+        status: "completed",
+        items: [
+          item(2, "command_execution", { text: "o".repeat(9000) }),
+          item(3, "assistant_message", { text: answer }),
+        ],
+      },
+    ])
+    await runner.deliverTurn(turn())
+    await session.settled()
+
+    expect(session.replies).toEqual([{ invocationId: "binv_1", text: answer }])
+  })
+
   test("forks the scratchpad's thread for a thread under the scratchpad", async () => {
     const { t3, session, saved, runner } = setup({ state: { threads: { stream_root: "thread_root" } } })
     t3.script("run_1", [{ status: "completed", items: [item(1, "assistant_message", { text: "On it" })] }])
