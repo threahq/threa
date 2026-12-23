@@ -54,7 +54,7 @@ export function startLogPath(runtimeSessionId: string): string {
   return join(dirname(inventoryPath()), "starts", `${runtimeSessionId}.log`)
 }
 
-export function launchDetached(args: string[], logPath: string): void {
+export function launchDetached(args: string[], logPath: string, onFailure: () => void): void {
   mkdirSync(dirname(logPath), { recursive: true, mode: 0o700 })
   const logFd = openSync(logPath, "a", 0o600)
   try {
@@ -63,6 +63,10 @@ export function launchDetached(args: string[], logPath: string): void {
       try {
         appendFileSync(logPath, `harnessd: launching the session failed: ${error.message}\n`)
       } catch {}
+      onFailure()
+    })
+    child.on("exit", (code) => {
+      if (code !== 0) onFailure()
     })
     child.unref()
   } finally {
@@ -105,7 +109,7 @@ export function starterRuntimes(
 
 export interface HarnessStarterDeps {
   client: (target: ThreaTarget) => SessionStarterClient
-  launch: (args: string[], logPath: string) => void
+  launch: (args: string[], logPath: string, onFailure: () => void) => void
   resolvePane: (agent: ManagedAgent) => ManagedAgentPane
   capture: (paneId: string) => string
   killWindow: (windowId: string) => void
@@ -159,7 +163,8 @@ export function createHarnessStarter(runtime: StarterRuntime, tmux: string, deps
   }
   const offeredModels = () => deps.models(runtime.runtime).filter((model) => model.value !== RUNTIME_OWN_CHOICE)
   const sessionKeys = deps.sessionKeys(runtime)
-  return createSessionStarter({
+  const failedStarts = new Set<string>()
+  const starter = createSessionStarter({
     ...(sessionKeys ? { sessionKeys } : {}),
     client: deps.client(runtime.target),
     instanceId: starterInstanceId(runtime.runtimeKind),
@@ -215,15 +220,22 @@ export function createHarnessStarter(runtime: StarterRuntime, tmux: string, deps
       })
       mkdirSync(scratchRoot(), { recursive: true })
       mkdirSync(cwd)
-      deps.launch([harnessdEntrypoint(), ...command.slice(1)], startLogPath(session.runtimeSessionId))
+      deps.launch([harnessdEntrypoint(), ...command.slice(1)], startLogPath(session.runtimeSessionId), () => {
+        failedStarts.add(session.runtimeSessionId)
+        void starter.check()
+      })
     },
+    startFailed: (session) =>
+      failedStarts.has(session.runtimeSessionId) || recordedSession(session)?.status === "error",
     lastErrorLines: (session) => {
       const row = recordedSession(session)
       const pane = row ? livePane(row) : undefined
-      if (pane) return deps.capture(pane.paneId)
+      const error = row?.status === "error" ? row.lastOutput : undefined
+      if (pane) return [deps.capture(pane.paneId).trimEnd(), error].filter(Boolean).join("\n\n")
       return row?.lastOutput || lastLogLines(startLogPath(session.runtimeSessionId), FAILURE_LOG_LINES)
     },
     giveUp: (session) => {
+      failedStarts.delete(session.runtimeSessionId)
       const row = recordedSession(session)
       if (!row) return
       const pane = livePane(row)
@@ -231,6 +243,7 @@ export function createHarnessStarter(runtime: StarterRuntime, tmux: string, deps
       upsertAgent({ ...row, status: "stopped", updatedAt: now() })
     },
   })
+  return starter
 }
 
 export function createHarnessStarters(

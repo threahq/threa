@@ -621,6 +621,59 @@ describe("a session that does not come up", () => {
     })
   })
 
+  test("should report a blocked start as soon as its process exits, with the pane and the reason", async () => {
+    const session = startable()
+    const run = harness([session])
+    let exitWithError = () => {}
+    run.deps.launch = (_args, _logPath, onFailure) => {
+      exitWithError = onFailure
+    }
+    const starter = run.starter()
+    await starter.check()
+    const [recorded] = readInventory()
+    upsertAgent({ ...recorded!, status: "error", lastOutput: "Claude Code is waiting at a prompt" })
+    run.panes.set(session.runtimeSessionId, {
+      sessionName: "agents",
+      windowName: recorded!.name,
+      windowId: "@9",
+      paneId: "%9",
+      panePid: 4242,
+      cwd: recorded!.worktree!,
+      startCommand: "claude",
+    })
+    exitWithError()
+    await starter.check()
+
+    expect({
+      messages: run.reports.map((report) => report.message),
+      killed: run.killed,
+      status: readInventory().map((row) => row.status),
+    }).toEqual({
+      messages: [
+        "The session failed to start.\n\n```\npane %9: Error: channel could not link\n\nClaude Code is waiting at a prompt\n```",
+      ],
+      killed: ["@9"],
+      status: ["stopped"],
+    })
+  })
+
+  test("should report a start whose process died before recording why, with the tail of the spawn log", async () => {
+    const run = harness([startable()])
+    run.deps.launch = (_args, logPath, onFailure) => {
+      mkdirSync(dirname(logPath), { recursive: true })
+      writeFileSync(logPath, "error: unknown option\n")
+      setTimeout(onFailure, 0)
+    }
+    const starter = run.starter()
+    await starter.check()
+    await Bun.sleep(1)
+    await starter.check()
+
+    expect(run.reports.map((report) => report.message)).toEqual([
+      "The session failed to start.\n\n```\nerror: unknown option\n```",
+    ])
+  })
+
   test("should report a start that failed outright once, with the tail of the spawn log", async () => {
     const session = startable()
     const run = harness([session])

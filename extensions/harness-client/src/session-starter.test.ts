@@ -310,6 +310,21 @@ describe("createSessionStarter", () => {
     })
   })
 
+  test("should report a start its supervisor already knows failed without waiting for the timeout", async () => {
+    let failed = false
+    const run = setup({ startFailed: () => failed })
+    run.setStartable([SESSION])
+    await run.starter.check()
+    await run.starter.check()
+    expect(run.reports).toEqual([])
+    failed = true
+    await run.starter.check()
+    expect({ messages: run.reports.map((report) => report.message), givenUp: run.givenUp }).toEqual({
+      messages: ["The session failed to start.\n\n```\nboom: config missing\n```"],
+      givenUp: [SESSION.runtimeSessionId],
+    })
+  })
+
   test("should report a refused start immediately and give it up", async () => {
     const { starter, reports, givenUp, setStartable } = setup({
       start: () => {

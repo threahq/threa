@@ -43,6 +43,7 @@ export interface SessionStarterOptions {
   startedAt(session: StartableSession): number | undefined
   /** Records `startedAt` durably, then starts the session's process. Throws when the start is refused. */
   start(session: StartableSession, startedAt: number): void | Promise<void>
+  startFailed?(session: StartableSession): boolean
   /** The last lines the session's process logged as errors, for the failure notice. */
   lastErrorLines(session: StartableSession): string | undefined
   /** Stops whatever `start` began and removes its record. */
@@ -216,6 +217,7 @@ export function createSessionStarter(options: SessionStarterOptions): SessionSta
       }
       return
     }
+    if (options.startFailed?.(session)) return fail(session, "The session failed to start.")
     if (clock.now() - startedAt < SESSION_START_TIMEOUT_MS) return
     await fail(session, `The session did not come up within ${SESSION_START_TIMEOUT_MS / 60_000} minutes.`)
   }

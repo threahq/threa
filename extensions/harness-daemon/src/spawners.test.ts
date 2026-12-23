@@ -19,6 +19,7 @@ import {
   sessionThreaCredentials,
   stopHookPaths,
   writeChannelMcpConfig,
+  RuntimeSpawnError,
 } from "./spawners"
 import * as claudeBoot from "./claude-boot"
 import { parseClaudeLaunch, parsePiLaunch } from "./discovery"
@@ -549,6 +550,28 @@ test("should launch a linked Claude session on Threa's ids pinned to its scratch
     scratchpadUrl: `https://threa.test/w/ws_1/s/${LINKED.rootStreamId}`,
     ids: { instanceId: LINKED.instanceId, runtimeSessionId: LINKED.runtimeSessionId },
   })
+})
+
+test("should fail a linked Claude start that is blocked at a prompt, keeping its window on record", async () => {
+  const stub = stubLinkedLaunch("claude", { baseUrl: "https://threa.test", workspaceId: "ws_1", apiKey: "claude-key" })
+  spyOn(claudeBoot, "acceptClaudeBootPrompts").mockResolvedValue({
+    settled: false,
+    state: "blocked",
+    lastCapture: "New prompt\n❯ No, exit\n  Yes, continue",
+  })
+  try {
+    const error = await new ClaudeRuntimeSpawner()
+      .spawn({ runtime: "claude", name: "scratch-a1b2c3d4e5", cwd: stub.folder, tmux: "agents", linked: LINKED })
+      .catch((cause) => cause)
+    expect(error).toBeInstanceOf(RuntimeSpawnError)
+    expect({ message: String(error), window: error.partial.tmuxWindowId, url: error.partial.scratchpadUrl }).toEqual({
+      message: expect.stringContaining("❯ No, exit"),
+      window: "@7",
+      url: `https://threa.test/w/ws_1/s/${LINKED.rootStreamId}`,
+    })
+  } finally {
+    mock.restore()
+  }
 })
 
 const PI_CONFIG = { baseUrl: "https://threa.test", workspaceId: "ws_1", apiKey: "pi-key", defaultLabel: "coding" }

@@ -4,7 +4,7 @@ import type { CommandClaim } from "@threahq/harness-client"
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 import { homedir, hostname } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
-import { acceptClaudeBootPrompts, warnIfBlocked } from "./claude-boot"
+import { acceptClaudeBootPrompts, blockedPromptSummary, warnIfBlocked } from "./claude-boot"
 import { defaultClaudeDiskDeps, resumableClaudeTranscript } from "./claude-registry"
 import { die } from "./errors"
 import { failureExcerpt, postThrea, type ThreaTarget } from "./threa-http"
@@ -794,6 +794,7 @@ export class ClaudeRuntimeSpawner extends RuntimeSpawner {
       } else if (options.linked) {
         const target = requireThreadSessionTarget(config, "start the session Threa linked")
         scratchpadUrl = `${target.baseUrl}/w/${target.workspaceId}/s/${options.linked.rootStreamId}`
+        partial.scratchpadUrl = scratchpadUrl
       } else {
         scratchpadUrl = await this.prelinkScratchpad(worktree, identity, config)
         if (scratchpadUrl) {
@@ -838,7 +839,15 @@ export class ClaudeRuntimeSpawner extends RuntimeSpawner {
       Object.assign(partial, { tmuxWindow: window, tmuxWindowId: windowId, tmuxPaneId: paneId })
       console.log(`harnessd: launched Claude Code in tmux ${session}:${window} (${windowId})`)
 
-      if (!options.noAutoAccept) warnIfBlocked(await acceptClaudeBootPrompts(paneId))
+      if (!options.noAutoAccept) {
+        const boot = warnIfBlocked(await acceptClaudeBootPrompts(paneId))
+        if (options.linked && boot.state === "blocked") {
+          die(`Claude Code is waiting at a prompt harnessd does not answer: ${blockedPromptSummary(boot.lastCapture)}`)
+        }
+        if (options.linked && boot.state === "exited") {
+          die(`Claude Code exited while it was starting.\n${boot.lastCapture.trim()}`.trim())
+        }
+      }
 
       const outputText = capturePane(paneId)
       return {
