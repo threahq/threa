@@ -96,6 +96,7 @@ const WAIT_TIMEOUT_MS = 2000
 const MAX_CARD_WAIT_MS = 30_000
 const MAX_CONSECUTIVE_POLL_FAILURES = 150
 const READ_PAGE_LIMIT = 100
+const RECENT_RUNS_LIMIT = 10
 const MAX_CHARS_PER_ITEM = 8000
 const IMAGE_MIME_TYPES = new Set(["image/gif", "image/jpeg", "image/png", "image/webp"])
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -648,7 +649,11 @@ export class T3TurnRunner {
     if (await this.isEncrypted(streamId)) throw new Error("Attaching is unsupported for encrypted scratchpads.")
     const generation = this.generation
     await this.unaccountedRuns(threadId)
-    const { thread, recentRuns } = await this.readActivity(threadId, undefined, 1)
+    const { thread, recentRuns } = await this.client.call("t3_thread_read", {
+      threadId,
+      limit: 1,
+      runLimit: RECENT_RUNS_LIMIT,
+    })
     const candidates = [
       ...new Set([
         thread.activeRunId,
@@ -1510,13 +1515,23 @@ export class T3TurnRunner {
         if (position === undefined && items.length > 0)
           throw new Error("T3 Code activity disappeared while reading; retrying from the saved item.")
       }
-      const page = await this.client.call("t3_thread_read", {
-        threadId,
-        view: "activity",
-        limit: READ_PAGE_LIMIT,
-        maxCharsPerItem,
-        ...(position === undefined || position === 0 ? {} : { afterPosition: position - 1 }),
-      })
+      const readPage = (maxChars: number) =>
+        this.client.call("t3_thread_read", {
+          threadId,
+          view: "activity",
+          limit: READ_PAGE_LIMIT,
+          maxCharsPerItem: maxChars,
+          runLimit: RECENT_RUNS_LIMIT,
+          afterPosition: (position ?? 0) - 1,
+        })
+      let maxChars = maxCharsPerItem
+      let page = await readPage(maxChars)
+      const anchorFilledPage = () => position !== undefined && page.items.length === 1 && page.hasMore
+      while (anchorFilledPage() && maxChars > 1) {
+        maxChars = Math.floor(maxChars / 2)
+        page = await readPage(maxChars)
+      }
+      if (anchorFilledPage()) throw new Error("T3 Code reports more activity but returns none past the saved item.")
       if (position !== undefined && (page.items[0]?.itemId !== anchor!.itemId || page.items[0]?.position !== position))
         throw new Error("T3 Code activity moved while reading; retrying from the saved item.")
       items.push(...(items.length === 0 || position === undefined ? page.items : page.items.slice(1)))

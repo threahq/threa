@@ -17,6 +17,8 @@ import {
   type ThreadItem,
 } from "./t3-client"
 
+const T3_PAGE_TEXT_BUDGET = 12_000
+
 interface ScriptStep {
   status: string
   items?: ThreadItem[]
@@ -200,10 +202,10 @@ export function fakeT3() {
       const recentRuns = (threadRuns.get(args.threadId) ?? [])
         .map((runId, index) => ({ runId, ordinal: index + 1, status: runStatus(args.threadId, runId) }))
         .reverse()
-        .slice(0, 10)
+        .slice(0, args.runLimit ?? (args.afterPosition === undefined ? 10 : 0))
       if (args.itemId !== undefined) {
-        const text = continuations.get(args.itemId) ?? ""
         const found = (items.get(args.threadId) ?? []).find((candidate) => candidate.itemId === args.itemId)!
+        const text = continuations.get(args.itemId) ?? found?.text ?? ""
         return {
           thread,
           recentRuns,
@@ -222,13 +224,22 @@ export function fakeT3() {
       const after = args.afterPosition ?? -1
       const limit = args.limit ?? 100
       const visible = (items.get(args.threadId) ?? []).filter((candidate) => candidate.position > after)
-      const page = visible.slice(0, limit)
+      const page: ThreadItem[] = []
+      let pageChars = 0
+      const newestFirst = args.afterPosition === undefined
+      for (const candidate of (newestFirst ? visible.toReversed() : visible).slice(0, limit)) {
+        const text = candidate.text?.slice(0, args.maxCharsPerItem) ?? null
+        pageChars += text?.length ?? 0
+        if (page.length > 0 && pageChars > T3_PAGE_TEXT_BUDGET) break
+        const cut = text !== null && text.length < candidate.text!.length
+        page[newestFirst ? "unshift" : "push"](cut ? { ...candidate, text, nextTextOffset: text.length } : candidate)
+      }
       return {
         thread,
         recentRuns,
         items: page,
         nextPosition: page.at(-1)?.position ?? null,
-        hasMore: visible.length > limit,
+        hasMore: !newestFirst && visible.length > page.length,
       }
     },
     t3_thread_interrupt: () => ({ status: "interrupt_requested" }),

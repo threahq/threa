@@ -114,6 +114,7 @@ export interface T3Tools {
       view?: "activity"
       afterPosition?: number
       limit?: number
+      runLimit?: number
       maxCharsPerItem?: number
       itemId?: string
       textOffset?: number

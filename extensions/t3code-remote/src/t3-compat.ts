@@ -61,7 +61,16 @@ export const T3_CONTRACT: Record<T3ToolName, { args: readonly string[]; result?:
     result: ["runId", ...under("status=", [...RUN_STATUSES, "idle"]), "timedOut"],
   },
   t3_thread_read: {
-    args: ["threadId", "view=activity", "afterPosition", "limit", "maxCharsPerItem", "itemId", "textOffset"],
+    args: [
+      "threadId",
+      "view=activity",
+      "afterPosition",
+      "limit",
+      "runLimit",
+      "maxCharsPerItem",
+      "itemId",
+      "textOffset",
+    ],
     result: [
       ...under("thread.", [
         "threadId",
