@@ -17,7 +17,7 @@ const BOT_RUNTIME_KIND_CONFIGS: Record<BotRuntimeKind, BotRuntimeKindConfig> = {
   hermes: {
     sessionLinking: "required",
     missingSessionLinkNotice: (botName) =>
-      `**${botName} is not linked to this scratchpad.** Link a scratchpad from the Hermes connector to give it a session.`,
+      `**${botName} is not linked to this scratchpad.** Start the Hermes connector (\`threa-hermes\`), then send your message again.`,
   },
   openclaw: { sessionLinking: "none" },
   "claude-code-channel": {

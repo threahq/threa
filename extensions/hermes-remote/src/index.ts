@@ -1,8 +1,9 @@
 import { mkdirSync } from "node:fs"
 import { hostname } from "node:os"
-import { readConfigFile, wireLifecycle } from "@threahq/remote-session"
+import { readConfigFile, wireLifecycle, type ShutdownOptions } from "@threahq/remote-session"
 import { createHermesConnector } from "./connector"
 import { installFromEnv, loadHermesConfig, writeCliConfig } from "./config"
+import { createHermesSessions } from "./sessions"
 
 async function main(): Promise<void> {
   const install = installFromEnv(process.env)
@@ -31,11 +32,13 @@ async function main(): Promise<void> {
     instanceId: config.instanceId,
   })
 
-  const connector = createHermesConnector(config, {
-    log: (message) => process.stderr.write(`${logPrefix} ${message}\n`),
-  })
-  wireLifecycle(connector, process, { logPrefix })
-  await connector.start()
+  const log = (message: string) => void process.stderr.write(`${logPrefix} ${message}\n`)
+  const parts = [createHermesConnector(config, { log }), createHermesSessions(config, { log })]
+  const shutdown = async (options?: ShutdownOptions) => {
+    await Promise.all(parts.map((part) => part.shutdown(options)))
+  }
+  wireLifecycle({ shutdown }, process, { logPrefix })
+  await Promise.all(parts.map((part) => part.start()))
 }
 
 if (import.meta.main) {

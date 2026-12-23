@@ -11,6 +11,8 @@ const MODEL_OPTIONS_TIMEOUT_MS = 60_000
 export interface HermesSessionControl extends SessionControlActuator {
   /** Load the model picker's options; rejects when they could not be loaded. */
   loadOptions(): Promise<void>
+  /** Lock a scratchpad's conversation to the model named exactly `provider::model`; throws when it can't. */
+  startOn(pick: string, rootStreamId: string): Promise<void>
   /** Give a freshly forked thread conversation the model its source was locked to. */
   inheritModel(sourceId: string, forkId: string): Promise<void>
 }
@@ -41,6 +43,21 @@ export function suggestionsFrom(options: ModelOptions): ModelSuggestionInfo[] {
     const provider = names.get(choice.provider) ?? choice.provider
     return { value: label(choice), label: choice.model, description: provider, provider }
   })
+}
+
+export function loadModelOptions(client: HermesRunsClient): Promise<ModelOptions> {
+  return client.listModelOptions(AbortSignal.timeout(MODEL_OPTIONS_TIMEOUT_MS))
+}
+
+/** What a session can start on: every model, and the one the gateway uses when none is picked. */
+export function startCapabilities(options: ModelOptions): Record<string, unknown> {
+  const modelSuggestions = suggestionsFrom(options)
+  const { provider, model } = options
+  const startModel = provider && model ? label({ provider, model }) : undefined
+  return {
+    modelSuggestions,
+    ...(modelSuggestions.some((suggestion) => suggestion.value === startModel) ? { startModel } : {}),
+  }
 }
 
 export function createHermesSessionControl(
@@ -154,8 +171,14 @@ export function createHermesSessionControl(
       const failure = await lockModel(forkId, lockedModel)
       if (failure) log(`thread conversation ${forkId} runs on the gateway default model: ${failure}`)
     },
+    startOn: async (pick, rootStreamId) => {
+      const choice = choicesOf(await loadModelOptions(client)).find((candidate) => label(candidate) === pick)
+      if (!choice) throw new Error(`Hermes does not offer the picked model ${pick}.`)
+      const failure = await lockModel(runner.conversationFor(rootStreamId), choice)
+      if (failure) throw new Error(failure)
+    },
     loadOptions: async () => {
-      suggestions = suggestionsFrom(await client.listModelOptions(AbortSignal.timeout(MODEL_OPTIONS_TIMEOUT_MS)))
+      suggestions = suggestionsFrom(await loadModelOptions(client))
     },
     runCommand: async (name, args, context) => {
       switch (name) {
@@ -172,6 +195,6 @@ export function createHermesSessionControl(
   }
 }
 
-function errorText(error: unknown): string {
+export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }

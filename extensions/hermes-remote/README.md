@@ -34,11 +34,26 @@ environment variables win.
 - `~/.threa/hermes-remote/work`: the connector's working directory, where reply attachments are resolved from.
 - `~/.threa/hermes-remote/threa-cli.json`: a `ThreaConfig` (0600) for the `threa` MCP server on the Hermes side, so
   Hermes speaks to the same workspace as the same bot. Point that server's `THREA_CONFIG` at this file.
+- `~/.threa/hermes-remote/sessions/`: one directory per session started from Threa, holding its record. See
+  [New scratchpads](#new-scratchpads).
+- `~/.threa/hermes-remote/conversations/`: which Hermes conversation each of those scratchpads is on.
 - `~/.threa/e2e-keys/`: the fall-back home for this install's end-to-end key when you ask for the file store rather
   than the OS keychain. See [Encrypted scratchpads](#encrypted-scratchpads).
 
 Hermes' `MEDIA: <path>` output lines are rewritten to `THREA_ATTACH: <path>`, so the SDK uploads them as attachments;
 an output of exactly `THREA_NO_RESPONSE` closes the turn silently.
+
+## New scratchpads
+
+Besides the scratchpad it links for itself, the connector answers new ones. While it runs, the bot can be picked as the
+agent of a new scratchpad, on any model the gateway offers, and the first message starts a session there. Each
+scratchpad is its own Hermes conversation, and everything below applies to it the way it does to the first one.
+
+Started sessions run inside the connector's process, so restarting it brings them back. Archiving a scratchpad closes
+its session and restoring it opens the session again on the same conversation. A session Threa no longer has is removed
+along with its directory; the conversation itself stays in Hermes.
+
+If a session can't start, because the gateway is down or no longer offers the picked model, the scratchpad says so.
 
 ## Commands and approvals
 

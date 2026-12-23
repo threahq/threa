@@ -102,6 +102,8 @@ describe("hermesInstall", () => {
         configDir: "/home/u/.threa/hermes-muse",
         configPath: "/home/u/.threa/hermes-muse/config.json",
         workDir: "/home/u/.threa/hermes-muse/work",
+        conversationsPath: "/home/u/.threa/hermes-muse/work/conversations.json",
+        sessionsDir: "/home/u/.threa/hermes-muse/sessions",
         logDir: "/home/u/.threa/hermes-muse/log",
         cliConfigPath: "/home/u/.threa/hermes-muse/threa-cli.json",
         hermesHome: "/home/u/.hermes/profiles/muse",

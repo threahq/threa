@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs"
-import { join } from "node:path"
-import { RemoteSession, ThreaClient, writeFileAtomic, type ShutdownOptions } from "@threahq/remote-session"
+import {
+  RemoteSession,
+  StartedSessionClient,
+  ThreaClient,
+  writeFileAtomic,
+  type ShutdownOptions,
+} from "@threahq/remote-session"
 import type { HermesRemoteConfig } from "./config"
 import { HermesRunsClient, type FetchLike } from "./hermes-client"
 import { HERMES_RUNTIME, HermesTurnRunner, type ConversationStore } from "./run-bridge"
@@ -40,10 +45,20 @@ export function createFileConversationStore(path: string): ConversationStore {
 export interface HermesConnectorOptions {
   fetch?: FetchLike
   log?: (message: string) => void
+  /** Set for a session Threa started, which its host closes and opens again instead of leaving it linked. */
+  started?: {
+    /** Threa ended the link: the session never comes back. */
+    onLinkGone: () => void
+    onArchived: () => void
+  }
+  /** Override the archive→restore grace window (tests). */
+  archiveGraceMs?: number
 }
 
 export interface HermesConnector {
   session: RemoteSession
+  /** Locks a scratchpad's conversation to one of the gateway's models, named exactly; throws when it can't. */
+  startOn(model: string, rootStreamId: string): Promise<void>
   start(): Promise<void>
   shutdown(options?: ShutdownOptions): Promise<void>
 }
@@ -53,7 +68,8 @@ export function createHermesConnector(
   options: HermesConnectorOptions = {}
 ): HermesConnector {
   const log = options.log ?? (() => {})
-  const client = new ThreaClient(config)
+  const { started } = options
+  const client = started ? new StartedSessionClient(config, started.onLinkGone) : new ThreaClient(config)
   const hermes = new HermesRunsClient({
     baseUrl: config.hermes.apiUrl,
     apiKey: config.hermes.apiKey,
@@ -73,7 +89,7 @@ export function createHermesConnector(
       requestDecision: (input, opts) => session.requestDecision(input, opts),
     },
     sessionKeyFor: (rootStreamId) => `threa:${config.workspaceId}:${rootStreamId}`,
-    conversationStore: createFileConversationStore(join(config.install.workDir, "conversations.json")),
+    conversationStore: createFileConversationStore(config.install.conversationsPath),
     onForked: (sourceId, forkId) => sessionControl.inheritModel(sourceId, forkId),
     log,
   })
@@ -83,13 +99,19 @@ export function createHermesConnector(
   session = new RemoteSession({
     config,
     client,
-    delegate: { deliverTurn: (turn) => runner.deliverTurn(turn), sessionControl },
+    delegate: {
+      deliverTurn: (turn) => runner.deliverTurn(turn),
+      sessionControl,
+      ...(started ? { onArchived: started.onArchived, onLinkRefusedArchived: started.onArchived } : {}),
+    },
     runtime: HERMES_RUNTIME,
     log,
+    archiveGraceMs: options.archiveGraceMs,
   })
 
   return {
     session,
+    startOn: sessionControl.startOn,
     start: () => session.start(),
     shutdown: async (shutdownOptions?: ShutdownOptions) => {
       runner.shutdown()
