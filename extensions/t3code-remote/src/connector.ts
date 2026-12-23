@@ -3,15 +3,15 @@ import { join } from "node:path"
 import { BotSupervisorTransport, heldPresenceBody, spawnRuntimesResolver } from "@threahq/harness-client"
 import {
   RemoteSession,
-  ThreaApiError,
+  StartedSessionClient,
   ThreaClient,
+  readJsonFile,
   writeFileAtomic,
   type RuntimePresenceReport,
-  type RuntimeSessionLink,
   type ShutdownOptions,
 } from "@threahq/remote-session"
 import { T3Auth, type FetchLike } from "./auth"
-import { modelSelectionOf, readJsonFile, THREAD_STATE_FILE, type T3Install, type T3RemoteConfig } from "./config"
+import { modelSelectionOf, THREAD_STATE_FILE, type T3Install, type T3RemoteConfig } from "./config"
 import { DormantLink } from "./dormant-link"
 import { Hibernation, hibernationDir, systemctlUser, unitHibernation } from "./hibernation"
 import { T3CODE_RUNTIME, T3TurnRunner, type PendingSpawn, type ThreadStore } from "./run-bridge"
@@ -162,26 +162,6 @@ export function closableThreadStore(store: ThreadStore): ThreadStore & { close()
     close: () => {
       closed = true
     },
-  }
-}
-
-class StartedSessionClient extends ThreaClient {
-  constructor(
-    config: T3RemoteConfig,
-    private readonly onLinkGone: () => void
-  ) {
-    super(config)
-  }
-
-  override async createSession(body: Record<string, unknown>): Promise<RuntimeSessionLink> {
-    try {
-      return await super.createSession(body)
-    } catch (error) {
-      if (error instanceof ThreaApiError && error.status === 409 && error.code === "RUNTIME_SESSION_NOT_FOUND") {
-        this.onLinkGone()
-      }
-      throw error
-    }
   }
 }
 

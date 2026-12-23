@@ -55,6 +55,7 @@ export {
   deriveStableId,
   defaultDisplayName,
   sessionKeySettings,
+  str,
   type ConnectorIdentity,
   type LoadConfigInput,
   type LoadConfigResult,
@@ -62,7 +63,17 @@ export {
   type RemoteSessionConfig,
   type TraceMode,
 } from "./identity"
-export { readConfigFile, writeFileAtomic } from "./config-file"
+export { readConfigFile, readJsonFile, writeFileAtomic } from "./config-file"
+export {
+  SESSION_RECORD_FILE,
+  StartedSessionClient,
+  listStartedSessions,
+  readStartedSession,
+  startedSessionDir,
+  startedSessionLink,
+  writeStartedSession,
+  type StartedSessionRecord,
+} from "./started-session"
 export {
   downloadInboundAttachments,
   formatInboundAttachmentManifest,

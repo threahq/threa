@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { connectorEntry, renderUserUnit, userUnitCommands } from "@threahq/remote-session"
-import { SESSION_RECORD_FILE, t3Install, type T3Install } from "./config"
+import { SESSION_RECORD_FILE, connectorEntry, renderUserUnit, userUnitCommands } from "@threahq/remote-session"
+import { t3Install, type T3Install } from "./config"
 
 export interface InstallOptions {
   install: T3Install
