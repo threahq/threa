@@ -582,6 +582,7 @@ export interface CachedWorkspaceMetadata {
   onboardingStreamId?: string | null
   otherWorkspaces?: ConnectedWorkspace[]
   sessionStarters?: SessionStarterWithoutRecursiveArgs[]
+  sessionOnlyBotIds?: string[]
   viewerPermissions?: WorkspacePermissionSlug[]
   commands: Array<{
     name: string

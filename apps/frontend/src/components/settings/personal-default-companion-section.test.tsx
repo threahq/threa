@@ -175,6 +175,25 @@ describe("PersonalDefaultCompanionSection", () => {
     })
   })
 
+  it("should offer a bot that can't start right now, since a default is for later", async () => {
+    await workspaceMetadataTable().put({
+      id: WS,
+      workspaceId: WS,
+      emojis: [],
+      emojiWeights: {},
+      commands: [],
+      sessionOnlyBotIds: ["bot_mine"],
+      _cachedAt: 1,
+    })
+    mockPreferences(null)
+    const user = userEvent.setup()
+    renderSection()
+
+    await user.click(row())
+
+    expect(await screen.findByRole("option", { name: /Pi Box/ })).not.toHaveAttribute("data-disabled")
+  })
+
   describe("default model", () => {
     async function advertise(modelSuggestions: { value: string; label?: string }[]) {
       await workspaceMetadataTable().put({

@@ -1043,6 +1043,7 @@ export interface WorkspaceBootstrap {
   archivedStreams?: Stream[]
   activeCalls?: ActiveCall[]
   sessionStarters?: BotSessionStarter[]
+  sessionOnlyBotIds?: string[]
 }
 
 export interface ActiveAgentSession {

@@ -134,7 +134,7 @@ describe("CompanionTab persona picker", () => {
       typeof workspacesHooks.useCurrentWorkspaceUser
     >)
     vi.spyOn(botPresenceHooks, "useEligibleAgentBots").mockReturnValue([
-      { bot: { id: "bot_mine", name: "Pi Box", avatarEmoji: null, avatarUrl: null }, connected: true },
+      { bot: { id: "bot_mine", name: "Pi Box", avatarEmoji: null, avatarUrl: null }, connected: true, canStart: true },
     ] as unknown as botPresenceHooks.AgentBot[])
     renderTab({ e2eEnabled: true, companionMode: "on", createdBy: "user_owner" })
 
@@ -158,6 +158,7 @@ describe("CompanionTab while a bot answers", () => {
   const PI_BOX = {
     bot: { id: "bot_mine", name: "Pi Box", avatarEmoji: null, avatarUrl: null },
     connected: true,
+    canStart: true,
   } as unknown as botPresenceHooks.AgentBot
 
   function asViewer(id: string) {

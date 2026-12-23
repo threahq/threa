@@ -206,7 +206,7 @@ export function createWorkspaceHandlers({
         users,
         streams,
         personas,
-        { bots, actorCopies, runningSessions, otherWorkspaces, sessionStarters },
+        { bots, actorCopies, runningSessions, otherWorkspaces, sessionStarters, sessionOnlyBotIds },
         emojiWeights,
         userPreferences,
         workspaceSettings,
@@ -391,6 +391,7 @@ export function createWorkspaceHandlers({
         activeAgentSessions,
         activeCalls,
         sessionStarters,
+        sessionOnlyBotIds,
         syncHead: syncHead.toString(),
       })
     },

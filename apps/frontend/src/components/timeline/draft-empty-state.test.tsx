@@ -5,7 +5,7 @@ import * as draftAgent from "@/components/stream-settings/use-draft-agent-picker
 import * as pickers from "@/components/stream-settings/use-session-command-pickers"
 import { DraftEmptyState } from "./draft-empty-state"
 
-const agentBot = { bot: { id: "bot_1", name: "Test Agent" }, connected: true } as AgentBot
+const agentBot = { bot: { id: "bot_1", name: "Test Agent" }, connected: true, canStart: true } as AgentBot
 const persona = {
   id: "persona_1",
   slug: "ariadne",
@@ -69,6 +69,12 @@ describe("DraftEmptyState", () => {
     expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("Test Agent")
     expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument()
     expect(screen.queryByRole("combobox", { name: "Thinking" })).not.toBeInTheDocument()
+  })
+
+  it("says when the bot can't start, and still offers the picker", () => {
+    setup({ ...botDraft, currentBot: { ...agentBot, connected: false, canStart: false } })
+    expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("Test Agent")
+    expect(screen.getByText(/Test Agent can't start right now/)).toBeInTheDocument()
   })
 
   it("offers the persona that answers as the agent picker", () => {

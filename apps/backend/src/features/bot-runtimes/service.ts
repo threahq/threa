@@ -449,6 +449,16 @@ export async function listSessionStarters(
   return starters.map(serializeSessionStarter)
 }
 
+export async function listSessionOnlyBotIds(
+  db: Querier,
+  params: { workspaceId: string; botIds: string[] }
+): Promise<string[]> {
+  const latest = await BotRuntimeInstanceRepository.findLatestForBots(db, params.workspaceId, params.botIds)
+  return [...latest.values()]
+    .filter(({ runtimeKind }) => resolveRuntimeKindConfig(runtimeKind).sessionLinking === "required")
+    .map(({ botId }) => botId)
+}
+
 export async function findSessionStarter(
   db: Querier,
   params: { workspaceId: string; botId: string }
