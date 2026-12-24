@@ -2736,6 +2736,7 @@ const BOOTSTRAP_NON_ROW_FIELDS = [
   "activeAgentSessions",
   "activeCalls",
   "sessionStarters",
+  "sessionOnlyBotIds",
   "emojiWeights",
   "commands",
   "configuredToolCategories",
@@ -2881,6 +2882,7 @@ async function applyWorkspaceBootstrapOnce(
     onboardingStreamId: bootstrap.onboardingStreamId ?? null,
     otherWorkspaces: bootstrap.otherWorkspaces,
     sessionStarters: bootstrap.sessionStarters,
+    sessionOnlyBotIds: bootstrap.sessionOnlyBotIds,
     viewerPermissions: bootstrap.viewerPermissions,
     _cachedAt: now,
   }
@@ -3349,6 +3351,7 @@ export async function applyReconnectBootstrapBatch(
     onboardingStreamId: finalBootstrap.onboardingStreamId ?? null,
     otherWorkspaces: finalBootstrap.otherWorkspaces,
     sessionStarters: finalBootstrap.sessionStarters,
+    sessionOnlyBotIds: finalBootstrap.sessionOnlyBotIds,
     viewerPermissions: finalBootstrap.viewerPermissions,
     _cachedAt: now,
   }

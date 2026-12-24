@@ -44,6 +44,12 @@ Each of these has its own package, set up in the terminal from its README in the
 
 When Claude Code or Hermes needs permission to run a command, the request can appear in the scratchpad as a decision card that you answer there (see [Decision cards](/guide/decision-cards)). Claude Code's cards need a plaintext stream. An encrypted scratchpad works only after its owner invites the agent into it (see [Encrypted scratchpads](/guide/encrypted-scratchpads)).
 
+## Starting from a new scratchpad
+
+You can also pick Claude Code, Pi or Hermes in a new scratchpad and send a message. Threa starts a session for it on your machine, and each scratchpad gets its own conversation.
+
+Something on your machine has to be running to start the session: `threa-hermes` for Hermes, and the harness daemon from the Threa repository for Claude Code and Pi. When it isn't, for example because the machine is off, the agent is greyed out in the picker with "Can't start right now".
+
 ## Messages while the agent is working
 
 When Claude Code, Pi or Hermes is in the middle of a turn, a message you send in its scratchpad goes to the agent right away, and the agent reads it as part of the work in progress. If the agent can't take it at that moment, the message waits and starts the next turn.

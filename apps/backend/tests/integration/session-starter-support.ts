@@ -1,6 +1,6 @@
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
-import { AuthorTypes } from "@threahq/types"
+import { AuthorTypes, type JSONContent } from "@threahq/types"
 import { BotChannelService } from "../../src/features/api-keys"
 import { BotRuntimeSessionLinkRepository, SESSION_STARTER_CAPABILITIES } from "../../src/features/bot-runtimes"
 import { EventService } from "../../src/features/messaging"
@@ -97,7 +97,7 @@ export function sessionStarterHarness(pool: Pool) {
     e2eKeys?: { keyId: string; publicKey: string }[]
   ) => postPresence(pad, { instanceId, capabilities, e2eKeys })
 
-  async function sendMessage(pad: Scratchpad, text: string) {
+  async function sendMessage(pad: Scratchpad, text: string, contentJson: JSONContent = testContentJson(text)) {
     const { message } = await new EventService(pool).createMessageForPrincipalReturningConversation(
       { kind: "user", userId: pad.owner },
       {
@@ -105,7 +105,7 @@ export function sessionStarterHarness(pool: Pool) {
         streamId: pad.root,
         authorId: pad.owner,
         authorType: AuthorTypes.USER,
-        contentJson: testContentJson(text),
+        contentJson,
         contentMarkdown: text,
       }
     )

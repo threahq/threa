@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdtempSync } from "node:fs"
 import * as os from "node:os"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,7 +8,6 @@ import {
   DEFAULT_T3_URL,
   loadT3Config,
   loadT3Settings,
-  readJsonFile,
   t3Install,
   writeSessionRecord,
   type SessionRecord,
@@ -214,14 +213,5 @@ describe("t3Install", () => {
       userInfo.mockRestore()
       homedir.mockRestore()
     }
-  })
-})
-
-describe("readJsonFile", () => {
-  test("should throw when the state file holds invalid JSON", () => {
-    const damaged = join(mkdtempSync(join(tmpdir(), "t3-state-")), "threads.json")
-    writeFileSync(damaged, '{"threads": {"stream_1": "thr')
-
-    expect(() => readJsonFile(damaged)).toThrow(`Could not read ${damaged}`)
   })
 })

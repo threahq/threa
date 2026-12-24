@@ -39,7 +39,9 @@ export function useDraftAgentSentence(workspaceId: string, draftId: string) {
   const agentName = botAnswers ? currentBot?.bot.name : persona.companionName
   const answeredBy = repliesValue === CompanionModes.OFF ? undefined : agentName
 
-  return { isLoaded, answeredBy, agentValue, pickAgent, personaPicker, model, thinking }
+  const cantStart = botAnswers && currentBot !== null && !currentBot.canStart
+
+  return { isLoaded, answeredBy, cantStart, agentValue, pickAgent, personaPicker, model, thinking }
 }
 
 type DraftAgentSentence = ReturnType<typeof useDraftAgentSentence>
@@ -58,7 +60,18 @@ export function DraftAgentInlinePicker({ sentence }: { sentence: DraftAgentSente
   )
 }
 
-export function DraftAgentTuning({ sentence: { answeredBy, model, thinking } }: { sentence: DraftAgentSentence }) {
+export function DraftAgentTuning({
+  sentence: { answeredBy, cantStart, model, thinking },
+}: {
+  sentence: DraftAgentSentence
+}) {
+  if (answeredBy && cantStart) {
+    return (
+      <EmptyDescription>
+        {answeredBy} can&apos;t start right now. Check that its connector is running, or pick another agent.
+      </EmptyDescription>
+    )
+  }
   if (!answeredBy || (!model && !thinking)) return null
   return (
     <EmptyDescription className={cn(SENTENCE_LINE, "flex flex-wrap items-baseline justify-center gap-x-1.5")}>

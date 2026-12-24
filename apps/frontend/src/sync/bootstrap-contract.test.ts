@@ -465,6 +465,7 @@ const WORKSPACE_FIXTURE: Required<WorkspaceBootstrap> = {
       startThinkingLevel: "high",
     },
   ],
+  sessionOnlyBotIds: ["bot_desk"],
 }
 
 const ROADMAP_MEMBERSHIP: StreamMember = {
@@ -686,6 +687,7 @@ const WORKSPACE_READERS: Record<WorkspaceStoredField, Reader> = {
   configuredToolCategories: fromMetadata("configuredToolCategories"),
   featureFlags: fromMetadata("featureFlags"),
   sessionStarters: fromMetadata("sessionStarters"),
+  sessionOnlyBotIds: fromMetadata("sessionOnlyBotIds"),
   viewerPermissions: fromMetadata("viewerPermissions"),
   userPreferences: async (database) => ({
     stored: omitRow(await database.userPreferences.get(WS), ["id", "_cachedAt"]),

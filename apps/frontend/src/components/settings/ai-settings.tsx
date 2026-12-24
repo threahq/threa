@@ -95,6 +95,7 @@ export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: 
             workspaceId={workspaceId}
             personas={personas}
             bots={bots}
+            offerUnstartable
             value={value}
             onChange={onChange}
             defaultOption={{ persona: workspaceDefault, tag: COMPANION_DEFAULT_TAGS.workspace }}

@@ -107,6 +107,7 @@ interface Setup {
       Pick<BotSessionStarter, "modelSuggestions" | "commands" | "startModel" | "startThinkingLevel">
     >
   >
+  sessionOnlyBotIds?: string[]
   workspaceBootstrapPending?: boolean
   draft?: { companionMode?: "on" | "off"; agentBotId?: string; agentModel?: string }
 }
@@ -145,6 +146,7 @@ async function setup(streamId: string, opts: Setup = {}) {
       startThinkingLevel: null,
       ...starter,
     })),
+    sessionOnlyBotIds: opts.sessionOnlyBotIds,
     _cachedAt: 1,
   })
   if (!opts.workspaceBootstrapPending) queryClient.setQueryData(workspaceKeys.bootstrap(WS), { streams: [] })
@@ -415,6 +417,30 @@ describe("ScratchpadAgentPill", () => {
     expect(
       within(await screen.findByRole("listbox")).getByRole("option", { name: /^Pi Box\s*connected$/ })
     ).toBeInTheDocument()
+  })
+
+  it.each([
+    ["can't start a session now", { sessionOnlyBotIds: ["bot_mine"] }, true],
+    ["answers without a session", { sessionOnlyBotIds: [] }, false],
+    [
+      "has a session starter up",
+      {
+        sessionOnlyBotIds: ["bot_mine"],
+        sessionStarters: [{ botId: "bot_mine", lastSeenAt: new Date().toISOString() }],
+      },
+      false,
+    ],
+  ])("should offer a bot that %s only when picking it would work", async (_case, runtime: Setup, blocked) => {
+    await setup(DRAFT, runtime)
+
+    await userEvent.click(await pill(/companion is on/i))
+    await userEvent.click(await screen.findByRole("combobox", { name: "Agent" }))
+    const option = within(await screen.findByRole("listbox")).getByRole("option", { name: /^Pi Box/ })
+
+    expect({
+      disabled: option.hasAttribute("data-disabled"),
+      reason: within(option).queryByText("Can't start right now") !== null,
+    }).toEqual({ disabled: blocked, reason: blocked })
   })
 
   it("should mark the bot connected from the stored starter before the workspace bootstrap answers", async () => {

@@ -1,14 +1,17 @@
-import { existsSync, readFileSync } from "node:fs"
 import { homedir, userInfo } from "node:os"
 import { join } from "node:path"
 import {
   loadConfig,
-  sanitizeId,
-  writeFileAtomic,
+  readStartedSession,
+  startedSessionDir,
+  startedSessionLink,
+  str,
+  writeStartedSession,
   type ConnectorIdentity,
   type LoadConfigInput,
   type RawConfig,
   type RemoteSessionConfig,
+  type StartedSessionRecord,
 } from "@threahq/remote-session"
 import type { ModelOption, ModelSelection } from "./t3-client"
 
@@ -82,12 +85,7 @@ export function t3Install(homeDir?: string): T3Install {
 }
 
 /** A session the server started for a scratchpad, as the waker records it for the template unit's process. */
-export interface SessionRecord {
-  instanceId: string
-  runtimeSessionId: string
-  rootStreamId: string
-  /** When the waker started the session's unit, so a restarted waker still knows how long it has been coming up. */
-  startedAt: string
+export interface SessionRecord extends StartedSessionRecord {
   /** The model picked for the scratchpad, as the waker resolved it; absent when none was picked. */
   model?: ModelSelection
 }
@@ -104,48 +102,27 @@ export function modelSelectionOf(value: unknown): ModelSelection | undefined {
   return { instanceId, model, ...(kept.length > 0 ? { options: kept } : {}) }
 }
 
-export const SESSION_RECORD_FILE = "session.json"
-
 export function sessionUnitName(runtimeSessionId: string): string {
   return `threa-t3code-session@${runtimeSessionId}.service`
 }
 
-function isId(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= 64 && sanitizeId(value) === value
-}
-
-/** The id names a directory and a unit instance, so anything outside the id alphabet is refused. */
 export function sessionDir(install: T3Install, runtimeSessionId: string): string {
-  if (!isId(runtimeSessionId)) throw new Error(`Invalid session id ${JSON.stringify(runtimeSessionId)}`)
-  return join(install.sessionsDir, runtimeSessionId)
+  return startedSessionDir(install.sessionsDir, runtimeSessionId)
 }
 
 export function writeSessionRecord(install: T3Install, record: SessionRecord): void {
-  if (!isId(record.instanceId)) throw new Error(`Invalid instance id ${JSON.stringify(record.instanceId)}`)
-  const path = join(sessionDir(install, record.runtimeSessionId), SESSION_RECORD_FILE)
-  writeFileAtomic(path, `${JSON.stringify(record)}\n`)
+  writeStartedSession(install.sessionsDir, record)
 }
 
 export function readSessionRecord(install: T3Install, runtimeSessionId: string): SessionRecord | undefined {
-  const path = join(sessionDir(install, runtimeSessionId), SESSION_RECORD_FILE)
-  const raw = readJsonFile(path)
-  if (!raw) return undefined
-  const rootStreamId = str(raw.rootStreamId)
-  const startedAt = str(raw.startedAt)
-  const model = raw.model === undefined ? undefined : modelSelectionOf(raw.model)
-  if (
-    !isId(raw.instanceId) ||
-    raw.runtimeSessionId !== runtimeSessionId ||
-    !rootStreamId ||
-    !startedAt ||
-    Number.isNaN(Date.parse(startedAt)) ||
-    (raw.model !== undefined && !model)
-  ) {
-    throw new Error(
-      `Could not read ${path}: expected instanceId, runtimeSessionId ${runtimeSessionId}, rootStreamId, startedAt and an optional model`
-    )
+  const found = readStartedSession(install.sessionsDir, runtimeSessionId)
+  if (!found) return undefined
+  if (found.raw.model === undefined) return found.record
+  const model = modelSelectionOf(found.raw.model)
+  if (!model) {
+    throw new Error(`Could not read the picked model of session ${runtimeSessionId} in ${install.sessionsDir}`)
   }
-  return { instanceId: raw.instanceId, runtimeSessionId, rootStreamId, startedAt, ...(model ? { model } : {}) }
+  return { ...found.record, model }
 }
 
 export interface T3Settings {
@@ -187,24 +164,6 @@ function bool(value: unknown): boolean | undefined {
   if (["1", "true", "yes", "on"].includes(lowered)) return true
   if (["0", "false", "no", "off"].includes(lowered)) return false
   return undefined
-}
-
-export function str(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined
-}
-
-/** Absent is undefined; a damaged file throws rather than reading as empty. */
-export function readJsonFile(path: string): Record<string, unknown> | undefined {
-  if (!existsSync(path)) return undefined
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(readFileSync(path, "utf8"))
-  } catch (error) {
-    throw new Error(`Could not read ${path}: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
-    throw new Error(`Could not read ${path}: expected a JSON object`)
-  return parsed as Record<string, unknown>
 }
 
 export function parseAccess(value: unknown): T3Access | undefined {
@@ -274,13 +233,7 @@ function loadStartedSessionConfig(
     config: {
       ...loaded.config,
       t3,
-      instanceId: record.instanceId,
-      runtimeSessionId: record.runtimeSessionId,
-      expectedRootStreamId: record.rootStreamId,
-      coldStartIfArchived: "wait",
-      coldStartIfMissing: "error",
-      delegations: false,
-      e2e: false,
+      ...startedSessionLink(record),
       startedSession: true,
       ...(record.model ? { startedModel: record.model } : {}),
     },

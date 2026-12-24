@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
-import { AuthorTypes } from "@threahq/types"
+import { AuthorTypes, type BotTrait } from "@threahq/types"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import {
   BotRuntimeSessionLinkRepository,
@@ -70,20 +70,25 @@ describe("a first message starts a born-suspended session", () => {
     })
   }
 
-  async function seedScratchpad(): Promise<Scratchpad> {
-    const workspace = workspaceId()
-    const owner = (await addTestMember(pool, workspace, `workos-${crypto.randomUUID()}`)).id
-    const root = await seedRoot(workspace, owner, "Plan the week")
+  async function seedBot(workspace: string, owner: string, traits: BotTrait[]): Promise<string> {
     const bot = `bot_${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`
     await BotRepository.create(pool, {
       id: bot,
       workspaceId: workspace,
       type: "personal",
       ownerUserId: owner,
-      traits: ["active-scratchpad"],
+      traits,
       slug: `desk-${crypto.randomUUID().slice(0, 8)}`,
       name: "Desk agent",
     })
+    return bot
+  }
+
+  async function seedScratchpad(traits: BotTrait[] = ["active-scratchpad"]): Promise<Scratchpad> {
+    const workspace = workspaceId()
+    const owner = (await addTestMember(pool, workspace, `workos-${crypto.randomUUID()}`)).id
+    const root = await seedRoot(workspace, owner, "Plan the week")
+    const bot = await seedBot(workspace, owner, traits)
     const pad = { workspace, root, owner, bot }
     await grant(pad, root)
     await service().setActiveActor({
@@ -221,6 +226,38 @@ describe("a first message starts a born-suspended session", () => {
         ],
       },
       otherStarter: { data: [] },
+    })
+  })
+
+  test("should start the scratchpad's own agent when the first message mentions it beside another bot", async () => {
+    const pad = await seedScratchpad(["active-scratchpad", "mentionable"])
+    const other = await seedBot(pad.workspace, pad.owner, ["mentionable"])
+    await grant({ ...pad, bot: other }, pad.root)
+    await postStarter(pad)
+    await postStarter({ ...pad, bot: other }, "starter-other")
+    const mention = (id: string) => ({ type: "mention", attrs: { id, slug: id, mentionType: "bot" } })
+
+    await sendMessage(pad, "@other @desk hello", {
+      type: "doc",
+      content: [{ type: "paragraph", content: [mention(other), mention(pad.bot), { type: "text", text: " hello" }] }],
+    })
+
+    const link = await activeRootLink(pad)
+    const { rows } = await pool.query(
+      "SELECT actor_id, trigger, target_runtime_session_id FROM bot_invocations WHERE workspace_id = $1",
+      [pad.workspace]
+    )
+    expect({
+      starter: link?.metadata,
+      otherLink: await activeRootLink({ ...pad, bot: other }),
+      invocations: new Map(rows.map((row) => [row.actor_id, [row.trigger, row.target_runtime_session_id]])),
+    }).toEqual({
+      starter: { starterInstanceId: STARTER },
+      otherLink: null,
+      invocations: new Map([
+        [other, ["mention", null]],
+        [pad.bot, ["mention", link!.runtimeSessionId]],
+      ]),
     })
   })
 

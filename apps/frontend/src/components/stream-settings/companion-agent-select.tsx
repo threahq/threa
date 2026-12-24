@@ -68,6 +68,8 @@ export function companionRowBadges(
   return { defaultBadge: defaultBadgeLabel(persona.id, badges), isPersonal: persona.kind === "personal" }
 }
 
+const CANT_START_NOW = "Can't start right now"
+
 const BOT_OPTION_PREFIX = "bot:"
 
 export function botPickerValue(botId: string): string {
@@ -106,6 +108,7 @@ interface CompanionAgentSelectProps {
   personas: CompanionPersona[]
   bots?: AgentBot[]
   currentBot?: AgentBot | null
+  offerUnstartable?: boolean
   value: string | undefined
   onChange: (value: string) => void
   disabled?: boolean
@@ -121,6 +124,7 @@ export function CompanionAgentSelect({
   personas,
   bots,
   currentBot,
+  offerUnstartable,
   value,
   onChange,
   disabled,
@@ -152,6 +156,7 @@ export function CompanionAgentSelect({
         personas={personas}
         bots={bots}
         currentBot={currentBot}
+        offerUnstartable={offerUnstartable}
         defaultOption={defaultOption}
         defaultBadges={defaultBadges}
       />
@@ -161,7 +166,7 @@ export function CompanionAgentSelect({
 
 type CompanionAgentOptionsProps = Pick<
   CompanionAgentSelectProps,
-  "workspaceId" | "personas" | "bots" | "currentBot" | "defaultOption" | "defaultBadges"
+  "workspaceId" | "personas" | "bots" | "currentBot" | "offerUnstartable" | "defaultOption" | "defaultBadges"
 >
 
 export function CompanionAgentOptions({
@@ -169,6 +174,7 @@ export function CompanionAgentOptions({
   personas,
   bots,
   currentBot,
+  offerUnstartable = false,
   defaultOption,
   defaultBadges,
 }: CompanionAgentOptionsProps) {
@@ -195,11 +201,20 @@ export function CompanionAgentOptions({
         <>
           <SelectSeparator />
           <SelectGroup>
-            {bots.map((agent) => (
-              <SelectItem key={agent.bot.id} value={botPickerValue(agent.bot.id)}>
-                <BotOption workspaceId={workspaceId} agent={currentBot?.bot.id === agent.bot.id ? currentBot : agent} />
-              </SelectItem>
-            ))}
+            {bots.map((offered) => {
+              const agent = currentBot?.bot.id === offered.bot.id ? currentBot : offered
+              const blocked = !offerUnstartable && !agent.canStart
+              return (
+                <SelectItem
+                  key={agent.bot.id}
+                  value={botPickerValue(agent.bot.id)}
+                  disabled={blocked}
+                  description={blocked ? CANT_START_NOW : undefined}
+                >
+                  <BotOption workspaceId={workspaceId} agent={agent} />
+                </SelectItem>
+              )
+            })}
           </SelectGroup>
         </>
       )}

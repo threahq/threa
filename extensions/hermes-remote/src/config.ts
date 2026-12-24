@@ -2,11 +2,16 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import {
   loadConfig,
+  sanitizeId,
+  startedSessionDir,
+  startedSessionLink,
+  str,
+  writeFileAtomic,
   type ConnectorIdentity,
   type LoadConfigInput,
   type RawConfig,
   type RemoteSessionConfig,
-  writeFileAtomic,
+  type StartedSessionRecord,
 } from "@threahq/remote-session"
 
 export const DEFAULT_HERMES_API_URL = "http://127.0.0.1:8642"
@@ -25,6 +30,10 @@ export interface HermesInstall {
   configDir: string
   configPath: string
   workDir: string
+  /** `/clear` generations, thread forks and `/model` locks. */
+  conversationsPath: string
+  /** One directory per session Threa started here, holding its record. */
+  sessionsDir: string
   logDir: string
   cliConfigPath: string
   /** The profile's `HERMES_HOME`: where its persona and the `threa` skill live. */
@@ -57,6 +66,8 @@ export function hermesInstall(input: { homeDir: string; profile?: string }): Her
     configDir,
     configPath: join(configDir, "config.json"),
     workDir: join(configDir, "work"),
+    conversationsPath: join(configDir, "work", "conversations.json"),
+    sessionsDir: join(configDir, "sessions"),
     logDir: join(configDir, "log"),
     cliConfigPath: join(configDir, "threa-cli.json"),
     hermesHome,
@@ -89,10 +100,6 @@ export interface HermesRemoteConfig extends RemoteSessionConfig {
 
 export type LoadHermesConfigResult = { config: HermesRemoteConfig } | { error: string }
 
-function str(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined
-}
-
 export interface HermesRawConfig extends RawConfig {
   hermesApiUrl?: unknown
   hermesApiKey?: unknown
@@ -121,6 +128,24 @@ export function loadHermesConfig(
       ...(result.config.bikPath === undefined && install.bikPath !== undefined ? { bikPath: install.bikPath } : {}),
       hermes: { apiUrl, apiKey },
       install,
+    },
+  }
+}
+
+/**
+ * The connector's config for one started session: only that link, in its own directory. The conversations are kept per
+ * scratchpad rather than per session, so an agent picked again there does not go back to a conversation `/clear` ended.
+ */
+export function startedSessionConfig(config: HermesRemoteConfig, record: StartedSessionRecord): HermesRemoteConfig {
+  const dir = startedSessionDir(config.install.sessionsDir, record.runtimeSessionId)
+  return {
+    ...config,
+    ...startedSessionLink(record),
+    localCwd: dir,
+    install: {
+      ...config.install,
+      workDir: dir,
+      conversationsPath: join(config.install.configDir, "conversations", `${sanitizeId(record.rootStreamId)}.json`),
     },
   }
 }

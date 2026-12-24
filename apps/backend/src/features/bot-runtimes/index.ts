@@ -6,6 +6,7 @@ export {
   clearScratchpadAgentInTransaction,
   signalTurnsAwaitingKeyGrant,
   assertUsableAgentBot,
+  listSessionOnlyBotIds,
   listSessionStarters,
   findSessionStarter,
   linkStarterIsFresh,

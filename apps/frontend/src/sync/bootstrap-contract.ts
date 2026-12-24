@@ -22,6 +22,7 @@ export type WorkspaceKnownGap =
   | "workspaceSettings"
   | "boardViews"
   | "viewerIsPlatformAdmin"
+  | "sessionOnlyBotIds"
 export type StreamKnownGap =
   | "membership"
   | "connectedWorkspaces"
@@ -136,6 +137,10 @@ export const WORKSPACE_BOOTSTRAP_CONTRACT = {
   activeAgentSessions: { memoryOnly: "Transient; re-seeded on every reconnect." },
   activeCalls: { memoryOnly: "Transient; re-seeded on every reconnect." },
   sessionStarters: { idb: "workspaceMetadata.sessionStarters", live: ["bot_runtime:session_starter"] },
+  sessionOnlyBotIds: {
+    idb: "workspaceMetadata.sessionOnlyBotIds",
+    knownGap: "A bot's first runtime reaches it with the next bootstrap; until then the bot stays pickable.",
+  },
   analytics: { memoryOnly: "Static region config; nothing is captured offline." },
   invitations: { memoryOnly: "Unused: the users tab fetches its own invitation list." },
 } as const satisfies { [K in keyof WorkspaceBootstrap]-?: FieldContract<K, WorkspaceKnownGap> }

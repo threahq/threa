@@ -40,6 +40,11 @@ export function useStartableBotIds(workspaceId: string | undefined): ReadonlySet
   return useMemo(() => new Set(fresh.map(({ botId }) => botId)), [fresh])
 }
 
+export function useSessionOnlyBotIds(workspaceId: string | undefined): ReadonlySet<string> {
+  const ids = useWorkspaceMetadata(workspaceId)?.sessionOnlyBotIds
+  return useMemo(() => new Set(ids), [ids])
+}
+
 export function useFreshStarter(
   workspaceId: string | undefined,
   botId: string | null | undefined

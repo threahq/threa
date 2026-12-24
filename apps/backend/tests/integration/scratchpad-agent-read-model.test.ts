@@ -462,6 +462,35 @@ describe("a scratchpad agent's read model", () => {
     })
   })
 
+  test("should name to its owner the bots that answer only through a session, whether or not they can start one now", async () => {
+    const { owner, workspaceId, bot } = await newOwner()
+    const member = await person("member")
+    await joinWorkspace(member, workspaceId)
+    const key = await runtimeKey(owner, workspaceId, bot)
+    const sessionOnly = async (client: TestClient) =>
+      ((await getWorkspaceBootstrap(client, workspaceId)) as unknown as { sessionOnlyBotIds: string[] })
+        .sessionOnlyBotIds
+
+    const neverRan = await sessionOnly(owner)
+    await postStarter(owner, workspaceId, key, { status: "offline" })
+    const starterOffline = await sessionOnly(owner)
+    const memberView = await sessionOnly(member)
+    await botApiPost(owner, workspaceId, "/bot-runtime/presence", key, {
+      runtimeKind: "custom",
+      instanceId: `custom-${runId}`,
+      status: "available",
+      acceptingInvocations: true,
+      capabilities: {},
+    })
+
+    expect({ neverRan, starterOffline, memberView, customRuntime: await sessionOnly(owner) }).toEqual({
+      neverRan: [],
+      starterOffline: [bot],
+      memberView: [],
+      customRuntime: [],
+    })
+  })
+
   test("should list a fresh starter to its owner only, with the model suggestions that can be picked and its commands, until it goes offline", async () => {
     const { owner, workspaceId, bot } = await newOwner()
     const member = await person("member")

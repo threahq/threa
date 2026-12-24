@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import type { BotRuntimeKind } from "@threahq/types"
+import type { BotRuntimeKind, JSONContent } from "@threahq/types"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import { BotRuntimeSessionLinkRepository, StreamActiveActorRepository } from "../../src/features/bot-runtimes"
 import { CommandAvailabilityService, CommandRegistry } from "../../src/features/commands"
@@ -53,7 +53,13 @@ describe("cross-bot linked scratchpad routing", () => {
     return id
   }
 
-  async function insertMessage(workspace: string, stream: string, author: string, markdown: string) {
+  async function insertMessage(
+    workspace: string,
+    stream: string,
+    author: string,
+    markdown: string,
+    contentJson: JSONContent = testContentJson(markdown)
+  ) {
     sequence += 1n
     return MessageRepository.insert(pool, {
       id: messageId(),
@@ -62,7 +68,7 @@ describe("cross-bot linked scratchpad routing", () => {
       sequence,
       authorId: author,
       authorType: "user",
-      contentJson: testContentJson(markdown),
+      contentJson,
       contentMarkdown: markdown,
     })
   }
@@ -242,6 +248,39 @@ describe("cross-bot linked scratchpad routing", () => {
       ).toMatchObject({ runtimeSessionId: scenario.rootSession })
     })
   }
+
+  test("should hand a mention of a scratchpad's own agent to the session linked there", async () => {
+    const scenario = await seedScenario("hermes", "pi-local")
+    const { slug } = (await BotRepository.findById(pool, scenario.workspace, scenario.rootBot))!
+    const message = await insertMessage(scenario.workspace, scenario.root, scenario.owner, `@${slug}`, {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "mention", attrs: { id: scenario.rootBot, slug, mentionType: "bot" } }],
+        },
+      ],
+    })
+
+    await botRuntimeServiceFor(pool).reconcileInvocationSource({
+      workspaceId: scenario.workspace,
+      sourceMessageId: message.id,
+    })
+
+    const { rows } = await pool.query(
+      `SELECT actor_id, trigger, target_instance_id, target_runtime_session_id
+       FROM bot_invocations WHERE workspace_id = $1 AND source_message_id = $2`,
+      [scenario.workspace, message.id]
+    )
+    expect(rows).toEqual([
+      {
+        actor_id: scenario.rootBot,
+        trigger: "mention",
+        target_instance_id: scenario.rootInstance,
+        target_runtime_session_id: scenario.rootSession,
+      },
+    ])
+  })
 
   test("should serialize competing cross-bot attaches", async () => {
     const workspace = workspaceId()

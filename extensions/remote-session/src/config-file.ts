@@ -13,6 +13,20 @@ export function readConfigFile(path: string, log: (message: string) => void): Ra
   }
 }
 
+/** Absent is undefined; a damaged file throws rather than reading as empty. */
+export function readJsonFile(path: string): Record<string, unknown> | undefined {
+  if (!existsSync(path)) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"))
+  } catch (error) {
+    throw new Error(`Could not read ${path}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+    throw new Error(`Could not read ${path}: expected a JSON object`)
+  return parsed as Record<string, unknown>
+}
+
 /** Owner-only from the first byte and swapped in whole: an existing looser mode never applies, and no reader or crash sees a half-written file. */
 export function writeFileAtomic(path: string, content: string, mode = 0o600): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })

@@ -449,6 +449,16 @@ export async function listSessionStarters(
   return starters.map(serializeSessionStarter)
 }
 
+export async function listSessionOnlyBotIds(
+  db: Querier,
+  params: { workspaceId: string; botIds: string[] }
+): Promise<string[]> {
+  const latest = await BotRuntimeInstanceRepository.findLatestForBots(db, params.workspaceId, params.botIds)
+  return [...latest.values()]
+    .filter(({ runtimeKind }) => resolveRuntimeKindConfig(runtimeKind).sessionLinking === "required")
+    .map(({ botId }) => botId)
+}
+
 export async function findSessionStarter(
   db: Querier,
   params: { workspaceId: string; botId: string }
@@ -1889,12 +1899,25 @@ export class BotRuntimeService {
     )
   }
 
+  private async findMentionOfScratchpadAgent(
+    db: Querier,
+    workspaceId: string,
+    routes: CanonicalInvocationRoute[]
+  ): Promise<CanonicalInvocationRoute | undefined> {
+    const rootStreamId = routes[0]?.rootStreamId
+    if (!rootStreamId) return undefined
+    const agent = await StreamActiveActorRepository.findByRootStream(db, workspaceId, rootStreamId)
+    return agent?.actorType === "bot" ? routes.find((route) => route.actorId === agent.actorId) : undefined
+  }
+
   private async linkStarterSessionInTransaction(
     db: PoolClient,
     source: InvocationSourceState,
     routes: CanonicalInvocationRoute[]
   ): Promise<boolean> {
-    const route = routes.find((candidate) => candidate.trigger === BotInvocationTriggers.ACTIVE_SCRATCHPAD)
+    const route =
+      routes.find((candidate) => candidate.trigger === BotInvocationTriggers.ACTIVE_SCRATCHPAD) ??
+      (await this.findMentionOfScratchpadAgent(db, source.workspaceId, routes))
     if (!route) return false
     const workspaceId = source.workspaceId
     const rootStreamId = route.rootStreamId

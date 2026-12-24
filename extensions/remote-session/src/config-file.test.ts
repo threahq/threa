@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { readConfigFile, writeFileAtomic } from "./config-file"
+import { readConfigFile, readJsonFile, writeFileAtomic } from "./config-file"
 
 const dirs: string[] = []
 function scratch(): string {
@@ -13,6 +13,15 @@ function scratch(): string {
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+describe("readJsonFile", () => {
+  test("should throw when the file holds invalid JSON", () => {
+    const damaged = join(scratch(), "threads.json")
+    writeFileSync(damaged, '{"threads": {"stream_1": "thr')
+
+    expect(() => readJsonFile(damaged)).toThrow(`Could not read ${damaged}`)
+  })
 })
 
 describe("readConfigFile", () => {

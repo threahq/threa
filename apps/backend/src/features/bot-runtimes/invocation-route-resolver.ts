@@ -201,7 +201,11 @@ async function resolveRoutes(db: Querier, source: InvocationSourceState): Promis
   if (source.authorType === AuthorTypes.BOT && source.authorId === bot.id) return routes
   if (mentionable.some((candidate) => candidate.id === bot.id)) {
     const reply = await resolveReplyStream(db, source, stream, runtimeTarget.link)
-    return routes.map((route) => (route.actorId === bot.id ? { ...route, ...reply } : route))
+    const linkedSession = {
+      targetInstanceId: runtimeTarget.link?.instanceId ?? null,
+      targetRuntimeSessionId: runtimeTarget.link?.runtimeSessionId ?? null,
+    }
+    return routes.map((route) => (route.actorId === bot.id ? { ...route, ...reply, ...linkedSession } : route))
   }
   if ((mentionable.length > 0 || hasPersona) && !mentionedBotIds.includes(bot.id)) return routes
   if (!(await allows(db, source, stream, bot.id))) return routes

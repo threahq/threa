@@ -2,8 +2,7 @@ import { spawnSync } from "node:child_process"
 import { mkdirSync, readdirSync, rmSync } from "node:fs"
 import { userInfo } from "node:os"
 import { join } from "node:path"
-import { writeFileAtomic } from "@threahq/remote-session"
-import { readJsonFile, str } from "./config"
+import { readJsonFile, str, writeFileAtomic } from "@threahq/remote-session"
 
 export interface HibernationRecord {
   unit: string
