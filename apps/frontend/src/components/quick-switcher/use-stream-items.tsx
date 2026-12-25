@@ -327,7 +327,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
   const header = (
     <>
       {(parsedFilters.length > 0 || addingFilter) && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-3 py-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
           {parsedFilters.map((filter, index) => (
             <RemovableValue
               key={index}
@@ -355,7 +355,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
         </div>
       )}
 
-      <div className="flex items-center gap-2 border-b px-3 py-2">
+      <div className="flex items-center gap-2 px-3 py-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm" className="gap-1 text-xs">

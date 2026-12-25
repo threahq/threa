@@ -8,6 +8,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { Button } from "@/components/ui/button"
+import { FadeScroll } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { useSidebarConfig } from "@/hooks/use-sidebar-config"
 import { MAX_CUSTOM_SECTION_NAME_LENGTH } from "@threahq/types"
@@ -50,7 +51,7 @@ export function SectionPicker({ workspaceId, streamId, open, onOpenChange }: Sec
         desktopClassName="sm:max-w-sm gap-0 p-0"
         drawerClassName="flex max-h-[80dvh] flex-col gap-0 pb-[env(safe-area-inset-bottom)]"
       >
-        <ResponsiveDialogHeader className="border-b px-4 py-3 text-left">
+        <ResponsiveDialogHeader className="px-4 py-3 text-left">
           <ResponsiveDialogTitle className="text-base">Add to section</ResponsiveDialogTitle>
           <ResponsiveDialogDescription className="sr-only">
             File this stream into one of your custom sidebar sections.
@@ -59,7 +60,7 @@ export function SectionPicker({ workspaceId, streamId, open, onOpenChange }: Sec
 
         <div className="flex min-h-0 flex-1 flex-col">
           {sections.length > 0 && (
-            <div className="max-h-[min(50vh,320px)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+            <FadeScroll className="max-h-[min(50vh,320px)] min-h-0 flex-1 overscroll-contain p-2">
               {sections.map((section) => {
                 const selected = section.sectionId === currentId
                 return (
@@ -79,7 +80,7 @@ export function SectionPicker({ workspaceId, streamId, open, onOpenChange }: Sec
                   </button>
                 )
               })}
-            </div>
+            </FadeScroll>
           )}
 
           <div className={cn("flex items-center gap-2 px-4 py-3", sections.length > 0 && "border-t")}>

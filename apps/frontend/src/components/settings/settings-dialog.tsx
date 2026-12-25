@@ -1036,7 +1036,7 @@ function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, o
   }
 
   return (
-    <Collapsible className="border-y border-border">
+    <Collapsible>
       <SettingsDisclosureTrigger
         ref={triggerRef}
         heading="Changed from default"

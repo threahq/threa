@@ -247,7 +247,7 @@ export function AppStatusPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-12 items-center gap-2 border-b px-4">
+      <header className="flex h-12 items-center gap-2 px-4">
         <SidebarToggle location="page" />
         <Button asChild variant="ghost" size="icon-lg">
           <Link to={`/w/${workspaceId}`} aria-label="Back to workspace">
@@ -262,7 +262,7 @@ export function AppStatusPage() {
 
       <main className="flex-1 overflow-auto p-4 sm:p-6">
         <div className="mx-auto max-w-4xl space-y-8">
-          <div className="flex flex-col items-center gap-2 border-b border-border pb-10 pt-8 text-center sm:pt-12">
+          <div className="flex flex-col items-center gap-2 pb-4 pt-8 text-center sm:pt-12">
             <ThreaLogo size="xl" className="mb-2" />
             <div className="flex flex-col items-center gap-1" role="status" aria-live="polite">
               <div className="flex items-center gap-2">

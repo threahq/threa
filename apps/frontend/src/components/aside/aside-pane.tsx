@@ -39,7 +39,7 @@ export function AsidePane({ workspaceId, asideId, hostStreamId, originScope, aut
       className="flex h-full min-h-0 flex-col border-t-2 border-primary/70 bg-card"
     >
       <TooltipProvider delayDuration={300}>
-        <header className="flex h-11 shrink-0 items-center gap-2 border-b pl-3 pr-1.5">
+        <header className="flex h-11 shrink-0 items-center gap-2 pl-3 pr-1.5">
           <AsideGlyph className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
           <h2 className="min-w-0 truncate text-[13px] font-semibold tracking-tight">{title}</h2>
           <AsidePrivateBadge />

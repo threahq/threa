@@ -186,7 +186,7 @@ export function AccountSwitcherDialog() {
   return (
     <ResponsiveDialog open={isOpen} onOpenChange={(open) => !open && close()} historyEntry={false}>
       <ResponsiveDialogContent desktopClassName="sm:max-w-md p-0 gap-0" drawerClassName="flex flex-col gap-0">
-        <ResponsiveDialogHeader className="border-b px-4 py-4 sm:px-6 sm:py-5">
+        <ResponsiveDialogHeader className="px-4 py-4 sm:px-6 sm:py-5">
           <ResponsiveDialogTitle>Switch account</ResponsiveDialogTitle>
           <ResponsiveDialogDescription className="sr-only">
             Switch between, add, or remove the accounts signed in on this browser.
@@ -216,7 +216,7 @@ export function AccountSwitcherDialog() {
           )}
         </ResponsiveDialogBody>
 
-        <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
+        <ResponsiveDialogFooter className="px-4 py-3 sm:px-6">
           <Button size="lg" variant="outline" className="w-full" onClick={addAccount} disabled={!canAddAccount}>
             <UserPlus className="mr-2 h-4 w-4" />
             Add account

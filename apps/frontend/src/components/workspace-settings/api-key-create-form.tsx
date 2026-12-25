@@ -11,9 +11,8 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
-import { SETTING_CONTROL_HEIGHT, ScrollEdgeShadows, SettingFieldError } from "@/components/settings/setting-primitives"
+import { SETTING_CONTROL_HEIGHT, SettingFieldError } from "@/components/settings/setting-primitives"
 import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
-import { useScrollEdges } from "@/hooks/use-scroll-edges"
 import {
   ADMIN_API_KEY_MAX_EXPIRY_DAYS,
   API_KEY_NAME_MAX_LENGTH,
@@ -83,16 +82,7 @@ export const API_KEY_DIALOG_HEADER_CLASS = "sm:px-6 sm:pb-4 sm:pt-6"
 export const API_KEY_DIALOG_FOOTER_CLASS = "sm:items-center sm:px-6 sm:py-4"
 
 export function ApiKeyDialogBody({ children }: { children: ReactNode }) {
-  const [body, setBody] = useState<HTMLDivElement | null>(null)
-  const edges = useScrollEdges(body)
-  return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <ResponsiveDialogBody ref={setBody} className="min-h-0 space-y-5 pb-5 pt-1 sm:pt-2">
-        {children}
-      </ResponsiveDialogBody>
-      <ScrollEdgeShadows {...edges} />
-    </div>
-  )
+  return <ResponsiveDialogBody className="min-h-0 space-y-5 pb-5 pt-1 sm:pt-2">{children}</ResponsiveDialogBody>
 }
 
 export function PermissionCount({ kind, scopes }: { kind: ApiKeyKind; scopes: ReadonlySet<string> }) {

@@ -128,7 +128,7 @@ export function AIUsageAdminPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-col gap-1 border-b px-4 py-2 sm:h-12 sm:flex-row sm:items-center sm:gap-2 sm:py-0">
+      <header className="flex flex-col gap-1 px-4 py-2 sm:h-12 sm:flex-row sm:items-center sm:gap-2 sm:py-0">
         <div className="flex min-w-0 items-center gap-2">
           <SidebarToggle location="page" />
           <PageBackLink to={`/w/${workspaceId}`} label="Back to workspace" />

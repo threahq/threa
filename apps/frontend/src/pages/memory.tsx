@@ -360,7 +360,7 @@ export function MemoryPage() {
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-x-hidden bg-background">
-      <div className="border-b bg-card/50">
+      <div className="relative">
         <PageSearchHeader
           workspaceId={workspaceId}
           icon={<MemoryIcon className="h-5 w-5 shrink-0 text-muted-foreground" />}
@@ -382,7 +382,7 @@ export function MemoryPage() {
           </Button>
         </PageSearchHeader>
 
-        <div className="flex items-center gap-2 overflow-x-auto border-t border-border/40 px-4 py-2 scrollbar-none">
+        <div className="flex items-center gap-2 overflow-x-auto px-4 py-2 scrollbar-none">
           <span className="mr-1 shrink-0 text-xs text-muted-foreground">Filters</span>
 
           <StreamCombobox
@@ -492,6 +492,7 @@ export function MemoryPage() {
       <div ref={contentRef} className={cn("relative flex min-h-0 flex-1", sideBySide ? "flex-row" : "flex-col")}>
         <LoadingBar visible={isRefreshing} />
         <ScrollArea
+          edgeFade
           className={cn(
             "min-w-0 flex-1 border-border/50 [&>div>div]:!block [&>div>div]:!w-full",
             sideBySide && "w-[22rem] flex-none border-r"

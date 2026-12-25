@@ -11,6 +11,7 @@ import {
   type Ref,
   type RefObject,
 } from "react"
+import { ScrollFade } from "@/components/panes/scroll-fade"
 import { Link } from "react-router-dom"
 import { BackIcon, ChevronRight, ChannelIcon, Search, X, type LucideIcon } from "@/components/icons"
 import { ResponsiveDialogTitle } from "@/components/ui/responsive-dialog"
@@ -143,9 +144,15 @@ export function SettingsIndexRows({
   columns?: boolean
 }) {
   return (
-    <ul className={cn("border-t border-border", columns && "grid lg:grid-cols-2 lg:gap-x-8")}>
+    <ul className={cn(columns && "grid lg:grid-cols-2 lg:gap-x-8")}>
       {items.map((item) => (
-        <li key={item.key} className={cn("border-b border-border", columns && "lg:last:odd:col-span-2")}>
+        <li
+          key={item.key}
+          className={cn(
+            "border-t border-border first:border-t-0",
+            columns && "lg:last:odd:col-span-2 lg:[&:nth-child(2)]:border-t-0"
+          )}
+        >
           <SettingsIndexRow item={item} history={history} />
         </li>
       ))}
@@ -335,7 +342,7 @@ export function SettingsSearchResults({
             tabIndex={0}
             aria-activedescendant={activeId}
             onKeyDown={onKeyDown}
-            className="border-y border-border outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {direct.map(option)}
             {groups.map(
@@ -511,7 +518,7 @@ export function SettingsDesktopLayout({
         {nav}
       </aside>
       <div className="flex min-h-0 flex-col">
-        <header className="border-b px-8 pb-3 pt-5">
+        <header className="relative px-8 pb-3 pt-5">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <p className="h-4 truncate text-xs font-medium text-muted-foreground">{eyebrow}</p>
@@ -526,6 +533,7 @@ export function SettingsDesktopLayout({
             <SettingsCloseButton onClose={onClose} />
           </div>
           {headerExtra && <div className="mt-2">{headerExtra}</div>}
+          <ScrollFade />
         </header>
         <div
           ref={contentRef}
@@ -569,7 +577,7 @@ export function SettingsMobileLayout({
 }: SettingsMobileLayoutProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
-      <header className="flex items-center gap-1 border-b px-2 pb-2 pt-3 sm:pt-2">
+      <header className="relative flex items-center gap-1 px-2 pb-2 pt-3 sm:pt-2">
         {back ? (
           <Button variant="ghost" size="icon-lg" className="shrink-0" asChild>
             <Link to={back.href} aria-label={back.label} onClick={back.onClick}>
@@ -590,11 +598,13 @@ export function SettingsMobileLayout({
         {description}
         {actions}
         <SettingsCloseButton onClose={onClose} />
+        {!(search || subheader) && <ScrollFade />}
       </header>
       {(search || subheader) && (
-        <div className="space-y-1 border-b px-2 py-2">
+        <div className="relative space-y-1 px-2 py-2">
           {search && <div className="px-2">{search}</div>}
           {subheader && <div className="px-2">{subheader}</div>}
+          <ScrollFade />
         </div>
       )}
       <div

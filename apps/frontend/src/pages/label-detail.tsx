@@ -100,7 +100,7 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
               desktopClassName="sm:max-w-lg p-0 gap-0"
               drawerClassName="flex max-h-[92dvh] flex-col gap-0"
             >
-              <ResponsiveDialogHeader className="border-b px-4 py-4 sm:px-6 sm:py-5">
+              <ResponsiveDialogHeader className="px-4 py-4 sm:px-6 sm:py-5">
                 <ResponsiveDialogTitle>Edit label</ResponsiveDialogTitle>
                 <ResponsiveDialogDescription className="sr-only">
                   Edit this label's name, color, emoji, and description.
@@ -195,31 +195,29 @@ function LabelHero({
   const counts = [countLabel(streamCount, "stream")]
   if (messageCount !== null) counts.push(countLabel(messageCount, "message"))
   return (
-    <div className="border-b border-border pb-5">
-      <div className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="flex min-w-0 items-center gap-2 text-xl font-semibold leading-tight">
-            <LabelGlyph label={label} className="h-5 w-5 text-sm" />
-            <span className="truncate">{label.name}</span>
-          </h2>
-          <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            {counts.map((count) => (
-              <span key={count}>{count}</span>
-            ))}
-          </div>
-          {label.description && (
-            <p className="mt-3 max-w-prose text-sm leading-relaxed text-foreground/80">
-              {stripMarkdownToInline(label.description)}
-            </p>
-          )}
+    <div className="flex items-start gap-4">
+      <div className="min-w-0 flex-1">
+        <h2 className="flex min-w-0 items-center gap-2 text-xl font-semibold leading-tight">
+          <LabelGlyph label={label} className="h-5 w-5 text-sm" />
+          <span className="truncate">{label.name}</span>
+        </h2>
+        <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          {counts.map((count) => (
+            <span key={count}>{count}</span>
+          ))}
         </div>
-        {canEdit && (
-          <Button variant="outline" className="shrink-0 gap-1.5 px-2.5 text-xs" onClick={onEdit}>
-            <EditIcon className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Edit</span>
-          </Button>
+        {label.description && (
+          <p className="mt-3 max-w-prose text-sm leading-relaxed text-foreground/80">
+            {stripMarkdownToInline(label.description)}
+          </p>
         )}
       </div>
+      {canEdit && (
+        <Button variant="outline" className="shrink-0 gap-1.5 px-2.5 text-xs" onClick={onEdit}>
+          <EditIcon className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Edit</span>
+        </Button>
+      )}
     </div>
   )
 }
@@ -269,11 +267,9 @@ function StreamRow({
 function LoadingState() {
   return (
     <div className="animate-pulse">
-      <div className="border-b border-border pb-5">
-        <div className="space-y-2 pt-1">
-          <div className="h-4 w-40 rounded-inline bg-muted" />
-          <div className="h-3 w-24 rounded-inline bg-muted" />
-        </div>
+      <div className="space-y-2 pt-1">
+        <div className="h-4 w-40 rounded-inline bg-muted" />
+        <div className="h-3 w-24 rounded-inline bg-muted" />
       </div>
       <div className={cn("mt-8", RULED_ROWS)}>
         {[0, 1, 2].map((i) => (

@@ -767,7 +767,7 @@ function QuickSwitcherBody({
         />
       )}
 
-      <div className="p-4 border-b border-border">
+      <div className="p-4">
         <div className="flex items-center gap-3 px-4 py-3 rounded-control border border-border bg-background transition-all focus-within:border-primary/60 focus-within:shadow-[0_0_0_2px_hsl(var(--primary)/0.06)]">
           <ModeIcon className="h-4 w-4 shrink-0 opacity-50" />
           {inputRequest ? (
@@ -817,9 +817,7 @@ function QuickSwitcherBody({
         />
       )}
 
-      {inputRequest && (
-        <div className="px-4 py-3 text-xs text-muted-foreground border-b border-border">{inputRequest.hint}</div>
-      )}
+      {inputRequest && <div className="px-4 py-3 text-xs text-muted-foreground">{inputRequest.hint}</div>}
 
       {!inputRequest && currentResult.header}
 
@@ -835,7 +833,7 @@ function QuickSwitcherBody({
       )}
 
       {!inputRequest && !isTouchInput && (
-        <div className="flex items-center justify-between border-t border-border px-4 py-3 text-[0.6875rem] text-muted-foreground">
+        <div className="flex items-center justify-between px-4 py-3 text-[0.6875rem] text-muted-foreground">
           <div className="flex gap-4">
             <span>
               <kbd className="kbd-hint">↑↓</kbd> Navigate

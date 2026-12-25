@@ -74,7 +74,7 @@ export function LogoutScopeDialog() {
   return (
     <ResponsiveDialog open={isOpen} onOpenChange={(open) => !open && close()} historyEntry={false}>
       <ResponsiveDialogContent desktopClassName="sm:max-w-md p-0 gap-0" drawerClassName="flex flex-col gap-0">
-        <ResponsiveDialogHeader className="border-b px-4 py-4 sm:px-6 sm:py-5">
+        <ResponsiveDialogHeader className="px-4 py-4 sm:px-6 sm:py-5">
           <ResponsiveDialogTitle>Log out</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
             You&apos;re signed in to more than one account on this browser. What would you like to do?

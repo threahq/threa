@@ -17,6 +17,7 @@ import {
   ResponsiveAlertDialogHeader,
   ResponsiveAlertDialogTitle,
 } from "@/components/ui/responsive-alert-dialog"
+import { FadeScroll } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { VisibilityPicker } from "@/components/ui/visibility-picker"
 import { Button } from "@/components/ui/button"
@@ -65,7 +66,7 @@ export function DocMoveDialog({ workspaceId, docTitle, open, onOpenChange, docMo
         desktopClassName="sm:max-w-lg"
         drawerClassName="flex flex-col"
       >
-        <ResponsiveDialogHeader className="border-b px-4 py-3">
+        <ResponsiveDialogHeader className="px-4 py-3">
           <ResponsiveDialogTitle className="truncate text-base">Move {docTitle} to…</ResponsiveDialogTitle>
         </ResponsiveDialogHeader>
         <div
@@ -73,7 +74,7 @@ export function DocMoveDialog({ workspaceId, docTitle, open, onOpenChange, docMo
           className={cn("flex min-h-0 flex-1 flex-col transition-opacity", busy && "pointer-events-none opacity-60")}
         >
           {lifting ? (
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+            <FadeScroll className="flex min-h-0 flex-1 flex-col gap-4 p-4">
               <VisibilityPicker value={visibility} onChange={setVisibility} disabled={busy} />
               <div className="mt-auto flex justify-end gap-2">
                 <Button size="lg" variant="outline" disabled={busy} onClick={() => setLifting(false)}>
@@ -83,7 +84,7 @@ export function DocMoveDialog({ workspaceId, docTitle, open, onOpenChange, docMo
                   Move
                 </Button>
               </div>
-            </div>
+            </FadeScroll>
           ) : (
             <>
               {canLift && (

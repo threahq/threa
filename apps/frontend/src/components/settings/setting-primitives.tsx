@@ -39,7 +39,8 @@ import { cn } from "@/lib/utils"
 import { useOptionalSettings } from "@/contexts/settings-context"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useCoarsePointer } from "@/hooks/use-pointer"
-import { useScrollEdges, type ScrollEdges } from "@/hooks/use-scroll-edges"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
+import { EDGE_FADE_CLASS, useEdgeFade } from "@/components/ui/scroll-area"
 import {
   sectionTitle,
   settingAnchorId,
@@ -59,7 +60,6 @@ import {
   SETTING_NOTE_TEXT,
   SETTING_SECTION_HEADING_TEXT,
 } from "./setting-text"
-import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function settingIds(anchor: string) {
   const base = settingAnchorId(anchor)
@@ -81,43 +81,14 @@ export const SETTING_CONTROL_HEIGHT = "h-11 sm:h-9 [@media(pointer:coarse)]:min-
 
 export const SETTING_ITEM_DIVIDERS = "divide-y divide-border/50"
 
-const SCROLL_EDGE = "pointer-events-none absolute inset-x-0 h-3 border-border/50 transition-opacity duration-150"
-
 export function SettingPeopleList({ className, ...props }: ComponentPropsWithoutRef<"ul">) {
-  const [list, setList] = useState<HTMLUListElement | null>(null)
-  const { above, below } = useScrollEdges(list)
+  const fadeRef = useEdgeFade<HTMLUListElement>(true)
   return (
-    <div className="relative overflow-hidden">
-      <ul
-        ref={setList}
-        className={cn("max-h-[28rem] overflow-y-auto scrollbar-thin", SETTING_ITEM_DIVIDERS, className)}
-        {...props}
-      />
-      <ScrollEdgeShadows above={above} below={below} />
-    </div>
-  )
-}
-
-export function ScrollEdgeShadows({ above, below }: ScrollEdges) {
-  return (
-    <>
-      <div
-        aria-hidden
-        className={cn(
-          SCROLL_EDGE,
-          "top-0 border-t bg-gradient-to-b from-foreground/[0.06] to-transparent",
-          above ? "opacity-100" : "opacity-0"
-        )}
-      />
-      <div
-        aria-hidden
-        className={cn(
-          SCROLL_EDGE,
-          "bottom-0 border-b bg-gradient-to-t from-foreground/[0.06] to-transparent",
-          below ? "opacity-100" : "opacity-0"
-        )}
-      />
-    </>
+    <ul
+      ref={fadeRef}
+      className={cn("max-h-[28rem] overflow-y-auto scrollbar-thin", EDGE_FADE_CLASS, SETTING_ITEM_DIVIDERS, className)}
+      {...props}
+    />
   )
 }
 
@@ -368,7 +339,7 @@ export function SettingsSection({
   const headingId = settingsSectionHeadingId(section)
   const title = sectionTitle(section)
   return (
-    <section aria-labelledby={headingId} className="space-y-2">
+    <section aria-labelledby={headingId} className="space-y-1">
       <div className="flex min-h-6 items-end justify-between gap-3">
         <h3
           id={headingId}

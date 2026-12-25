@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { Link } from "react-router-dom"
 import { Archive, Check } from "@/components/icons"
+import { FadeScroll } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { MentionIndicator } from "@/components/mention-indicator"
@@ -145,11 +146,11 @@ export function ItemList({
   }
 
   return (
-    <div
+    <FadeScroll
       ref={listRef}
       role="listbox"
       aria-multiselectable={selectionEnabled || undefined}
-      className="max-h-[400px] overflow-y-auto p-2 max-sm:max-h-none max-sm:flex-1 max-sm:min-h-0"
+      className="max-h-[400px] p-2 max-sm:max-h-none max-sm:flex-1 max-sm:min-h-0"
     >
       {Object.entries(groups).map(([groupName, groupItems]) => (
         <div key={groupName || "_ungrouped"} role="group" aria-label={groupName || undefined} className="mb-1">
@@ -169,7 +170,7 @@ export function ItemList({
           ))}
         </div>
       ))}
-    </div>
+    </FadeScroll>
   )
 }
 

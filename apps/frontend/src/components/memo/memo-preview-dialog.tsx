@@ -32,7 +32,7 @@ export function MemoPreviewDialog({ open, onOpenChange, workspaceId, memoId, fal
         drawerClassName="flex flex-col"
         aria-describedby={undefined}
       >
-        <ResponsiveDialogHeader className="border-b px-4 py-3 sm:px-6">
+        <ResponsiveDialogHeader className="px-4 py-3 sm:px-6">
           <ResponsiveDialogTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <BookOpen className="h-4 w-4 text-primary" aria-hidden="true" />
             {detail?.memo.title || fallbackTitle || "Memo"}
@@ -55,7 +55,7 @@ export function MemoPreviewDialog({ open, onOpenChange, workspaceId, memoId, fal
           )}
         </ResponsiveDialogBody>
 
-        <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
+        <ResponsiveDialogFooter className="px-4 py-3 sm:px-6">
           <Button asChild variant="outline" className="gap-1.5">
             <Link to={`/w/${workspaceId}/memory?memo=${memoId}`} onClick={() => onOpenChange(false)}>
               Open in memory

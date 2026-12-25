@@ -73,7 +73,7 @@ export function ModeTabs({
   }
 
   return (
-    <div className="p-2 border-b">
+    <div className="p-2">
       <ResponsiveTabs
         tabs={TAB_VALUES}
         labels={TAB_LABELS}

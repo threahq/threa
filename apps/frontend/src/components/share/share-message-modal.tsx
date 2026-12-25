@@ -9,6 +9,8 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { EDGE_FADE_CLASS, useEdgeFade } from "@/components/ui/scroll-area"
+import { cn } from "@/lib/utils"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { StreamSortToggle } from "@/components/composer/stream-sort-toggle"
 import { streamLabel } from "@/lib/streams"
@@ -55,6 +57,7 @@ export function ShareMessageModal({
   sourcePlaintext,
 }: ShareMessageModalProps) {
   const [search, setSearch] = useState("")
+  const listFadeRef = useEdgeFade<HTMLDivElement>(true)
   const [confirmTargetId, setConfirmTargetId] = useState<string | null>(null)
   const isE2eSource = typeof sourcePlaintext === "string"
   const [sortMode, setSortMode] = useStoredStreamSortMode()
@@ -98,7 +101,7 @@ export function ShareMessageModal({
         desktopClassName="sm:max-w-lg"
         drawerClassName="flex flex-col"
       >
-        <ResponsiveDialogHeader className="border-b px-4 py-3">
+        <ResponsiveDialogHeader className="px-4 py-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <ResponsiveDialogTitle className="text-base">Share message</ResponsiveDialogTitle>
@@ -110,7 +113,7 @@ export function ShareMessageModal({
           </div>
         </ResponsiveDialogHeader>
         {previewMarkdown && (
-          <div className="border-b px-4 py-3">
+          <div className="px-4 py-3">
             <Surface kind="sunken" className="max-h-24 overflow-hidden px-3 py-2">
               <MarkdownContent content={previewMarkdown} className="text-sm leading-relaxed" />
             </Surface>
@@ -118,7 +121,7 @@ export function ShareMessageModal({
         )}
         <Command shouldFilter={false} className="rounded-none">
           <CommandInput placeholder="Search streams…" value={search} onValueChange={setSearch} className="border-b" />
-          <CommandList className="max-h-[60vh]">
+          <CommandList ref={listFadeRef} className={cn("max-h-[60vh]", EDGE_FADE_CLASS)}>
             <CommandEmpty>No matching streams.</CommandEmpty>
             {TARGET_GROUPS.map((group) => {
               const list = streamsByGroup.get(group.type)

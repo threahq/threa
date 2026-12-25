@@ -210,7 +210,7 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
         desktopClassName="sm:max-w-md sm:max-h-[80vh] sm:flex flex-col gap-0 p-0"
         drawerClassName="flex flex-col"
       >
-        <ResponsiveDialogHeader className="border-b px-4 py-3 sm:px-6">
+        <ResponsiveDialogHeader className="px-4 py-3 sm:px-6">
           <ResponsiveDialogTitle>Customize sidebar</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
             Drag to reorder, drag in from the tray to add, or remove anything — including Quick links.
@@ -285,7 +285,7 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
           </section>
         </ResponsiveDialogBody>
 
-        <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
+        <ResponsiveDialogFooter className="px-4 py-3 sm:px-6">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Done
           </Button>
