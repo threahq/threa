@@ -16,3 +16,4 @@ export {
 export { usePaneSplitActions } from "./panel-tab-menu"
 export { PaneHeader } from "./pane-header"
 export { PagePaneHeader, PageSearchHeader } from "./page-pane-chrome"
+export { ScrollFade } from "./scroll-fade"

@@ -5,11 +5,13 @@ import { cn } from "@/lib/utils"
 
 export const SCROLL_FADE_PX = 24
 
-function useEdgeFade(enabled: boolean) {
-  const ref = React.useRef<HTMLDivElement>(null)
+export const EDGE_FADE_CLASS =
+  "scroll-py-6 [--fade-bottom:0px] [--fade-top:0px] [mask-image:linear-gradient(to_bottom,transparent,black_var(--fade-top),black_calc(100%-var(--fade-bottom)),transparent)]"
+
+export function useEdgeFade<T extends HTMLElement>(enabled: boolean) {
+  const [el, setEl] = React.useState<T | null>(null)
 
   React.useEffect(() => {
-    const el = ref.current
     if (!enabled || !el) return
     let frame = 0
     const update = () => {
@@ -23,33 +25,54 @@ function useEdgeFade(enabled: boolean) {
     }
     update()
     el.addEventListener("scroll", schedule, { passive: true })
-    const observer = new ResizeObserver(schedule)
-    observer.observe(el)
-    if (el.firstElementChild) observer.observe(el.firstElementChild)
+    const resize = new ResizeObserver(schedule)
+    const observeAll = () => {
+      resize.observe(el)
+      for (const child of el.children) resize.observe(child)
+    }
+    const mutation = new MutationObserver(() => {
+      observeAll()
+      schedule()
+    })
+    observeAll()
+    mutation.observe(el, { childList: true })
     return () => {
       el.removeEventListener("scroll", schedule)
-      observer.disconnect()
+      resize.disconnect()
+      mutation.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [enabled])
+  }, [enabled, el])
 
-  return ref
+  return setEl
 }
+
+const FadeScroll = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, ...props }, ref) => {
+    const fadeRef = useEdgeFade<HTMLDivElement>(true)
+    const setRef = React.useCallback(
+      (el: HTMLDivElement | null) => {
+        fadeRef(el)
+        if (typeof ref === "function") ref(el)
+        else if (ref) ref.current = el
+      },
+      [fadeRef, ref]
+    )
+    return <div ref={setRef} className={cn("overflow-y-auto", EDGE_FADE_CLASS, className)} {...props} />
+  }
+)
+FadeScroll.displayName = "FadeScroll"
 
 const ScrollArea = React.forwardRef<
   React.ElementRef<typeof ScrollAreaPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root> & { edgeFade?: boolean }
 >(({ className, children, edgeFade = false, ...props }, ref) => {
-  const viewportRef = useEdgeFade(edgeFade)
+  const viewportRef = useEdgeFade<HTMLDivElement>(edgeFade)
   return (
     <ScrollAreaPrimitive.Root ref={ref} className={cn("relative overflow-hidden", className)} {...props}>
       <ScrollAreaPrimitive.Viewport
         ref={viewportRef}
-        className={cn(
-          "h-full w-full rounded-[inherit]",
-          edgeFade &&
-            "scroll-py-6 [--fade-bottom:0px] [--fade-top:0px] [mask-image:linear-gradient(to_bottom,transparent,black_var(--fade-top),black_calc(100%-var(--fade-bottom)),transparent)]"
-        )}
+        className={cn("h-full w-full rounded-[inherit]", edgeFade && EDGE_FADE_CLASS)}
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
@@ -80,4 +103,4 @@ const ScrollBar = React.forwardRef<
 ))
 ScrollBar.displayName = ScrollAreaPrimitive.ScrollAreaScrollbar.displayName
 
-export { ScrollArea, ScrollBar }
+export { FadeScroll, ScrollArea, ScrollBar }

@@ -213,7 +213,7 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
           })
         }}
       >
-        <ResponsiveDialogHeader className="border-b px-4 py-3 sm:px-6">
+        <ResponsiveDialogHeader className="px-4 py-3 sm:px-6">
           <ResponsiveDialogTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <Film className="h-4 w-4 text-primary" aria-hidden="true" />
             Add a GIF

@@ -244,14 +244,14 @@ export function DocumentEditorModal({
           }
         }}
       >
-        <ResponsiveDialogHeader className="px-4 py-3 border-b">
+        <ResponsiveDialogHeader className="px-4 py-3">
           <ResponsiveDialogTitle className="text-base font-medium">
             Message in <span className="text-primary">{streamName}</span>
           </ResponsiveDialogTitle>
         </ResponsiveDialogHeader>
 
         <TooltipProvider delayDuration={300}>
-          <div className="flex items-center gap-0.5 px-4 py-2 border-b bg-muted/30 overflow-x-auto">
+          <div className="flex items-center gap-0.5 px-4 py-2 bg-muted/30 overflow-x-auto">
             <ToolbarButton
               onAction={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
               icon={Heading1}
@@ -368,7 +368,7 @@ export function DocumentEditorModal({
           </ComposerPillDndProvider>
         </div>
 
-        <ResponsiveDialogFooter className="px-4 py-3 border-t flex-row items-center">
+        <ResponsiveDialogFooter className="px-4 py-3 flex-row items-center">
           <span className="hidden sm:inline text-xs text-muted-foreground">
             <kbd className="kbd-hint">{navigator.platform?.includes("Mac") ? "⌘" : "Ctrl+"}↵</kbd> to send
           </span>

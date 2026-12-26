@@ -10,6 +10,7 @@ import {
   type StreamDirectoryStats,
 } from "@threahq/types"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { ScrollFade } from "@/components/panes"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -209,7 +210,7 @@ function StreamsPageInner({
         actions={<ArchivedToggleLink to={hrefWith({ archived: archived ? null : "1" })} archived={archived} />}
       />
 
-      <div className="border-b px-4 py-2 [container-type:inline-size]">
+      <div className="relative px-4 py-2 [container-type:inline-size]">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
           <div className="relative min-w-32 flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -271,6 +272,7 @@ function StreamsPageInner({
             </DropdownMenu>
           </div>
         </div>
+        <ScrollFade />
       </div>
 
       <ScrollArea className="flex-1 [&>div>div]:!block [&>div>div]:!w-full">

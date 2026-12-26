@@ -2,7 +2,7 @@ import { memo, useCallback, useMemo } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { CircleAlert, Archive, Check, ChevronDown, Funnel, Plus, Search } from "@/components/icons"
 import { StreamTypes, type DocEditor } from "@threahq/types"
-import { PagePaneHeader } from "@/components/panes"
+import { PagePaneHeader, ScrollFade } from "@/components/panes"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -169,7 +169,7 @@ function DocsPageInner({ workspaceId }: { workspaceId: string }) {
         )}
       </PagePaneHeader>
 
-      <div className="border-b px-4 py-2">
+      <div className="relative px-4 py-2">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
           <div className="relative min-w-[min(100%,12rem)] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -209,6 +209,7 @@ function DocsPageInner({ workspaceId }: { workspaceId: string }) {
             />
           </div>
         </div>
+        <ScrollFade />
       </div>
 
       <ScrollArea className="flex-1 [&>div>div]:!block [&>div>div]:!w-full">

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { useIsOnline } from "@/components/layout/connection-status"
 import { rankMatches } from "@/lib/match-score"
+import { FadeScroll } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { LabelGlyph } from "./label-chip"
 import { useAssignLabel, useLabelsView, useResourceLabelAssignments, useUnassignLabel, type CachedLabel } from "@/hooks"
@@ -125,7 +126,7 @@ export function LabelPicker({ workspaceId, resourceType, resourceId, open, onOpe
         desktopClassName="sm:max-w-sm gap-0 p-0"
         drawerClassName="flex max-h-[80dvh] flex-col gap-0 pb-[env(safe-area-inset-bottom)]"
       >
-        <ResponsiveDialogHeader className="border-b px-4 py-3 text-left">
+        <ResponsiveDialogHeader className="px-4 py-3 text-left">
           <ResponsiveDialogTitle className="text-base">Labels</ResponsiveDialogTitle>
           <ResponsiveDialogDescription className="sr-only">
             Apply or remove labels for this {resourceType}.
@@ -149,7 +150,7 @@ export function LabelPicker({ workspaceId, resourceType, resourceId, open, onOpe
                 className="w-full bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
               />
             </div>
-            <div className="max-h-[min(60vh,360px)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+            <FadeScroll className="max-h-[min(60vh,360px)] min-h-0 flex-1 overscroll-contain p-2">
               {filtered.length === 0 ? (
                 <p className="px-2 py-6 text-center text-sm text-muted-foreground">No labels found.</p>
               ) : (
@@ -164,7 +165,7 @@ export function LabelPicker({ workspaceId, resourceType, resourceId, open, onOpe
                   />
                 ))
               )}
-            </div>
+            </FadeScroll>
           </div>
         )}
 

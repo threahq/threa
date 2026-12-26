@@ -87,8 +87,6 @@ export function UserLimitsDialog({ open, onOpenChange, workspaceId, userId, user
           </ResponsiveDialogHeader>
         </div>
 
-        <div className="border-t border-border" />
-
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
           <div className="space-y-2">
             <Label htmlFor="user-limit-quota" className="text-sm font-medium">
@@ -122,7 +120,7 @@ export function UserLimitsDialog({ open, onOpenChange, workspaceId, userId, user
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+          <div className="flex items-center justify-between gap-3 pt-2">
             <Label htmlFor="user-limit-disabled" className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="text-sm font-medium">Turn off AI</span>
               <span className="text-xs font-normal text-muted-foreground">
@@ -133,7 +131,7 @@ export function UserLimitsDialog({ open, onOpenChange, workspaceId, userId, user
           </div>
         </div>
 
-        <div className="flex items-center gap-2 border-t border-border bg-muted/30 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 sm:px-6">
+        <div className="flex items-center gap-2 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 sm:px-6">
           {limits && (
             <Button variant="ghost" onClick={handleReset} disabled={pending}>
               {resetLimits.isPending && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}

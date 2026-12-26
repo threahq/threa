@@ -142,7 +142,7 @@ function AddLabelDialog({
         desktopClassName="sm:flex sm:max-h-[85vh] sm:max-w-lg sm:flex-col p-0 gap-0"
         drawerClassName="flex max-h-[92dvh] flex-col gap-0"
       >
-        <ResponsiveDialogHeader className="border-b px-4 py-4 sm:px-6 sm:py-5">
+        <ResponsiveDialogHeader className="px-4 py-4 sm:px-6 sm:py-5">
           <ResponsiveDialogTitle>Add a label</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>Create a label to organize your streams.</ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
@@ -186,7 +186,7 @@ function AddLabelDialog({
             </Field>
           </ResponsiveDialogBody>
 
-          <ResponsiveDialogFooter className="border-t px-4 py-3 sm:px-6">
+          <ResponsiveDialogFooter className="px-4 py-3 sm:px-6">
             <Button size="lg" type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
