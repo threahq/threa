@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core"
 import { DOC_FRAGMENT } from "@threahq/types"
 import { Plugin, type EditorState } from "@tiptap/pm/state"
+import type { EditorView } from "@tiptap/pm/view"
 import type * as Y from "yjs"
 import type { Awareness } from "y-protocols/awareness"
 import {
@@ -28,6 +29,17 @@ function caretPlugin(awareness: Awareness) {
       return caret
     },
   })
+}
+
+function moveSelectionOutOfRemoteCaret(view: EditorView): void {
+  const selection = document.getSelection()
+  if (!selection?.isCollapsed) return
+  const { anchorNode } = selection
+  const anchor = anchorNode instanceof Element ? anchorNode : anchorNode?.parentElement
+  const caret = anchor?.closest(".ProseMirror-yjs-cursor")
+  if (!caret) return
+  const { node, offset } = view.domAtPos(view.posAtDOM(caret, 0), -1)
+  selection.collapse(node, offset)
 }
 
 const sameCaret = (a: EditorState, b: EditorState): boolean =>
@@ -71,6 +83,10 @@ export const YjsCollaboration = Extension.create<YjsCollaborationOptions>({
       new Plugin({
         props: {
           handleDOMEvents: {
+            mouseup: (view) => {
+              moveSelectionOutOfRemoteCaret(view)
+              return false
+            },
             beforeinput: (view, event) => {
               const command = HISTORY_INPUT_COMMANDS[event.inputType]
               if (!command) return false
