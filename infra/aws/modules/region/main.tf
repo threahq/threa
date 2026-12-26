@@ -14,6 +14,10 @@ locals {
 resource "aws_s3_bucket" "uploads" {
   bucket = local.bucket_name
 
+  lifecycle {
+    prevent_destroy = true
+  }
+
   tags = {
     Environment = var.environment
     Project     = "threa"
