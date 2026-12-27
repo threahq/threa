@@ -17,6 +17,20 @@ export function postClearNotifications(workspaceId: string, streamId: string): v
   navigator.serviceWorker?.controller?.postMessage(message)
 }
 
+export const SW_MSG_IS_MESSAGE_READ = "IS_MESSAGE_READ"
+
+export interface PushedMessage {
+  workspaceId: string
+  streamId: string
+  messageId: string
+  workosUserId: string
+}
+
+export interface IsMessageReadMessage {
+  type: typeof SW_MSG_IS_MESSAGE_READ
+  message: PushedMessage
+}
+
 export const SW_MSG_QUEUE_BOOTSTRAP_SYNC = "QUEUE_BOOTSTRAP_SYNC"
 
 export const SW_MSG_SKIP_WAITING = "SKIP_WAITING"

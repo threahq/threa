@@ -37,6 +37,7 @@ export type PushReceiptStage = (typeof PUSH_RECEIPT_STAGES)[keyof typeof PUSH_RE
 
 export const PUSH_RECEIPT_SUPPRESSION_REASONS = {
   PRESENCE: "presence",
+  READ: "read",
 } as const
 
 export type PushReceiptSuppressionReason =

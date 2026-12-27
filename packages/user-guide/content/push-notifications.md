@@ -23,7 +23,7 @@ For installing Threa as an app first, see [Install the app](/guide/install-the-a
 
 ## What gets sent
 
-Your [notification level](/guide/notification-levels) and any [pause](/guide/pause-and-status) decide whether a push is sent. A push for a conversation is not shown when you are already viewing that conversation. A newer push for the same stream replaces the earlier one, except that mention notifications stay separate from message notifications. Each account keeps up to 10 push subscriptions per workspace; past that, the oldest one is dropped.
+Your [notification level](/guide/notification-levels) and any [pause](/guide/pause-and-status) decide whether a push is sent. A push for a conversation is not shown when you are already viewing that conversation. In Chrome, Edge and other Chromium browsers, a push for a message you have already read is also not shown while Threa is on screen. Neither applies to Safari or to any browser on iPhone and iPad, where message notifications are always shown, because Safari stops delivering push to sites that keep skipping them. A newer push for the same stream replaces the earlier one, except that mention notifications stay separate from message notifications. Each account keeps up to 10 push subscriptions per workspace; past that, the oldest one is dropped.
 
 ## Notification buttons
 
