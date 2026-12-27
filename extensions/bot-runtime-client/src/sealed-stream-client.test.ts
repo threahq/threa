@@ -174,14 +174,20 @@ describe("SealedStreamClient", () => {
       payload: serializeSealedPayload("still readable"),
       aad: buildMessageAad({ streamId: ROOT, messageId: "msg_2", senderId: "usr_owner" }),
     })
+    const rotated = await sealMessage({
+      key: ssk,
+      keyGeneration: 0,
+      payload: serializeSealedPayload("rotated away"),
+      aad: buildMessageAad({ streamId: ROOT, messageId: "msg_rotated", senderId: "usr_owner" }),
+    })
     const { fetch } = fakeApi({
       wraps,
       messages: {
         data: [
           wireMessage("msg_legacy"),
           wireMessage("msg_rotated", {
-            ciphertext: bytesToBase64(readable.ciphertext),
-            envelope: { ...readable.envelope, keyGeneration: 7 },
+            ciphertext: bytesToBase64(rotated.ciphertext),
+            envelope: { ...rotated.envelope, keyGeneration: 7 },
           }),
           wireMessage("msg_tampered", {
             ciphertext: bytesToBase64(readable.ciphertext),
@@ -210,6 +216,49 @@ describe("SealedStreamClient", () => {
       ["msg_rotated", null, `No key wrap for generation 7 of ${ROOT} is addressed to a key this client holds`],
       ["msg_tampered", null, expect.any(String)],
       ["msg_2", "still readable", undefined],
+    ])
+  })
+
+  test("should only open a row's body when it was sealed for that row, its author and the root", async () => {
+    const { keys, ssk, wraps } = await sealedFixture()
+    const sealedFor = async (messageId: string, senderId = "usr_owner", streamId = ROOT) => {
+      const sealed = await sealMessage({
+        key: ssk,
+        keyGeneration: 0,
+        payload: serializeSealedPayload("bound"),
+        aad: buildMessageAad({ streamId, messageId, senderId }),
+      })
+      return { ciphertext: bytesToBase64(sealed.ciphertext), envelope: sealed.envelope }
+    }
+    const { fetch } = fakeApi({
+      wraps,
+      messages: {
+        data: [
+          wireMessage("msg_own", await sealedFor("msg_own")),
+          { ...wireMessage("msg_server", await sealedFor("msg_client")), clientMessageId: "msg_client" },
+          wireMessage("msg_moved", await sealedFor("msg_elsewhere")),
+          wireMessage("msg_spoofed", await sealedFor("msg_spoofed", "usr_mallory")),
+          wireMessage("msg_restreamed", await sealedFor("msg_restreamed", "usr_owner", "stream_other")),
+        ],
+        hasMore: false,
+      },
+    })
+    const client = new SealedStreamClient({
+      baseUrl: "https://api.test",
+      apiKey: "k",
+      workspaceId: WORKSPACE,
+      keys,
+      fetch,
+    })
+
+    const page = await client.readMessages(ROOT)
+
+    expect(page.messages.map((message) => [message.id, message.contentMarkdown])).toEqual([
+      ["msg_own", "bound"],
+      ["msg_server", "bound"],
+      ["msg_moved", null],
+      ["msg_spoofed", null],
+      ["msg_restreamed", null],
     ])
   })
 

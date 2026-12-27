@@ -129,3 +129,30 @@ export function buildMessageAad(parts: { streamId: string; messageId: string; se
     utf8Encode(parts.senderId)
   )
 }
+
+export interface MessageAadBinding {
+  streamId: string
+  messageIds: readonly string[]
+  senderId: string
+}
+
+export function isMessageAadFor(aadBase64: string, expected: MessageAadBinding): boolean {
+  if (expected.streamId.length === 0 || expected.senderId.length === 0) return false
+  let aad: Uint8Array
+  try {
+    aad = base64ToBytes(aadBase64)
+  } catch {
+    return false
+  }
+  return expected.messageIds.some(
+    (messageId) =>
+      messageId.length > 0 &&
+      bytesEqual(aad, buildMessageAad({ streamId: expected.streamId, messageId, senderId: expected.senderId }))
+  )
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}

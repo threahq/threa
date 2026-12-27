@@ -132,6 +132,7 @@ export function TraceDialog() {
           workspaceId={workspaceId!}
           streamId={session?.streamId ?? ""}
           userId={userId}
+          personaId={session?.personaId ?? null}
           isSessionRunning={status === "running"}
           onStopSession={status === "running" ? handleStopSession : undefined}
           onRedirectSession={status === "running" ? handleRedirectSession : undefined}
@@ -254,6 +255,7 @@ function TraceBody({
   workspaceId,
   streamId,
   userId,
+  personaId,
   isSessionRunning,
   onStopSession,
   onRedirectSession,
@@ -266,6 +268,7 @@ function TraceBody({
   workspaceId: string
   streamId: string
   userId: string | null
+  personaId: string | null
   isSessionRunning: boolean
   onStopSession?: () => void
   onRedirectSession?: () => void
@@ -277,6 +280,7 @@ function TraceBody({
       workspaceId={workspaceId}
       streamId={streamId}
       userId={userId}
+      personaId={personaId}
       streamingSubsteps={streamingSubsteps}
       isSessionRunning={isSessionRunning}
       onStopSession={onStopSession}

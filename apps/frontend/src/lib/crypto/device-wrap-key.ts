@@ -16,6 +16,9 @@ export async function wrapPrivateKeyForDevice(privateKey: CryptoKey): Promise<De
   return { deviceWrapKey, deviceWrappedPrivate: bytesToBase64(bundle) }
 }
 
-export async function unwrapPrivateKeyFromDevice(wrapped: DeviceWrappedKey): Promise<CryptoKey> {
-  return unwrapPrivate(base64ToBytes(wrapped.deviceWrappedPrivate), wrapped.deviceWrapKey)
+export async function unwrapPrivateKeyFromDevice(
+  wrapped: DeviceWrappedKey,
+  expectedPublicKey: Uint8Array
+): Promise<CryptoKey> {
+  return unwrapPrivate(base64ToBytes(wrapped.deviceWrappedPrivate), wrapped.deviceWrapKey, expectedPublicKey)
 }

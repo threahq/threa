@@ -62,7 +62,7 @@ export function requestDraftDecryption(
   }
   void requestDecryption(
     draft.id,
-    { contentMarkdown: "", ciphertext: draft.ciphertext, envelope: draft.envelope },
+    { contentMarkdown: "", ciphertext: draft.ciphertext, envelope: draft.envelope, sealedFor: null },
     ctx.opts
   ).then((entry) => {
     if (entry.status === "decrypted") rememberDecryptedRefs(entry)

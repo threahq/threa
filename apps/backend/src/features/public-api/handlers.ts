@@ -56,7 +56,7 @@ import {
   StreamE2eKeyWrapsRepository,
   resolveSealingContext,
 } from "../e2e-streams"
-import { UserE2eKeysRepository } from "../user-e2e-keys"
+import { UserE2eKeysRepository, UserE2eKeysService } from "../user-e2e-keys"
 import { isSandboxStreamReadable, recordSandboxReads, sandboxReadableStreamIds } from "../sandboxes"
 import { failSessionWithLifecycleInTransaction, PersonaRepository } from "../agents"
 import {
@@ -791,6 +791,7 @@ export interface PublicApiDeps {
   labelService: LabelService
   labelAssignmentService: LabelAssignmentService
   accessLogService?: AccessLogService
+  userE2eKeysService?: UserE2eKeysService
   pool: Pool
   io: Server
 }
@@ -834,6 +835,7 @@ export function createPublicApiHandlers({
   labelService,
   labelAssignmentService,
   accessLogService: providedAccessLogService,
+  userE2eKeysService: providedUserE2eKeysService,
   pool,
   io,
 }: PublicApiDeps) {
@@ -841,6 +843,7 @@ export function createPublicApiHandlers({
   const botRuntimeWriteOps =
     providedWriteOps ?? createBotRuntimeWriteOps({ pool, io, botRuntimeService, botChannelService })
   const conversationService = providedConversationService ?? new ConversationService(pool)
+  const userE2eKeysService = providedUserE2eKeysService ?? new UserE2eKeysService(pool)
   const getAccessibleStreamIds =
     providedGetAccessibleStreamIds ?? createAccessibleStreamIdsResolver({ pool, botChannelService })
 
@@ -3787,17 +3790,25 @@ export function createPublicApiHandlers({
       if (!user) {
         throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
       }
-      const key = await UserE2eKeysRepository.getActiveByUser(pool, req.workspaceId!, user.id)
-      if (!key) {
+      const ring = await userE2eKeysService.getActive(req.workspaceId!, user.id)
+      if (!ring) {
         throw new HttpError("E2E key not set up", { status: 404, code: "E2E_KEY_NOT_FOUND" })
+      }
+      const { key, slots } = ring
+      const passphrase = slots.find((slot) => slot.kind === "passphrase")
+      if (!passphrase?.kdfSalt || !passphrase.kdfParams) {
+        throw new HttpError("The E2E key has no passphrase to unlock it with", {
+          status: 404,
+          code: "E2E_PASSPHRASE_NOT_SET",
+        })
       }
       res.json({
         data: {
           keyId: key.keyId,
           publicKey: key.publicKey.toString("base64"),
-          encryptedPrivateBundle: key.encryptedPrivateBundle.toString("base64"),
-          kdfSalt: key.kdfSalt.toString("base64"),
-          kdfParams: key.kdfParams,
+          encryptedPrivateBundle: passphrase.wrappedPrivate.toString("base64"),
+          kdfSalt: passphrase.kdfSalt.toString("base64"),
+          kdfParams: passphrase.kdfParams,
           createdAt: key.createdAt.toISOString(),
         },
       })

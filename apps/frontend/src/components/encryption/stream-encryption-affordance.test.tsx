@@ -7,29 +7,15 @@ import { buildWrapAad, bytesToBase64, generateStreamKey, wrapStreamKey } from "@
 import { generateUIK } from "@/lib/crypto/keys"
 import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import * as streamStoreModule from "@/stores/stream-store"
-import { e2eKeysApi } from "@/api/e2e-keys"
 import { e2eKeyWrapsApi } from "@/api/e2e-key-wraps"
-import { DEFAULT_KDF_PARAMS } from "@/lib/crypto/passphrase"
+import { FAST_KDF_PARAMS, installFakeE2eKeyServer } from "@/test/fake-e2e-keys"
 import { getE2eSessionState, lock, resetE2eSessionStoreCache, setupNewKey } from "@/stores/e2e-session-store"
 import { clearStreamKeyCache } from "@/lib/crypto/stream-key-cache"
 import { E2eUnlockProvider } from "./e2e-unlock-provider"
 import { ComposerEncryptionNotice, StreamHeaderEncryptionAction } from "./stream-encryption-affordance"
 
-const FAST_PARAMS = { ...DEFAULT_KDF_PARAMS, m: 8 * 1024, t: 1 }
-
 const USER_ID = "usr_test"
 
-interface InMemoryServerKey {
-  keyId: string
-  publicKey: string
-  encryptedPrivateBundle: string
-  kdfSalt: string
-  kdfParams: typeof FAST_PARAMS
-  createdAt: string
-}
-
-let serverKey: InMemoryServerKey | null = null
-let keyCounter = 0
 let wsCounter = 0
 
 function freshWorkspaceId(): string {
@@ -37,21 +23,7 @@ function freshWorkspaceId(): string {
 }
 
 beforeEach(() => {
-  serverKey = null
-  keyCounter = 0
-  vi.spyOn(e2eKeysApi, "get").mockImplementation(async () => serverKey)
-  vi.spyOn(e2eKeysApi, "set").mockImplementation(async (_ws, input) => {
-    const rotated = serverKey !== null
-    serverKey = {
-      keyId: `e2ek_test_${++keyCounter}`,
-      publicKey: input.publicKey,
-      encryptedPrivateBundle: input.encryptedPrivateBundle,
-      kdfSalt: input.kdfSalt,
-      kdfParams: input.kdfParams as typeof FAST_PARAMS,
-      createdAt: new Date().toISOString(),
-    }
-    return { key: serverKey, rotated }
-  })
+  installFakeE2eKeyServer()
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue(USER_ID)
   mockStreamRow(null)
 })
@@ -101,7 +73,11 @@ describe("StreamHeaderEncryptionAction", () => {
 
   it("offers unlock for a locked stream, then unlocks with the correct passphrase", async () => {
     const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "correct-horse-battery-staple", { params: FAST_PARAMS })
+    await setupNewKey(ws, USER_ID, {
+      passphrase: "correct-horse-battery-staple",
+      stayUnlocked: false,
+      kdfParams: FAST_KDF_PARAMS,
+    })
     await lock(ws, USER_ID)
 
     renderWithProvider(ws, <StreamHeaderEncryptionAction workspaceId={ws} encrypted />)
@@ -112,7 +88,7 @@ describe("StreamHeaderEncryptionAction", () => {
     const dialog = await screen.findByRole("dialog")
     expect(within(dialog).getByText("Unlock encrypted scratchpads")).toBeInTheDocument()
 
-    const trustCheckbox = within(dialog).getByRole("checkbox", { name: /keep me unlocked/i })
+    const trustCheckbox = within(dialog).getByRole("checkbox", { name: /stay unlocked on this device/i })
     expect(trustCheckbox).toBeChecked()
 
     await userEvent.type(within(dialog).getByLabelText("Passphrase"), "correct-horse-battery-staple")
@@ -126,7 +102,7 @@ describe("StreamHeaderEncryptionAction", () => {
 describe("ComposerEncryptionNotice", () => {
   it("prompts to unlock a locked encrypted stream", async () => {
     const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "pp-correct-horse", { params: FAST_PARAMS })
+    await setupNewKey(ws, USER_ID, { passphrase: "pp-correct-horse", stayUnlocked: false, kdfParams: FAST_KDF_PARAMS })
     await lock(ws, USER_ID)
 
     renderWithProvider(ws, <ComposerEncryptionNotice workspaceId={ws} encrypted />)
@@ -139,7 +115,7 @@ describe("ComposerEncryptionNotice", () => {
 describe("repair (unlocked stream missing its owner wrap)", () => {
   it("offers Finish setup when the wrap set is empty, then provisions and clears", async () => {
     const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "pp-correct-horse", { params: FAST_PARAMS })
+    await setupNewKey(ws, USER_ID, { passphrase: "pp-correct-horse", stayUnlocked: false, kdfParams: FAST_KDF_PARAMS })
     await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
 
     let stored = false
@@ -161,7 +137,7 @@ describe("repair (unlocked stream missing its owner wrap)", () => {
 
   it("never offers Finish setup in a thread, whose empty wrap set is by design", async () => {
     const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "pp-correct-horse", { params: FAST_PARAMS })
+    await setupNewKey(ws, USER_ID, { passphrase: "pp-correct-horse", stayUnlocked: false, kdfParams: FAST_KDF_PARAMS })
     await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
 
     mockStreamRow("stream_root")
@@ -186,7 +162,7 @@ describe("repair (unlocked stream missing its owner wrap)", () => {
 describe("actor wrap revive (live actor key missing its wrap)", () => {
   it("silently re-wraps the current SSK to the stale actor key when the unlocked owner views the stream", async () => {
     const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "pp-correct-horse", { params: FAST_PARAMS })
+    await setupNewKey(ws, USER_ID, { passphrase: "pp-correct-horse", stayUnlocked: false, kdfParams: FAST_KDF_PARAMS })
     await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
     const session = getE2eSessionState(ws, USER_ID)
 
@@ -226,7 +202,7 @@ describe("actor wrap revive (live actor key missing its wrap)", () => {
 
   it("heals against the root when the owner is viewing a thread", async () => {
     const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "pp-correct-horse", { params: FAST_PARAMS })
+    await setupNewKey(ws, USER_ID, { passphrase: "pp-correct-horse", stayUnlocked: false, kdfParams: FAST_KDF_PARAMS })
     await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
     const session = getE2eSessionState(ws, USER_ID)
 
@@ -269,7 +245,7 @@ describe("actor wrap revive (live actor key missing its wrap)", () => {
 
   it("does not revive for a non-owner viewer", async () => {
     const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "pp-correct-horse", { params: FAST_PARAMS })
+    await setupNewKey(ws, USER_ID, { passphrase: "pp-correct-horse", stayUnlocked: false, kdfParams: FAST_KDF_PARAMS })
     await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
 
     const getSpy = vi.spyOn(e2eKeyWrapsApi, "get").mockResolvedValue({

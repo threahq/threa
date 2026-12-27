@@ -134,6 +134,24 @@ describe("threa e2e unlock", () => {
     TIMEOUT_MS
   )
 
+  test("should point to Settings when the encryption key has no passphrase", async () => {
+    const dir = tempDir()
+    const noPassphrase = () =>
+      jsonResponse(404, { error: "The E2E key has no passphrase to unlock it with", code: "E2E_PASSPHRASE_NOT_SET" })
+    serve({ "/me": ME_USER, "/me/e2e-key": noPassphrase })
+
+    const unlock = await run(["e2e", "unlock", "--key-store", "file", "--key-dir", dir], {
+      config: TEST_CONFIG,
+      readStdin: () => Promise.resolve(PASSPHRASE),
+    })
+    const status = await run(["e2e", "status", "--key-store", "file", "--key-dir", dir], { config: TEST_CONFIG })
+
+    for (const result of [unlock, status]) {
+      expect(result.exitCode).not.toBe(0)
+      expect(result.stderr).toContain("has no passphrase. Add one in Settings → Privacy & security to use the CLI.")
+    }
+  })
+
   test("a bot key is refused before the encrypted bundle is ever fetched", async () => {
     const dir = tempDir()
     serve({ "/me": () => jsonResponse(200, { data: { kind: "bot", botId: "bot_1" } }) })

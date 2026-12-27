@@ -36,6 +36,8 @@ const BROWSER_ONLY: Record<string, string> = {
   "GET /api/workspaces/:workspaceId/users/me/e2e-key": E2EE,
   "POST /api/workspaces/:workspaceId/users/me/e2e-key": E2EE,
   "DELETE /api/workspaces/:workspaceId/users/me/e2e-key": E2EE,
+  "POST /api/workspaces/:workspaceId/users/me/e2e-key/slots": E2EE,
+  "DELETE /api/workspaces/:workspaceId/users/me/e2e-key/slots/:slotId": E2EE,
   "GET /api/workspaces/:workspaceId/streams/:streamId/e2e/key-wraps": E2EE,
   "POST /api/workspaces/:workspaceId/streams/:streamId/e2e/key-wraps": E2EE,
   "POST /api/workspaces/:workspaceId/streams/:streamId/e2e/key-generations": E2EE,

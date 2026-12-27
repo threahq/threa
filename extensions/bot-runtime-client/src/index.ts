@@ -94,6 +94,7 @@ export {
   bytesToBase64,
   decryptAttachmentBytes,
   encryptAttachmentBytes,
+  isMessageAadFor,
   openMessageAsString,
   parseSealedPayload,
   sealMessage,

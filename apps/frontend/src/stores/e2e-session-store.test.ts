@@ -1,64 +1,51 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
-  enrollDevicePin,
+  addPasskey,
   getE2eSessionState,
+  getE2eUnlockSlots,
   loadE2eKeyForUser,
   lock,
+  regenerateRecoveryCode,
+  removeSlot,
   requireUnlockedPrivateKey,
   resetE2eSessionStoreCache,
-  rotatePassphrase,
+  setPassphrase,
   setupNewKey,
-  unlock,
-  unlockWithPin,
-  unlockWithWebAuthn,
+  unlockWithPasskey,
+  unlockWithPassphrase,
+  unlockWithRecoveryCode,
 } from "./e2e-session-store"
 import { e2eKeysApi } from "@/api/e2e-keys"
-import { DEFAULT_KDF_PARAMS } from "@/lib/crypto/passphrase"
-import { MAX_PIN_ATTEMPTS } from "@/lib/crypto/pin-device-key"
+import { bytesToBase64 } from "@threahq/crypto"
+import { PasskeyCancelledError, registerPasskey } from "@/lib/crypto/passkey"
+import { InvalidRecoveryCodeError } from "@/lib/crypto/recovery-code"
+import { generateUIK, WRONG_IDENTITY_KEY_MESSAGE } from "@/lib/crypto/keys"
 import { db } from "@/db"
-
-const FAST_PARAMS = { ...DEFAULT_KDF_PARAMS, m: 8 * 1024, t: 1 }
+import {
+  FAST_KDF_PARAMS,
+  installFakeAuthenticator,
+  installFakeE2eKeyServer,
+  uninstallFakeAuthenticator,
+  type FakeAuthenticator,
+  type FakeE2eKeyServer,
+} from "@/test/fake-e2e-keys"
 
 const WORKSPACE_ID = "ws_test"
 const USER_ID = "usr_test"
+const ROW_ID = `${WORKSPACE_ID}:${USER_ID}`
 
-interface InMemoryServerKey {
-  keyId: string
-  publicKey: string
-  encryptedPrivateBundle: string
-  kdfSalt: string
-  kdfParams: typeof FAST_PARAMS
-  createdAt: string
-}
-
-let serverKey: InMemoryServerKey | null = null
-let keyCounter = 0
+let server: FakeE2eKeyServer
+let authenticator: FakeAuthenticator
 
 beforeEach(() => {
-  serverKey = null
-  keyCounter = 0
-  vi.spyOn(e2eKeysApi, "get").mockImplementation(async () => serverKey)
-  vi.spyOn(e2eKeysApi, "set").mockImplementation(async (_ws, input) => {
-    const rotated = serverKey !== null
-    const keptKeyId = serverKey?.publicKey === input.publicKey ? serverKey.keyId : null
-    serverKey = {
-      keyId: keptKeyId ?? `e2ek_test_${++keyCounter}`,
-      publicKey: input.publicKey,
-      encryptedPrivateBundle: input.encryptedPrivateBundle,
-      kdfSalt: input.kdfSalt,
-      kdfParams: input.kdfParams,
-      createdAt: new Date().toISOString(),
-    }
-    return { key: serverKey, rotated }
-  })
-  vi.spyOn(e2eKeysApi, "revoke").mockImplementation(async () => {
-    serverKey = null
-  })
+  server = installFakeE2eKeyServer()
+  authenticator = installFakeAuthenticator()
 })
 
 afterEach(async () => {
   resetE2eSessionStoreCache()
   await Promise.all([db.e2eKeys.clear(), db.e2eDeviceKeys.clear()])
+  uninstallFakeAuthenticator()
   vi.restoreAllMocks()
 })
 
@@ -67,129 +54,271 @@ async function reload(): Promise<void> {
   await loadE2eKeyForUser(WORKSPACE_ID, USER_ID)
 }
 
-describe("e2e session store", () => {
-  it("transitions to no-key when the server reports no active key", async () => {
+function newPasskey() {
+  return registerPasskey({
+    userHandle: USER_ID,
+    userName: "user@example.test",
+    displayName: "Test user",
+    excludeCredentialIds: [],
+  })
+}
+
+function setupWithPassphrase(passphrase: string, stayUnlocked = false) {
+  return setupNewKey(WORKSPACE_ID, USER_ID, { passphrase, stayUnlocked, kdfParams: FAST_KDF_PARAMS })
+}
+
+function status() {
+  return getE2eSessionState(WORKSPACE_ID, USER_ID).status
+}
+
+describe("e2e session store — key ring", () => {
+  it("should report no-key when the server has no active key", async () => {
     await loadE2eKeyForUser(WORKSPACE_ID, USER_ID)
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("no-key")
+    expect(status()).toBe("no-key")
   })
 
-  it("setupNewKey leaves the store unlocked with the matching keyId", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "correct-horse-battery-staple", { params: FAST_PARAMS })
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state.status).toBe("unlocked")
-    expect(state.keyId).toBe(serverKey?.keyId)
-    expect(state.privateKey).not.toBeNull()
-    expect(state.publicKey).not.toBeNull()
+  it("should unlock with the passkey after a reload when set up with a passkey", async () => {
+    const result = await setupNewKey(WORKSPACE_ID, USER_ID, { passkey: await newPasskey(), stayUnlocked: false })
+    expect(result.recoveryCode).toMatch(/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/)
+    expect(server.ring?.slots.map((slot) => slot.kind).sort()).toEqual(["passkey", "recovery"])
 
-    const cached = await db.e2eKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
-    expect(cached?.keyId).toBe(serverKey?.keyId)
+    await reload()
+    expect(status()).toBe("locked")
+    await unlockWithPasskey(WORKSPACE_ID, USER_ID, { stayUnlocked: false })
+
+    expect(status()).toBe("unlocked")
+    expect(() => requireUnlockedPrivateKey(WORKSPACE_ID, USER_ID)).not.toThrow()
   })
 
-  it("lock drops the in-memory private key but keeps the wrapped bundle cached", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
+  it("should unwrap the slot of whichever passkey answers when the ring has two", async () => {
+    await setupNewKey(WORKSPACE_ID, USER_ID, { passkey: await newPasskey(), stayUnlocked: false })
+    await addPasskey(WORKSPACE_ID, USER_ID, await newPasskey())
+    const [first, second] = authenticator.credentials.map((credential) => bytesToBase64(credential.rawId))
+
+    for (const credentialId of [second, first]) {
+      await reload()
+      authenticator.choose(credentialId!)
+      await unlockWithPasskey(WORKSPACE_ID, USER_ID, { stayUnlocked: false })
+      expect(status()).toBe("unlocked")
+    }
+    const lastRequest = vi.mocked(navigator.credentials.get).mock.lastCall?.[0]
+    expect(lastRequest?.publicKey?.allowCredentials).toHaveLength(2)
+  })
+
+  it("should evaluate the PRF with an assertion when registration returns no PRF output", async () => {
+    authenticator.prfAtCreate = false
+    await setupNewKey(WORKSPACE_ID, USER_ID, { passkey: await newPasskey(), stayUnlocked: false })
+
+    await reload()
+    await unlockWithPasskey(WORKSPACE_ID, USER_ID, { stayUnlocked: false })
+
+    expect(status()).toBe("unlocked")
+  })
+
+  it("should stay locked without an error when the passkey prompt is cancelled", async () => {
+    await setupNewKey(WORKSPACE_ID, USER_ID, { passkey: await newPasskey(), stayUnlocked: false })
+    await reload()
+
+    authenticator.cancelNext()
+    await expect(unlockWithPasskey(WORKSPACE_ID, USER_ID, { stayUnlocked: false })).rejects.toBeInstanceOf(
+      PasskeyCancelledError
+    )
+
+    expect(getE2eSessionState(WORKSPACE_ID, USER_ID)).toMatchObject({ status: "locked", error: null })
+    expect(getE2eUnlockSlots(WORKSPACE_ID, USER_ID).map((slot) => slot.kind)).toContain("passkey")
+  })
+
+  it("should unlock with the recovery code when it is typed with sloppy formatting", async () => {
+    const { recoveryCode } = await setupWithPassphrase("correct horse battery")
+    const sloppy = ` ${recoveryCode.toLowerCase().replace(/-/g, " ").replace(/0/g, "o").replace(/1/g, "l")} `
+
+    await reload()
+    await unlockWithRecoveryCode(WORKSPACE_ID, USER_ID, sloppy, { stayUnlocked: false })
+
+    expect(status()).toBe("unlocked")
+  })
+
+  it("should reject a recovery code of the wrong length before trying to unwrap", async () => {
+    await setupWithPassphrase("correct horse battery")
+    await reload()
+
+    await expect(
+      unlockWithRecoveryCode(WORKSPACE_ID, USER_ID, "ABCD-EFGH", { stayUnlocked: false })
+    ).rejects.toBeInstanceOf(InvalidRecoveryCodeError)
+    expect(status()).toBe("locked")
+  })
+
+  it("should stay locked with an error when the passphrase is wrong", async () => {
+    await setupWithPassphrase("right passphrase")
+    await reload()
+
+    await expect(unlockWithPassphrase(WORKSPACE_ID, USER_ID, "wrong", { stayUnlocked: false })).rejects.toThrow()
+
+    expect(getE2eSessionState(WORKSPACE_ID, USER_ID)).toMatchObject({ status: "locked", privateKey: null })
+    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).error).toBeTruthy()
+  })
+
+  it("should refuse a slot whose key is not the ring's public key", async () => {
+    await setupWithPassphrase("right passphrase")
+    const impostor = await generateUIK()
+    server.ring = { ...server.ring!, key: { ...server.ring!.key, publicKey: bytesToBase64(impostor.publicKey) } }
+    await reload()
+
+    await expect(
+      unlockWithPassphrase(WORKSPACE_ID, USER_ID, "right passphrase", { stayUnlocked: false })
+    ).rejects.toThrow(WRONG_IDENTITY_KEY_MESSAGE)
+
+    expect(getE2eSessionState(WORKSPACE_ID, USER_ID)).toMatchObject({
+      status: "locked",
+      privateKey: null,
+      error: WRONG_IDENTITY_KEY_MESSAGE,
+    })
+  })
+
+  it("should surface the server's refusal when removing the only way to unlock", async () => {
+    await setupNewKey(WORKSPACE_ID, USER_ID, { passkey: await newPasskey(), stayUnlocked: false })
+    const passkeySlot = getE2eUnlockSlots(WORKSPACE_ID, USER_ID).find((slot) => slot.kind === "passkey")!
+
+    await expect(removeSlot(WORKSPACE_ID, USER_ID, passkeySlot.id)).rejects.toMatchObject({
+      code: "E2E_LAST_UNLOCK_SLOT",
+    })
+
+    expect(getE2eUnlockSlots(WORKSPACE_ID, USER_ID).map((slot) => slot.id)).toContain(passkeySlot.id)
+  })
+
+  it("should remove a passkey when another way to unlock remains", async () => {
+    await setupNewKey(WORKSPACE_ID, USER_ID, { passkey: await newPasskey(), stayUnlocked: false })
+    await setPassphrase(WORKSPACE_ID, USER_ID, "a new passphrase", FAST_KDF_PARAMS)
+    const passkeySlot = getE2eUnlockSlots(WORKSPACE_ID, USER_ID).find((slot) => slot.kind === "passkey")!
+
+    await removeSlot(WORKSPACE_ID, USER_ID, passkeySlot.id)
+
+    expect(
+      getE2eUnlockSlots(WORKSPACE_ID, USER_ID)
+        .map((slot) => slot.kind)
+        .sort()
+    ).toEqual(["passphrase", "recovery"])
+    await reload()
+    await unlockWithPassphrase(WORKSPACE_ID, USER_ID, "a new passphrase", { stayUnlocked: false })
+    expect(status()).toBe("unlocked")
+  })
+
+  it("should unlock only with the new passphrase when it is changed", async () => {
+    await setupWithPassphrase("old passphrase")
+    await setPassphrase(WORKSPACE_ID, USER_ID, "new passphrase", FAST_KDF_PARAMS)
+    expect(server.ring?.slots.filter((slot) => slot.kind === "passphrase")).toHaveLength(1)
+
+    await reload()
+    await expect(
+      unlockWithPassphrase(WORKSPACE_ID, USER_ID, "old passphrase", { stayUnlocked: false })
+    ).rejects.toThrow()
+    await unlockWithPassphrase(WORKSPACE_ID, USER_ID, "new passphrase", { stayUnlocked: false })
+    expect(status()).toBe("unlocked")
+  })
+
+  it("should stop the old recovery code from working when a new one is created", async () => {
+    const { recoveryCode: oldCode } = await setupWithPassphrase("correct horse battery")
+    const newCode = await regenerateRecoveryCode(WORKSPACE_ID, USER_ID)
+
+    await reload()
+    await expect(unlockWithRecoveryCode(WORKSPACE_ID, USER_ID, oldCode, { stayUnlocked: false })).rejects.toThrow()
+    await unlockWithRecoveryCode(WORKSPACE_ID, USER_ID, newCode, { stayUnlocked: false })
+    expect(status()).toBe("unlocked")
+  })
+
+  it("should pick up the server's ring when unlocking from the cached ring", async () => {
+    await setupWithPassphrase("correct horse battery")
+    vi.mocked(e2eKeysApi.get).mockRejectedValueOnce(new Error("offline"))
+    await reload()
+    const recovery = server.ring!.slots.find((slot) => slot.kind === "recovery")!
+    server.ring = { ...server.ring!, slots: [...server.ring!.slots, { ...recovery, id: "e2eslot_added_elsewhere" }] }
+
+    await unlockWithPassphrase(WORKSPACE_ID, USER_ID, "correct horse battery", { stayUnlocked: false })
+
+    expect(status()).toBe("unlocked")
+    expect(getE2eUnlockSlots(WORKSPACE_ID, USER_ID).map((slot) => slot.id)).toContain("e2eslot_added_elsewhere")
+  })
+
+  it("should re-read the ring when creating a recovery code gets no answer", async () => {
+    await setupWithPassphrase("correct horse battery")
+    const oldRecoveryId = server.ring!.slots.find((slot) => slot.kind === "recovery")!.id
+    const addSlot = vi.mocked(e2eKeysApi.addSlot).getMockImplementation()!
+    vi.mocked(e2eKeysApi.addSlot).mockImplementationOnce(async (workspaceId, input) => {
+      await addSlot(workspaceId, input)
+      throw new Error("connection reset")
+    })
+
+    await expect(regenerateRecoveryCode(WORKSPACE_ID, USER_ID)).rejects.toThrow("connection reset")
+
+    const recoveryIds = getE2eUnlockSlots(WORKSPACE_ID, USER_ID)
+      .filter((slot) => slot.kind === "recovery")
+      .map((slot) => slot.id)
+    expect(recoveryIds).toHaveLength(1)
+    expect(recoveryIds).not.toContain(oldRecoveryId)
+  })
+
+  it("should refuse ring changes while locked", async () => {
+    await setupWithPassphrase("correct horse battery")
     await lock(WORKSPACE_ID, USER_ID)
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state.status).toBe("locked")
-    expect(state.privateKey).toBeNull()
-    expect(state.publicKey).not.toBeNull()
-    expect(() => requireUnlockedPrivateKey(WORKSPACE_ID, USER_ID)).toThrow(/locked/)
+
+    await expect(regenerateRecoveryCode(WORKSPACE_ID, USER_ID)).rejects.toThrow(/Unlock/)
+    expect(e2eKeysApi.addSlot).not.toHaveBeenCalled()
   })
 
-  it("unlock with the correct passphrase restores the unwrapped private key", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "correct-passphrase", { params: FAST_PARAMS })
-    await lock(WORKSPACE_ID, USER_ID)
-
-    await unlock(WORKSPACE_ID, USER_ID, "correct-passphrase")
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state.status).toBe("unlocked")
-    expect(state.privateKey).not.toBeNull()
-  })
-
-  it("unlock with the wrong passphrase leaves the store locked and surfaces an error", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "right", { params: FAST_PARAMS })
-    await lock(WORKSPACE_ID, USER_ID)
-
-    await expect(unlock(WORKSPACE_ID, USER_ID, "wrong")).rejects.toThrow()
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state.status).toBe("locked")
-    expect(state.privateKey).toBeNull()
-    expect(state.error).toBeTruthy()
-  })
-
-  it("rotatePassphrase replaces the wrapped bundle, keeps the keyId and an unlocked session", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "old-pp", { params: FAST_PARAMS })
-    const initialKeyId = serverKey?.keyId
-    const initialBundle = serverKey?.encryptedPrivateBundle
-
-    await rotatePassphrase(WORKSPACE_ID, USER_ID, "old-pp", "new-pp", FAST_PARAMS)
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state.status).toBe("unlocked")
-    expect(serverKey?.encryptedPrivateBundle).not.toBe(initialBundle)
-    expect(state.keyId).toBe(initialKeyId)
-    expect(serverKey?.keyId).toBe(initialKeyId)
-
-    await lock(WORKSPACE_ID, USER_ID)
-    await expect(unlock(WORKSPACE_ID, USER_ID, "old-pp")).rejects.toThrow()
-    await unlock(WORKSPACE_ID, USER_ID, "new-pp")
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-  })
-
-  it("loadE2eKeyForUser cannot clobber a concurrent setupNewKey's unlocked state", async () => {
+  it("should keep a concurrent load from clobbering setupNewKey's unlocked state", async () => {
     let releaseGet: () => void = () => {}
     const getGate = new Promise<void>((resolve) => {
       releaseGet = resolve
     })
-    vi.spyOn(e2eKeysApi, "get").mockImplementation(async () => {
+    vi.mocked(e2eKeysApi.get).mockImplementation(async () => {
       await getGate
-      return serverKey
+      return server.ring
     })
 
     const loadPromise = loadE2eKeyForUser(WORKSPACE_ID, USER_ID)
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-
+    await setupWithPassphrase("correct horse battery")
     releaseGet()
     await loadPromise
 
     const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
     expect(state.status).toBe("unlocked")
-    expect(state.privateKey).not.toBeNull()
-    expect(state.keyId).toBe(serverKey?.keyId)
+    expect(state.keyId).toBe(server.ring?.key.keyId)
   })
 })
 
-describe("e2e session store — keep me unlocked on this device", () => {
-  it("setupNewKey without trust does not persist a device key", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).deviceTrusted).toBe(false)
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
+describe("e2e session store — stay unlocked on this device", () => {
+  it("should not persist a device row when setup doesn't ask to stay unlocked", async () => {
+    await setupWithPassphrase("correct horse battery")
+    expect(await db.e2eDeviceKeys.get(ROW_ID)).toBeUndefined()
 
     await reload()
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("locked")
+    expect(status()).toBe("locked")
   })
 
-  it("unlock with trustDevice persists the key and a reload resumes unlocked", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-    await lock(WORKSPACE_ID, USER_ID)
-    const result = await unlock(WORKSPACE_ID, USER_ID, "pp", { trustDevice: true })
+  it("should resume unlocked after a reload when unlocking with stay unlocked", async () => {
+    await setupWithPassphrase("correct horse battery")
+    await reload()
+    const result = await unlockWithPassphrase(WORKSPACE_ID, USER_ID, "correct horse battery", { stayUnlocked: true })
     expect(result).toEqual({ trustRequested: true, trustPersisted: true })
 
-    const unlocked = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(unlocked.status).toBe("unlocked")
-    expect(unlocked.deviceTrusted).toBe(true)
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeDefined()
-
     await reload()
-    const restored = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(restored.status).toBe("unlocked")
-    expect(restored.privateKey).not.toBeNull()
-    expect(restored.deviceTrusted).toBe(true)
-    expect(() => requireUnlockedPrivateKey(WORKSPACE_ID, USER_ID)).not.toThrow()
+    expect(getE2eSessionState(WORKSPACE_ID, USER_ID)).toMatchObject({ status: "unlocked", deviceTrusted: true })
   })
 
-  it("should persist only an AES-GCM key and sealed bytes when keeping the device unlocked", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, trustDevice: true })
-    const row = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
+  it("should keep the stay-unlocked row when another method unlocks without asking to stay unlocked", async () => {
+    await setupNewKey(WORKSPACE_ID, USER_ID, { passkey: await newPasskey(), stayUnlocked: true })
+    await setPassphrase(WORKSPACE_ID, USER_ID, "correct horse battery", FAST_KDF_PARAMS)
+
+    await unlockWithPassphrase(WORKSPACE_ID, USER_ID, "correct horse battery", { stayUnlocked: false })
+
+    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).deviceTrusted).toBe(true)
+    await reload()
+    expect(status()).toBe("unlocked")
+  })
+
+  it("should persist only an AES-GCM key and sealed bytes when staying unlocked", async () => {
+    await setupWithPassphrase("correct horse battery", true)
+    const row = await db.e2eDeviceKeys.get(ROW_ID)
     const storedKeyAlgorithms = Object.values(row ?? {})
       .filter((value): value is CryptoKey => value instanceof CryptoKey)
       .map((key) => key.algorithm.name)
@@ -200,13 +329,13 @@ describe("e2e session store — keep me unlocked on this device", () => {
     })
   })
 
-  it("should unlock when the device-key write fails with trustDevice", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-    await lock(WORKSPACE_ID, USER_ID)
+  it("should unlock for this session when the device row write fails", async () => {
+    await setupWithPassphrase("correct horse battery")
+    await reload()
     vi.spyOn(console, "warn").mockImplementation(() => {})
     vi.spyOn(db.e2eDeviceKeys, "put").mockRejectedValue(new DOMException("quota", "QuotaExceededError"))
 
-    const result = await unlock(WORKSPACE_ID, USER_ID, "pp", { trustDevice: true })
+    const result = await unlockWithPassphrase(WORKSPACE_ID, USER_ID, "correct horse battery", { stayUnlocked: true })
 
     const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
     expect({ result, status: state.status, error: state.error, deviceTrusted: state.deviceTrusted }).toEqual({
@@ -217,130 +346,52 @@ describe("e2e session store — keep me unlocked on this device", () => {
     })
   })
 
-  it("lock forgets the device key so a reload requires the passphrase again", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, trustDevice: true })
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeDefined()
+  it("should forget the device row when locking", async () => {
+    await setupWithPassphrase("correct horse battery", true)
 
     await lock(WORKSPACE_ID, USER_ID)
+
     expect(getE2eSessionState(WORKSPACE_ID, USER_ID).deviceTrusted).toBe(false)
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
+    expect(await db.e2eDeviceKeys.get(ROW_ID)).toBeUndefined()
+    await reload()
+    expect(status()).toBe("locked")
+  })
+
+  it("should forget a corrupt device row and ask to unlock", async () => {
+    await setupWithPassphrase("correct horse battery", true)
+    await db.e2eDeviceKeys.update(ROW_ID, { deviceWrappedPrivate: "not-valid-base64-ciphertext" })
 
     await reload()
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("locked")
+
+    expect(status()).toBe("locked")
+    expect(await db.e2eDeviceKeys.get(ROW_ID)).toBeUndefined()
   })
 
-  it("a corrupt device key falls back to the passphrase prompt and is forgotten", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, trustDevice: true })
-    await db.e2eDeviceKeys.update(`${WORKSPACE_ID}:${USER_ID}`, { deviceWrappedPrivate: "not-valid-base64-ciphertext" })
+  it("should delete a device row left by the removed PIN unlock", async () => {
+    await setupWithPassphrase("correct horse battery")
+    await db.e2eDeviceKeys.put({
+      id: ROW_ID,
+      workspaceId: WORKSPACE_ID,
+      userId: USER_ID,
+      keyId: server.ring!.key.keyId,
+      publicKey: server.ring!.key.publicKey,
+      trustedAt: new Date().toISOString(),
+      ...{ pinWrappedPrivate: "legacy", pinSalt: "legacy" },
+    })
 
     await reload()
-    expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("locked")
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
+
+    expect(status()).toBe("locked")
+    expect(await db.e2eDeviceKeys.get(ROW_ID)).toBeUndefined()
   })
 
-  describe("device PIN quick-unlock", () => {
-    const PIN = "135790"
-
-    it("setup with a PIN resumes pin-locked, and the right PIN unlocks", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp-correct", { params: FAST_PARAMS, pin: PIN })
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-      const row = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
-      expect(row!.pinWrappedPrivate).toBeTruthy()
-      expect(row!.deviceWrapKey).toBeUndefined()
-      expect(row!.deviceWrappedPrivate).toBeUndefined()
-
-      await reload()
-      const locked = getE2eSessionState(WORKSPACE_ID, USER_ID)
-      expect(locked.status).toBe("locked")
-      expect(locked.pinProtected).toBe(true)
-
-      await unlockWithPin(WORKSPACE_ID, USER_ID, PIN)
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-    })
-
-    it("forgets the PIN after MAX_PIN_ATTEMPTS so only the passphrase recovers", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, pin: PIN })
-      await reload()
-
-      for (let i = 0; i < MAX_PIN_ATTEMPTS; i++) {
-        await expect(unlockWithPin(WORKSPACE_ID, USER_ID, "000000")).rejects.toThrow()
-      }
-
-      expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
-      const s = getE2eSessionState(WORKSPACE_ID, USER_ID)
-      expect(s.status).toBe("locked")
-      expect(s.pinProtected).toBe(false)
-    }, 20_000)
-  })
-
-  describe("device biometric (WebAuthn PRF) quick-unlock", () => {
-    const SECRET = new Uint8Array(32).fill(7)
-    const WEBAUTHN = { credentialId: "cred_test", prfSalt: "c2FsdHk=", prfSecret: SECRET }
-
-    it("setup with biometric resumes webauthn-locked, and the secret unlocks", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp-correct", { params: FAST_PARAMS, webauthn: WEBAUTHN })
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-      const row = await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)
-      expect(row!.webauthnWrappedPrivate).toBeTruthy()
-      expect(row!.deviceWrapKey).toBeUndefined()
-      expect(row!.deviceWrappedPrivate).toBeUndefined()
-
-      await reload()
-      const locked = getE2eSessionState(WORKSPACE_ID, USER_ID)
-      expect(locked.status).toBe("locked")
-      expect(locked.webauthnProtected).toBe(true)
-
-      await unlockWithWebAuthn(WORKSPACE_ID, USER_ID, SECRET)
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-    })
-  })
-
-  describe("post-setup quick-unlock enrollment", () => {
-    const PIN = "246810"
-
-    it("enrolls a PIN on an unlocked key, and a reload then needs that PIN", async () => {
-      await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS })
-      await enrollDevicePin(WORKSPACE_ID, USER_ID, PIN)
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).deviceTrusted).toBe(true)
-
-      await reload()
-      const locked = getE2eSessionState(WORKSPACE_ID, USER_ID)
-      expect(locked.status).toBe("locked")
-      expect(locked.pinProtected).toBe(true)
-
-      await unlockWithPin(WORKSPACE_ID, USER_ID, PIN)
-      expect(getE2eSessionState(WORKSPACE_ID, USER_ID).status).toBe("unlocked")
-    })
-  })
-
-  it("a server-side rotation discards the stale device key and relocks", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "pp", { params: FAST_PARAMS, trustDevice: true })
-    serverKey = {
-      keyId: "e2ek_rotated_elsewhere",
-      publicKey: serverKey!.publicKey,
-      encryptedPrivateBundle: serverKey!.encryptedPrivateBundle,
-      kdfSalt: serverKey!.kdfSalt,
-      kdfParams: serverKey!.kdfParams,
-      createdAt: new Date().toISOString(),
-    }
+  it("should discard the device row and relock when the key was replaced elsewhere", async () => {
+    await setupWithPassphrase("correct horse battery", true)
+    server.ring = { ...server.ring!, key: { ...server.ring!.key, keyId: "e2ek_replaced_elsewhere" } }
 
     await reload()
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state.status).toBe("locked")
-    expect(state.deviceTrusted).toBe(false)
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
-  })
 
-  it("rotatePassphrase drops device trust when the server mints a new keyId", async () => {
-    await setupNewKey(WORKSPACE_ID, USER_ID, "old-pp", { params: FAST_PARAMS, trustDevice: true })
-    const initialKeyId = serverKey!.keyId
-    serverKey = { ...serverKey!, publicKey: btoa("a-different-public-key----------!") }
-
-    await rotatePassphrase(WORKSPACE_ID, USER_ID, "old-pp", "new-pp", FAST_PARAMS)
-
-    const state = getE2eSessionState(WORKSPACE_ID, USER_ID)
-    expect(state).toMatchObject({ status: "unlocked", deviceTrusted: false })
-    expect(state.keyId).not.toBe(initialKeyId)
-    expect(await db.e2eDeviceKeys.get(`${WORKSPACE_ID}:${USER_ID}`)).toBeUndefined()
+    expect(getE2eSessionState(WORKSPACE_ID, USER_ID)).toMatchObject({ status: "locked", deviceTrusted: false })
+    expect(await db.e2eDeviceKeys.get(ROW_ID)).toBeUndefined()
   })
 })

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { decryptPayload, decryptPayloadAsString, encryptPayload, buildMessageAad, ENVELOPE_VERSION } from "../envelope"
+import {
+  decryptPayload,
+  decryptPayloadAsString,
+  encryptPayload,
+  buildMessageAad,
+  ENVELOPE_VERSION,
+  isMessageAadFor,
+} from "../envelope"
 import { exportPublicKey, generateKeyPair } from "../hpke"
-import { utf8Decode, utf8Encode } from "../encoding"
+import { bytesToBase64, utf8Decode, utf8Encode } from "../encoding"
 
 async function makeRecipient(keyId: string) {
   const pair = await generateKeyPair()
@@ -98,5 +105,42 @@ describe("envelope round-trip", () => {
         recipientKeyId: alice.keyId,
       })
     ).rejects.toThrow(/Unsupported envelope version/)
+  })
+})
+
+describe("isMessageAadFor", () => {
+  const sealedFor = bytesToBase64(
+    buildMessageAad({ streamId: "stream_root", messageId: "msg_client", senderId: "usr_1" })
+  )
+  const binding = { streamId: "stream_root", messageIds: ["msg_server", "msg_client"], senderId: "usr_1" }
+
+  it("should accept when the AAD names the row's stream, sender and its client message id", () => {
+    expect(isMessageAadFor(sealedFor, binding)).toBe(true)
+  })
+
+  it("should accept when the AAD names the row's own message id", () => {
+    const aad = bytesToBase64(buildMessageAad({ streamId: "stream_root", messageId: "msg_server", senderId: "usr_1" }))
+    expect(isMessageAadFor(aad, binding)).toBe(true)
+  })
+
+  it("should refuse when the ciphertext was sealed for another message", () => {
+    expect(isMessageAadFor(sealedFor, { ...binding, messageIds: ["msg_other"] })).toBe(false)
+  })
+
+  it("should refuse when the ciphertext was sealed by another sender", () => {
+    expect(isMessageAadFor(sealedFor, { ...binding, senderId: "usr_2" })).toBe(false)
+  })
+
+  it("should refuse when the ciphertext was sealed for another stream", () => {
+    expect(isMessageAadFor(sealedFor, { ...binding, streamId: "stream_other" })).toBe(false)
+  })
+
+  it("should refuse when the expected sender or stream is empty", () => {
+    const blank = bytesToBase64(buildMessageAad({ streamId: "stream_root", messageId: "msg_client", senderId: "" }))
+    expect(isMessageAadFor(blank, { ...binding, senderId: "" })).toBe(false)
+  })
+
+  it("should refuse an AAD that is not base64", () => {
+    expect(isMessageAadFor("not base64!", binding)).toBe(false)
   })
 })

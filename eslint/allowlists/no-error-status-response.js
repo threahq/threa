@@ -9,7 +9,6 @@ export const errorStatusResponseAllowlist = {
   "apps/backend/src/features/public-api/bot-handlers.ts": 1,
   "apps/backend/src/features/public-api/handlers.ts": 5,
   "apps/backend/src/features/streams/handlers.ts": 2,
-  "apps/backend/src/features/user-e2e-keys/handlers.ts": 1,
   "apps/backend/src/features/workspaces/handlers.ts": 3,
   "apps/backend/src/middleware/ops-access.ts": 1,
   "apps/backend/src/middleware/rate-limit.ts": 2,

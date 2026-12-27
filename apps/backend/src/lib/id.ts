@@ -75,6 +75,7 @@ export {
   labelId,
   voiceSessionId,
   userEncryptionKeyId,
+  userE2eKeySlotId,
   enclaveRuntimeId,
   enclaveInvocationId,
   streamE2eKeyWrapId,

@@ -5,6 +5,7 @@ import {
   buildWrapAad,
   bytesToBase64,
   importRecipientPrivateKey,
+  isMessageAadFor,
   openMessageAsString,
   parseSealedPayload,
   sealMessage,
@@ -94,6 +95,7 @@ interface WireMessage {
   authorId: string
   authorType: string
   authorDisplayName?: string
+  clientMessageId?: string
   createdAt: string
   sealed?: SealedMessageBody
 }
@@ -223,6 +225,10 @@ export class SealedStreamClient {
     }
     if (!wire.sealed) {
       return { ...base, contentMarkdown: null, unreadableReason: "Message carries no stream-key envelope" }
+    }
+    const messageIds = wire.clientMessageId ? [wire.id, wire.clientMessageId] : [wire.id]
+    if (!isMessageAadFor(wire.sealed.envelope.aad, { streamId: root, messageIds, senderId: wire.authorId })) {
+      return { ...base, contentMarkdown: null, unreadableReason: "Message was sealed for another message or sender" }
     }
     return { ...base, ...(await this.openBody(root, wire.sealed)) }
   }

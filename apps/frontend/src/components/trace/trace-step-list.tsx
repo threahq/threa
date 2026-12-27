@@ -28,6 +28,7 @@ interface TraceStepListProps {
   workspaceId: string
   streamId: string
   userId?: string | null
+  personaId?: string | null
   streamingSubsteps?: Partial<Record<AgentStepType, StreamingSubstep[]>>
   isSessionRunning?: boolean
   onStopSession?: () => void
@@ -44,6 +45,7 @@ export function TraceStepList({
   workspaceId,
   streamId,
   userId,
+  personaId,
   streamingSubsteps,
   isSessionRunning = false,
   onStopSession,
@@ -95,6 +97,7 @@ export function TraceStepList({
           workspaceId={workspaceId}
           streamId={streamId}
           userId={userId}
+          personaId={personaId}
           liveSubsteps={liveSubsteps}
           onStopSession={onStopSession}
           onRedirectSession={onRedirectSession}

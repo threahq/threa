@@ -3224,7 +3224,8 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
       "passphrase can recover the private key and read the user's own sealed streams. Derive the KEK with " +
       "Argon2id over `kdfSalt`/`kdfParams`, then open `encryptedPrivateBundle`, laid out as " +
       "`[version (1 byte) | iv (12 bytes) | AES-GCM ciphertext]`. Bot-scoped keys receive 403. 404 when the " +
-      "user has not set up encryption.",
+      "user has not set up encryption (`E2E_KEY_NOT_FOUND`) or unlocks it without a passphrase " +
+      "(`E2E_PASSPHRASE_NOT_SET`).",
     tags: ["Identity"],
     scopes: [],
     parameters: [workspaceIdParam],

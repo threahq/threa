@@ -464,13 +464,19 @@ describe("a scratchpad's bot agent", () => {
 
     async function seedEncrypted() {
       const who = await seedOwner()
-      const { key } = await new UserE2eKeysService(pool).setUserKey({
+      const { key } = await new UserE2eKeysService(pool).setupUserKey({
         workspaceId: who.workspace,
         userId: who.owner,
         publicKey: Buffer.alloc(32, 7),
-        encryptedPrivateBundle: Buffer.from("synthetic-bundle"),
-        kdfSalt: Buffer.alloc(16, 1),
-        kdfParams: { algorithm: "argon2id", m: 65536, t: 3, p: 1, version: 19 },
+        slots: [
+          {
+            kind: "passphrase",
+            wrappedPrivate: Buffer.from("synthetic-bundle"),
+            kdfSalt: Buffer.alloc(16, 1),
+            kdfParams: { algorithm: "argon2id", m: 65536, t: 3, p: 1, version: 19 },
+          },
+          { kind: "recovery", wrappedPrivate: Buffer.from("synthetic-recovery"), kdfSalt: Buffer.alloc(16, 2) },
+        ],
       })
       const { stream } = await call(handlers.create, {
         workspace: who.workspace,

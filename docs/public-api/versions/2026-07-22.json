@@ -15035,7 +15035,7 @@
         "operationId": "getMyE2eKey",
         "summary": "Get my encryption key, including the sealed private half",
         "tags": ["Identity"],
-        "description": "For user-scoped keys: the calling user's active UIK. Unlike the bot-facing owner key route, this returns the passphrase-sealed private bundle too, so a client with nothing but an API key and the passphrase can recover the private key and read the user's own sealed streams. Derive the KEK with Argon2id over `kdfSalt`/`kdfParams`, then open `encryptedPrivateBundle`, laid out as `[version (1 byte) | iv (12 bytes) | AES-GCM ciphertext]`. Bot-scoped keys receive 403. 404 when the user has not set up encryption.",
+        "description": "For user-scoped keys: the calling user's active UIK. Unlike the bot-facing owner key route, this returns the passphrase-sealed private bundle too, so a client with nothing but an API key and the passphrase can recover the private key and read the user's own sealed streams. Derive the KEK with Argon2id over `kdfSalt`/`kdfParams`, then open `encryptedPrivateBundle`, laid out as `[version (1 byte) | iv (12 bytes) | AES-GCM ciphertext]`. Bot-scoped keys receive 403. 404 when the user has not set up encryption (`E2E_KEY_NOT_FOUND`) or unlocks it without a passphrase (`E2E_PASSPHRASE_NOT_SET`).",
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },

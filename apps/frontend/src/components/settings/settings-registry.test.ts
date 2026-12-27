@@ -16,7 +16,7 @@ describe("searchSettings", () => {
     ["why did my stream disappear from the inbox", "settling"],
     ["rename workspace", "workspace-name"],
     ["tiemzone", "timezone"],
-    ["encryption pin", "encryption-unlock-method"],
+    ["encryption fingerprint", "encryption-passkeys"],
   ])("%s → %s in the top 3", (query, expected) => {
     expect(topIds(query)).toContain(expected)
   })

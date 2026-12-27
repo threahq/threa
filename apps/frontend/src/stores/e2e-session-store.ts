@@ -1,22 +1,31 @@
 import { useSyncExternalStore } from "react"
-import { e2eKeysApi } from "@/api/e2e-keys"
+import {
+  E2eKeyErrorCodes,
+  e2eKeysApi,
+  type E2eKeyInfo,
+  type E2eKeyRing,
+  type E2eKeySlot,
+  type E2eSlotKind,
+  type NewE2eSlot,
+} from "@/api/e2e-keys"
+import { ApiError } from "@/api/client"
 import { clearAllDecrypted } from "@/lib/crypto/decrypted-cache"
 import { base64ToBytes, bytesToBase64 } from "@threahq/crypto"
 import { generateUIK, unwrapPrivate, wrapPrivate } from "@/lib/crypto/keys"
 import { unwrapPrivateKeyFromDevice, wrapPrivateKeyForDevice } from "@/lib/crypto/device-wrap-key"
 import {
-  isValidPin,
-  MAX_PIN_ATTEMPTS,
-  unwrapPrivateKeyWithPin,
-  wrapPrivateKeyWithPin,
-  type PinWrappedKey,
-} from "@/lib/crypto/pin-device-key"
+  evaluatePasskeyPrf,
+  PasskeyCancelledError,
+  unwrapPrivateKeyWithPasskey,
+  wrapPrivateKeyWithPasskey,
+  type PasskeyRegistration,
+} from "@/lib/crypto/passkey"
 import {
-  getPrfSecret,
-  unwrapPrivateKeyWithPrf,
-  wrapPrivateKeyWithPrf,
-  type PrfRegistration,
-} from "@/lib/crypto/webauthn-device-key"
+  generateRecoveryCode,
+  parseRecoveryCode,
+  unwrapPrivateKeyWithRecoveryCode,
+  wrapPrivateKeyWithRecoveryCode,
+} from "@/lib/crypto/recovery-code"
 import { DEFAULT_KDF_PARAMS, deriveKEK, generateSalt, type KdfParams } from "@/lib/crypto/passphrase"
 import { db, type CachedE2eDeviceKey, type CachedE2eKey } from "@/db"
 
@@ -28,22 +37,29 @@ export interface E2eSessionState {
   publicKey: Uint8Array | null
   privateKey: CryptoKey | null
   deviceTrusted: boolean
-  pinProtected?: boolean
-  webauthnProtected?: boolean
   error: string | null
 }
 
-interface CachedKeyView {
-  keyId: string
-  publicKey: Uint8Array
-  encryptedPrivateBundle: Uint8Array
-  kdfSalt: Uint8Array
-  kdfParams: KdfParams
+export interface E2eUnlockSlotSummary {
+  id: string
+  kind: E2eSlotKind
+  label: string | null
+  createdAt: string
 }
 
 export interface DeviceTrustResult {
   trustRequested: boolean
   trustPersisted: boolean
+}
+
+export interface SetupResult extends DeviceTrustResult {
+  recoveryCode: string
+}
+
+interface RingView {
+  key: E2eKeyInfo
+  publicKey: Uint8Array
+  slots: E2eKeySlot[]
 }
 
 const INITIAL_STATE: E2eSessionState = {
@@ -55,11 +71,12 @@ const INITIAL_STATE: E2eSessionState = {
   error: null,
 }
 
-const NO_UNLOCK_PROMPT = { pinProtected: false, webauthnProtected: false } as const
+const NO_SLOTS: readonly E2eUnlockSlotSummary[] = []
 
 interface ScopeState {
   state: E2eSessionState
-  cachedKey: CachedKeyView | null
+  ring: RingView | null
+  slotSummaries: readonly E2eUnlockSlotSummary[]
   loadGeneration: number
 }
 
@@ -74,7 +91,7 @@ function getOrCreateScope(workspaceId: string, userId: string): ScopeState {
   const key = scopeKey(workspaceId, userId)
   let scope = scopes.get(key)
   if (!scope) {
-    scope = { state: INITIAL_STATE, cachedKey: null, loadGeneration: 0 }
+    scope = { state: INITIAL_STATE, ring: null, slotSummaries: NO_SLOTS, loadGeneration: 0 }
     scopes.set(key, scope)
   }
   return scope
@@ -92,39 +109,54 @@ function setState(workspaceId: string, userId: string, patch: Partial<E2eSession
   emit(workspaceId, userId)
 }
 
-function toCachedKeyView(row: CachedE2eKey): CachedKeyView {
-  return {
-    keyId: row.keyId,
-    publicKey: base64ToBytes(row.publicKey),
-    encryptedPrivateBundle: base64ToBytes(row.encryptedPrivateBundle),
-    kdfSalt: base64ToBytes(row.kdfSalt),
-    kdfParams: row.kdfParams,
-  }
+function lockedState(ring: RingView): E2eSessionState {
+  return { ...INITIAL_STATE, status: "locked", keyId: ring.key.keyId, publicKey: ring.publicKey }
 }
 
-async function writeCacheRow(
-  workspaceId: string,
-  userId: string,
-  view: CachedKeyView,
-  createdAt: string
-): Promise<void> {
+function toRingView(ring: E2eKeyRing): RingView {
+  return { key: ring.key, publicKey: base64ToBytes(ring.key.publicKey), slots: ring.slots }
+}
+
+function setRing(workspaceId: string, userId: string, ring: RingView | null): void {
+  const scope = getOrCreateScope(workspaceId, userId)
+  scope.ring = ring
+  scope.slotSummaries = ring
+    ? ring.slots.map((slot) => ({ id: slot.id, kind: slot.kind, label: slot.label, createdAt: slot.createdAt }))
+    : NO_SLOTS
+  emit(workspaceId, userId)
+}
+
+function ringFromCacheRow(row: CachedE2eKey | undefined): RingView | null {
+  if (!row || !Array.isArray(row.slots)) return null
+  return toRingView({ key: { keyId: row.keyId, publicKey: row.publicKey, createdAt: row.createdAt }, slots: row.slots })
+}
+
+async function writeCacheRow(workspaceId: string, userId: string, ring: RingView): Promise<void> {
   const row: CachedE2eKey = {
-    id: `${workspaceId}:${userId}`,
+    id: scopeKey(workspaceId, userId),
     workspaceId,
     userId,
-    keyId: view.keyId,
-    publicKey: bytesToBase64(view.publicKey),
-    encryptedPrivateBundle: bytesToBase64(view.encryptedPrivateBundle),
-    kdfSalt: bytesToBase64(view.kdfSalt),
-    kdfParams: view.kdfParams,
-    createdAt,
+    keyId: ring.key.keyId,
+    publicKey: ring.key.publicKey,
+    slots: ring.slots,
+    createdAt: ring.key.createdAt,
     _cachedAt: Date.now(),
   }
   await db.e2eKeys.put(row)
 }
 
+function warnCacheWrite(err: unknown): void {
+  console.warn("[e2e] couldn't update this device's key cache; the server already has the change", err)
+}
+
 function readDeviceKey(workspaceId: string, userId: string): Promise<CachedE2eDeviceKey | undefined> {
-  return db.e2eDeviceKeys.get(`${workspaceId}:${userId}`)
+  return db.e2eDeviceKeys.get(scopeKey(workspaceId, userId))
+}
+
+function isStayUnlockedRow(
+  row: CachedE2eDeviceKey | undefined
+): row is CachedE2eDeviceKey & Required<Pick<CachedE2eDeviceKey, "deviceWrapKey" | "deviceWrappedPrivate">> {
+  return !!row?.deviceWrapKey && !!row.deviceWrappedPrivate
 }
 
 async function persistDeviceKey(
@@ -136,7 +168,7 @@ async function persistDeviceKey(
 ): Promise<void> {
   const { deviceWrapKey, deviceWrappedPrivate } = await wrapPrivateKeyForDevice(privateKey)
   const row: CachedE2eDeviceKey = {
-    id: `${workspaceId}:${userId}`,
+    id: scopeKey(workspaceId, userId),
     workspaceId,
     userId,
     keyId,
@@ -159,514 +191,352 @@ async function tryPersistDeviceKey(
     await persistDeviceKey(workspaceId, userId, keyId, publicKey, privateKey)
     return true
   } catch (err) {
-    console.warn('[e2e] "keep me unlocked" persist failed; staying unlocked for this session only', err)
-    return false
-  }
-}
-
-async function tryPersistPinDeviceKey(
-  workspaceId: string,
-  userId: string,
-  keyId: string,
-  publicKey: Uint8Array,
-  wrapped: PinWrappedKey
-): Promise<boolean> {
-  try {
-    const row: CachedE2eDeviceKey = {
-      id: `${workspaceId}:${userId}`,
-      workspaceId,
-      userId,
-      keyId,
-      publicKey: bytesToBase64(publicKey),
-      pinWrappedPrivate: wrapped.pinWrappedPrivate,
-      pinSalt: wrapped.pinSalt,
-      pinKdfParams: wrapped.pinKdfParams,
-      pinFailedAttempts: 0,
-      trustedAt: new Date().toISOString(),
-    }
-    await db.e2eDeviceKeys.put(row)
-    return true
-  } catch (err) {
-    console.warn("[e2e] device PIN persist failed; staying unlocked for this session only", err)
-    return false
-  }
-}
-
-async function tryPersistWebAuthnDeviceKey(
-  workspaceId: string,
-  userId: string,
-  keyId: string,
-  publicKey: Uint8Array,
-  webauthn: { credentialId: string; prfSalt: string; wrappedPrivate: string }
-): Promise<boolean> {
-  try {
-    const row: CachedE2eDeviceKey = {
-      id: `${workspaceId}:${userId}`,
-      workspaceId,
-      userId,
-      keyId,
-      publicKey: bytesToBase64(publicKey),
-      webauthnCredentialId: webauthn.credentialId,
-      webauthnPrfSalt: webauthn.prfSalt,
-      webauthnWrappedPrivate: webauthn.wrappedPrivate,
-      trustedAt: new Date().toISOString(),
-    }
-    await db.e2eDeviceKeys.put(row)
-    return true
-  } catch (err) {
-    console.warn("[e2e] device biometric persist failed; staying unlocked for this session only", err)
+    console.warn('[e2e] "stay unlocked" persist failed; staying unlocked for this session only', err)
     return false
   }
 }
 
 function deleteDeviceKey(workspaceId: string, userId: string): Promise<void> {
-  return db.e2eDeviceKeys.delete(`${workspaceId}:${userId}`)
+  return db.e2eDeviceKeys.delete(scopeKey(workspaceId, userId))
+}
+
+async function applyServerRing(
+  workspaceId: string,
+  userId: string,
+  server: E2eKeyRing | null,
+  generation: number
+): Promise<void> {
+  const scope = getOrCreateScope(workspaceId, userId)
+  if (!server) {
+    await Promise.all([db.e2eKeys.delete(scopeKey(workspaceId, userId)), deleteDeviceKey(workspaceId, userId)])
+    if (scope.loadGeneration !== generation) return
+    setRing(workspaceId, userId, null)
+    setState(workspaceId, userId, { ...INITIAL_STATE, status: "no-key" })
+    return
+  }
+
+  const ring = toRingView(server)
+  await writeCacheRow(workspaceId, userId, ring)
+  if (scope.loadGeneration !== generation) return
+
+  const rotatedAway = scope.state.keyId !== null && scope.state.keyId !== ring.key.keyId
+  if (rotatedAway) {
+    await deleteDeviceKey(workspaceId, userId)
+    if (scope.loadGeneration !== generation) return
+  }
+
+  setRing(workspaceId, userId, ring)
+  if (!rotatedAway && scope.state.status === "unlocked") {
+    setState(workspaceId, userId, { keyId: ring.key.keyId, publicKey: ring.publicKey, error: null })
+    return
+  }
+  setState(workspaceId, userId, lockedState(ring))
 }
 
 export async function loadE2eKeyForUser(workspaceId: string, userId: string): Promise<void> {
   const scope = getOrCreateScope(workspaceId, userId)
-  const generation = ++scope.loadGeneration
-
   if (scope.state.status === "unlocked") return
+  const generation = ++scope.loadGeneration
 
   const [deviceKey, cachedRow] = await Promise.all([
     readDeviceKey(workspaceId, userId),
-    db.e2eKeys.get(`${workspaceId}:${userId}`),
+    db.e2eKeys.get(scopeKey(workspaceId, userId)),
   ])
   if (scope.loadGeneration !== generation) return
-  if (cachedRow) {
-    scope.cachedKey = toCachedKeyView(cachedRow)
-  }
-  if (deviceKey?.deviceWrapKey && deviceKey.deviceWrappedPrivate) {
-    let privateKey: CryptoKey | null = null
+
+  const cachedRing = ringFromCacheRow(cachedRow)
+  if (cachedRing) setRing(workspaceId, userId, cachedRing)
+
+  let privateKey: CryptoKey | null = null
+  if (isStayUnlockedRow(deviceKey)) {
     try {
-      privateKey = await unwrapPrivateKeyFromDevice({
-        deviceWrapKey: deviceKey.deviceWrapKey,
-        deviceWrappedPrivate: deviceKey.deviceWrappedPrivate,
-      })
+      privateKey = await unwrapPrivateKeyFromDevice(deviceKey, base64ToBytes(deviceKey.publicKey))
     } catch {
       await deleteDeviceKey(workspaceId, userId).catch(() => {})
     }
-    if (scope.loadGeneration !== generation) return
-    if (privateKey) {
-      setState(workspaceId, userId, {
-        status: "unlocked",
-        keyId: deviceKey.keyId,
-        publicKey: base64ToBytes(deviceKey.publicKey),
-        privateKey,
-        deviceTrusted: true,
-        ...NO_UNLOCK_PROMPT,
-        error: null,
-      })
-    } else if (cachedRow) {
-      setState(workspaceId, userId, {
-        status: "locked",
-        ...NO_UNLOCK_PROMPT,
-        keyId: scope.cachedKey!.keyId,
-        publicKey: scope.cachedKey!.publicKey,
-        deviceTrusted: false,
-        error: null,
-      })
-    }
-  } else if (deviceKey?.pinWrappedPrivate) {
+  } else if (deviceKey) {
+    await deleteDeviceKey(workspaceId, userId).catch(() => {})
+  }
+  if (scope.loadGeneration !== generation) return
+
+  if (privateKey && deviceKey) {
     setState(workspaceId, userId, {
-      status: "locked",
+      status: "unlocked",
       keyId: deviceKey.keyId,
       publicKey: base64ToBytes(deviceKey.publicKey),
-      deviceTrusted: false,
-      ...NO_UNLOCK_PROMPT,
-      pinProtected: true,
+      privateKey,
+      deviceTrusted: true,
       error: null,
     })
-  } else if (deviceKey?.webauthnWrappedPrivate) {
-    setState(workspaceId, userId, {
-      status: "locked",
-      keyId: deviceKey.keyId,
-      publicKey: base64ToBytes(deviceKey.publicKey),
-      deviceTrusted: false,
-      ...NO_UNLOCK_PROMPT,
-      webauthnProtected: true,
-      error: null,
-    })
-  } else if (cachedRow) {
-    setState(workspaceId, userId, {
-      status: "locked",
-      ...NO_UNLOCK_PROMPT,
-      keyId: scope.cachedKey!.keyId,
-      publicKey: scope.cachedKey!.publicKey,
-      deviceTrusted: false,
-      error: null,
-    })
+  } else if (cachedRing) {
+    setState(workspaceId, userId, lockedState(cachedRing))
   }
 
-  let server: Awaited<ReturnType<typeof e2eKeysApi.get>>
+  let server: E2eKeyRing | null
   try {
     server = await e2eKeysApi.get(workspaceId)
   } catch {
     return
   }
-
   if (scope.loadGeneration !== generation) return
+  await applyServerRing(workspaceId, userId, server, generation)
+}
 
-  if (!server) {
-    scope.cachedKey = null
-    await Promise.all([db.e2eKeys.delete(`${workspaceId}:${userId}`), deleteDeviceKey(workspaceId, userId)])
-    setState(workspaceId, userId, {
-      status: "no-key",
-      keyId: null,
-      publicKey: null,
-      privateKey: null,
-      deviceTrusted: false,
-      ...NO_UNLOCK_PROMPT,
-      error: null,
-    })
-    return
-  }
-
-  const view: CachedKeyView = {
-    keyId: server.keyId,
-    publicKey: base64ToBytes(server.publicKey),
-    encryptedPrivateBundle: base64ToBytes(server.encryptedPrivateBundle),
-    kdfSalt: base64ToBytes(server.kdfSalt),
-    kdfParams: server.kdfParams,
-  }
-  await writeCacheRow(workspaceId, userId, view, server.createdAt)
+export async function refreshE2eKeyRing(workspaceId: string, userId: string): Promise<void> {
+  const scope = getOrCreateScope(workspaceId, userId)
+  const generation = scope.loadGeneration
+  const server = await e2eKeysApi.get(workspaceId)
   if (scope.loadGeneration !== generation) return
-  scope.cachedKey = view
+  await applyServerRing(workspaceId, userId, server, generation)
+}
 
-  const rotatedAway = scope.state.keyId !== null && scope.state.keyId !== view.keyId
-  if (rotatedAway) {
-    await deleteDeviceKey(workspaceId, userId)
-    if (scope.loadGeneration !== generation) return
-    setState(workspaceId, userId, {
-      status: "locked",
-      keyId: view.keyId,
-      publicKey: view.publicKey,
-      privateKey: null,
-      deviceTrusted: false,
-      ...NO_UNLOCK_PROMPT,
-      error: null,
-    })
-    return
+async function passkeySlot(privateKey: CryptoKey, registration: PasskeyRegistration): Promise<NewE2eSlot> {
+  return {
+    kind: "passkey",
+    wrappedPrivate: await wrapPrivateKeyWithPasskey(privateKey, registration.prfOutput),
+    credentialId: registration.credentialId,
+    prfSalt: registration.prfSalt,
+    label: registration.label,
   }
+}
 
-  const live = getE2eSessionState(workspaceId, userId)
-  if (live.status === "unlocked") {
-    setState(workspaceId, userId, { keyId: view.keyId, publicKey: view.publicKey, error: null })
-    return
+async function passphraseSlot(privateKey: CryptoKey, passphrase: string, params: KdfParams): Promise<NewE2eSlot> {
+  const salt = generateSalt()
+  const kek = await deriveKEK(passphrase, salt, params)
+  return {
+    kind: "passphrase",
+    wrappedPrivate: bytesToBase64(await wrapPrivate(privateKey, kek)),
+    kdfSalt: bytesToBase64(salt),
+    kdfParams: params,
   }
-  setState(workspaceId, userId, {
-    status: "locked",
-    keyId: view.keyId,
-    publicKey: view.publicKey,
-    privateKey: null,
-    deviceTrusted: live.deviceTrusted,
-    error: null,
-  })
+}
+
+async function recoverySlot(privateKey: CryptoKey, codeBytes: Uint8Array): Promise<NewE2eSlot> {
+  return { kind: "recovery", ...(await wrapPrivateKeyWithRecoveryCode(privateKey, codeBytes)) }
 }
 
 export async function setupNewKey(
   workspaceId: string,
   userId: string,
-  passphrase: string,
-  opts?: {
-    params?: KdfParams
-    trustDevice?: boolean
-    pin?: string
-    webauthn?: { credentialId: string; prfSalt: string; prfSecret: Uint8Array }
-  }
-): Promise<DeviceTrustResult | undefined> {
-  const params = opts?.params ?? DEFAULT_KDF_PARAMS
+  opts: { passphrase?: string; passkey?: PasskeyRegistration; stayUnlocked: boolean; kdfParams?: KdfParams }
+): Promise<SetupResult> {
+  if (!opts.passphrase && !opts.passkey) throw new Error("Choose a passkey or a passphrase to unlock with")
   const scope = getOrCreateScope(workspaceId, userId)
   const generation = ++scope.loadGeneration
   setState(workspaceId, userId, { error: null })
 
-  const salt = generateSalt()
-  const kek = await deriveKEK(passphrase, salt, params)
   const uik = await generateUIK()
-  const wrapped = await wrapPrivate(uik.privateKey, kek)
-
-  const { key: serverKey } = await e2eKeysApi.set(workspaceId, {
-    publicKey: bytesToBase64(uik.publicKey),
-    encryptedPrivateBundle: bytesToBase64(wrapped),
-    kdfSalt: bytesToBase64(salt),
-    kdfParams: params,
-  })
-  if (scope.loadGeneration !== generation) return
-
-  const view: CachedKeyView = {
-    keyId: serverKey.keyId,
-    publicKey: base64ToBytes(serverKey.publicKey),
-    encryptedPrivateBundle: base64ToBytes(serverKey.encryptedPrivateBundle),
-    kdfSalt: base64ToBytes(serverKey.kdfSalt),
-    kdfParams: serverKey.kdfParams,
+  const recovery = generateRecoveryCode()
+  const slots: NewE2eSlot[] = []
+  if (opts.passkey) slots.push(await passkeySlot(uik.privateKey, opts.passkey))
+  if (opts.passphrase) {
+    slots.push(await passphraseSlot(uik.privateKey, opts.passphrase, opts.kdfParams ?? DEFAULT_KDF_PARAMS))
   }
-  await writeCacheRow(workspaceId, userId, view, serverKey.createdAt)
-  if (scope.loadGeneration !== generation) return
+  slots.push(await recoverySlot(uik.privateKey, recovery.bytes))
 
-  const trustDevice = opts?.trustDevice ?? false
-  const pin = opts?.pin
-  const webauthn = opts?.webauthn
-  let trustPersisted = false
-  if (webauthn) {
-    const wrappedPrivate = await wrapPrivateKeyWithPrf(uik.privateKey, webauthn.prfSecret)
-    trustPersisted = await tryPersistWebAuthnDeviceKey(workspaceId, userId, view.keyId, view.publicKey, {
-      credentialId: webauthn.credentialId,
-      prfSalt: webauthn.prfSalt,
-      wrappedPrivate,
+  const ring = toRingView(await e2eKeysApi.setup(workspaceId, { publicKey: bytesToBase64(uik.publicKey), slots }))
+  await Promise.all([
+    writeCacheRow(workspaceId, userId, ring).catch(warnCacheWrite),
+    deleteDeviceKey(workspaceId, userId).catch(warnCacheWrite),
+  ])
+  const trustPersisted = opts.stayUnlocked
+    ? await tryPersistDeviceKey(workspaceId, userId, ring.key.keyId, ring.publicKey, uik.privateKey)
+    : false
+
+  if (scope.loadGeneration === generation) {
+    setRing(workspaceId, userId, ring)
+    setState(workspaceId, userId, {
+      status: "unlocked",
+      keyId: ring.key.keyId,
+      publicKey: ring.publicKey,
+      privateKey: uik.privateKey,
+      deviceTrusted: trustPersisted,
+      error: null,
     })
-    if (scope.loadGeneration !== generation) return
-  } else if (pin) {
-    const wrapped = await wrapPrivateKeyWithPin(uik.privateKey, pin)
-    trustPersisted = await tryPersistPinDeviceKey(workspaceId, userId, view.keyId, view.publicKey, wrapped)
-    if (scope.loadGeneration !== generation) return
-  } else if (trustDevice) {
-    trustPersisted = await tryPersistDeviceKey(workspaceId, userId, view.keyId, view.publicKey, uik.privateKey)
-    if (scope.loadGeneration !== generation) return
   }
-  scope.cachedKey = view
-  setState(workspaceId, userId, {
-    status: "unlocked",
-    keyId: view.keyId,
-    publicKey: view.publicKey,
-    privateKey: uik.privateKey,
-    deviceTrusted: trustPersisted,
-    pinProtected: false,
-    webauthnProtected: false,
-    error: null,
-  })
-  return { trustRequested: trustDevice || !!pin || !!webauthn, trustPersisted }
+  return { recoveryCode: recovery.code, trustRequested: opts.stayUnlocked, trustPersisted }
 }
 
-export async function unlock(
+function slotsOfKind(ring: RingView, kind: E2eSlotKind): E2eKeySlot[] {
+  return ring.slots.filter((slot) => slot.kind === kind)
+}
+
+function unlockErrorMessage(err: unknown): string | null {
+  if (err instanceof PasskeyCancelledError) return null
+  return err instanceof Error ? err.message : "Failed to unlock encrypted scratchpads"
+}
+
+async function unlockWithSlot(
   workspaceId: string,
   userId: string,
-  passphrase: string,
-  opts?: {
-    trustDevice?: boolean
-    pin?: string
-    webauthn?: { credentialId: string; prfSalt: string; prfSecret: Uint8Array }
-  }
+  stayUnlocked: boolean,
+  open: (ring: RingView) => Promise<CryptoKey>
 ): Promise<DeviceTrustResult | undefined> {
   const scope = getOrCreateScope(workspaceId, userId)
-  const cached = scope.cachedKey
-  if (!cached) {
-    throw new Error("No wrapped key available to unlock")
-  }
-  const trustDevice = opts?.trustDevice ?? false
-  const pin = opts?.pin
-  const webauthn = opts?.webauthn
+  const ring = scope.ring
+  if (!ring) throw new Error("No wrapped key available to unlock")
   const generation = ++scope.loadGeneration
   setState(workspaceId, userId, { status: "unlocking", error: null })
 
   let privateKey: CryptoKey
   try {
-    const kek = await deriveKEK(passphrase, cached.kdfSalt, cached.kdfParams)
-    privateKey = await unwrapPrivate(cached.encryptedPrivateBundle, kek)
+    privateKey = await open(ring)
   } catch (err) {
     if (scope.loadGeneration === generation) {
-      const message = err instanceof Error ? err.message : "Failed to unlock encrypted scratchpads"
-      setState(workspaceId, userId, { status: "locked", error: message, privateKey: null })
+      setState(workspaceId, userId, { status: "locked", error: unlockErrorMessage(err), privateKey: null })
     }
     throw err
   }
-
   if (scope.loadGeneration !== generation) return
 
-  let trustPersisted = false
-  if (webauthn) {
-    const wrappedPrivate = await wrapPrivateKeyWithPrf(privateKey, webauthn.prfSecret)
-    trustPersisted = await tryPersistWebAuthnDeviceKey(workspaceId, userId, cached.keyId, cached.publicKey, {
-      credentialId: webauthn.credentialId,
-      prfSalt: webauthn.prfSalt,
-      wrappedPrivate,
-    })
-  } else if (pin) {
-    const wrapped = await wrapPrivateKeyWithPin(privateKey, pin)
-    trustPersisted = await tryPersistPinDeviceKey(workspaceId, userId, cached.keyId, cached.publicKey, wrapped)
-  } else if (trustDevice) {
-    trustPersisted = await tryPersistDeviceKey(workspaceId, userId, cached.keyId, cached.publicKey, privateKey)
-  } else {
-    try {
-      await deleteDeviceKey(workspaceId, userId)
-    } catch (err) {
-      console.warn("[e2e] failed to clear device trust on unlock", err)
-    }
-  }
+  const trustPersisted = stayUnlocked
+    ? await tryPersistDeviceKey(workspaceId, userId, ring.key.keyId, ring.publicKey, privateKey)
+    : false
+  const existing = trustPersisted ? undefined : await readDeviceKey(workspaceId, userId).catch(() => undefined)
+  const deviceTrusted = trustPersisted || (isStayUnlockedRow(existing) && existing.keyId === ring.key.keyId)
   if (scope.loadGeneration !== generation) return
 
   setState(workspaceId, userId, {
     status: "unlocked",
-    keyId: cached.keyId,
-    publicKey: cached.publicKey,
+    keyId: ring.key.keyId,
+    publicKey: ring.publicKey,
     privateKey,
-    deviceTrusted: trustPersisted,
-    pinProtected: false,
-    webauthnProtected: false,
+    deviceTrusted,
     error: null,
   })
-  return { trustRequested: trustDevice || !!pin || !!webauthn, trustPersisted }
+  await refreshE2eKeyRing(workspaceId, userId).catch(() => {})
+  return { trustRequested: stayUnlocked, trustPersisted }
 }
 
-export async function unlockWithPin(workspaceId: string, userId: string, pin: string): Promise<void> {
-  const scope = getOrCreateScope(workspaceId, userId)
-  const row = await readDeviceKey(workspaceId, userId)
-  if (!row?.pinWrappedPrivate || !row.pinSalt || !row.pinKdfParams) {
-    throw new Error("No device PIN is set")
-  }
-  const wrapped: PinWrappedKey = {
-    pinWrappedPrivate: row.pinWrappedPrivate,
-    pinSalt: row.pinSalt,
-    pinKdfParams: row.pinKdfParams,
-  }
-  const generation = ++scope.loadGeneration
-  setState(workspaceId, userId, { status: "unlocking", error: null })
-
-  let privateKey: CryptoKey
-  try {
-    privateKey = await unwrapPrivateKeyWithPin(wrapped, pin)
-  } catch (err) {
-    const attempts = (row.pinFailedAttempts ?? 0) + 1
-    if (attempts >= MAX_PIN_ATTEMPTS) {
-      await deleteDeviceKey(workspaceId, userId).catch(() => {})
-      if (scope.loadGeneration === generation) {
-        setState(workspaceId, userId, {
-          status: "locked",
-          ...NO_UNLOCK_PROMPT,
-          privateKey: null,
-          error: "Too many PIN attempts — unlock with your passphrase.",
-        })
-      }
-    } else {
-      await db.e2eDeviceKeys.update(`${workspaceId}:${userId}`, { pinFailedAttempts: attempts }).catch(() => {})
-      if (scope.loadGeneration === generation) {
-        const left = MAX_PIN_ATTEMPTS - attempts
-        setState(workspaceId, userId, {
-          status: "locked",
-          ...NO_UNLOCK_PROMPT,
-          pinProtected: true,
-          privateKey: null,
-          error: `Incorrect PIN — ${left} attempt${left === 1 ? "" : "s"} left.`,
-        })
-      }
-    }
-    throw err instanceof Error ? err : new Error("Incorrect PIN")
-  }
-
-  if (scope.loadGeneration !== generation) return
-
-  await db.e2eDeviceKeys.update(`${workspaceId}:${userId}`, { pinFailedAttempts: 0 }).catch(() => {})
-  setState(workspaceId, userId, {
-    status: "unlocked",
-    keyId: row.keyId,
-    publicKey: base64ToBytes(row.publicKey),
-    privateKey,
-    deviceTrusted: true,
-    ...NO_UNLOCK_PROMPT,
-    error: null,
-  })
-}
-
-export async function unlockWithBiometric(workspaceId: string, userId: string): Promise<void> {
-  const row = await readDeviceKey(workspaceId, userId)
-  if (!row?.webauthnWrappedPrivate || !row.webauthnCredentialId || !row.webauthnPrfSalt) {
-    throw new Error("No biometric unlock is set")
-  }
-  const prfSecret = await getPrfSecret(row.webauthnCredentialId, row.webauthnPrfSalt)
-  await unlockWithWebAuthn(workspaceId, userId, prfSecret)
-}
-
-export async function unlockWithWebAuthn(workspaceId: string, userId: string, prfSecret: Uint8Array): Promise<void> {
-  const scope = getOrCreateScope(workspaceId, userId)
-  const row = await readDeviceKey(workspaceId, userId)
-  if (!row?.webauthnWrappedPrivate) {
-    throw new Error("No biometric unlock is set")
-  }
-  const generation = ++scope.loadGeneration
-  setState(workspaceId, userId, { status: "unlocking", error: null })
-
-  let privateKey: CryptoKey
-  try {
-    privateKey = await unwrapPrivateKeyWithPrf(row.webauthnWrappedPrivate, prfSecret)
-  } catch (err) {
-    if (scope.loadGeneration === generation) {
-      setState(workspaceId, userId, {
-        status: "locked",
-        ...NO_UNLOCK_PROMPT,
-        webauthnProtected: true,
-        privateKey: null,
-        error: "Biometric unlock failed — try again or use your passphrase.",
-      })
-    }
-    throw err instanceof Error ? err : new Error("Biometric unlock failed")
-  }
-
-  if (scope.loadGeneration !== generation) return
-
-  setState(workspaceId, userId, {
-    status: "unlocked",
-    keyId: row.keyId,
-    publicKey: base64ToBytes(row.publicKey),
-    privateKey,
-    deviceTrusted: true,
-    ...NO_UNLOCK_PROMPT,
-    error: null,
-  })
-}
-
-export async function rotatePassphrase(
+export function unlockWithPassphrase(
   workspaceId: string,
   userId: string,
-  oldPassphrase: string,
-  newPassphrase: string,
-  params: KdfParams = DEFAULT_KDF_PARAMS
-): Promise<void> {
+  passphrase: string,
+  opts: { stayUnlocked: boolean }
+): Promise<DeviceTrustResult | undefined> {
+  return unlockWithSlot(workspaceId, userId, opts.stayUnlocked, async (ring) => {
+    const slot = slotsOfKind(ring, "passphrase")[0]
+    if (!slot?.kdfSalt || !slot.kdfParams) throw new Error("No passphrase is set")
+    const kek = await deriveKEK(passphrase, base64ToBytes(slot.kdfSalt), slot.kdfParams)
+    return unwrapPrivate(base64ToBytes(slot.wrappedPrivate), kek, ring.publicKey)
+  })
+}
+
+export function unlockWithPasskey(
+  workspaceId: string,
+  userId: string,
+  opts: { stayUnlocked: boolean }
+): Promise<DeviceTrustResult | undefined> {
+  return unlockWithSlot(workspaceId, userId, opts.stayUnlocked, async (ring) => {
+    const passkeys = slotsOfKind(ring, "passkey").flatMap((slot) =>
+      slot.credentialId && slot.prfSalt
+        ? [{ credentialId: slot.credentialId, prfSalt: slot.prfSalt, wrappedPrivate: slot.wrappedPrivate }]
+        : []
+    )
+    const { slot, prfOutput } = await evaluatePasskeyPrf(passkeys)
+    return unwrapPrivateKeyWithPasskey(slot.wrappedPrivate, prfOutput, ring.publicKey)
+  })
+}
+
+export function unlockWithRecoveryCode(
+  workspaceId: string,
+  userId: string,
+  code: string,
+  opts: { stayUnlocked: boolean }
+): Promise<DeviceTrustResult | undefined> {
+  return unlockWithSlot(workspaceId, userId, opts.stayUnlocked, async (ring) => {
+    const codeBytes = parseRecoveryCode(code)
+    const slot = slotsOfKind(ring, "recovery")[0]
+    if (!slot?.kdfSalt) throw new Error("No recovery code is set")
+    return unwrapPrivateKeyWithRecoveryCode(
+      { wrappedPrivate: slot.wrappedPrivate, kdfSalt: slot.kdfSalt },
+      codeBytes,
+      ring.publicKey
+    )
+  })
+}
+
+function requireUnlockedRing(workspaceId: string, userId: string): { privateKey: CryptoKey; ring: RingView } {
   const scope = getOrCreateScope(workspaceId, userId)
-  const cached = scope.cachedKey
-  if (!cached) throw new Error("No wrapped key available to rotate")
-  const generation = ++scope.loadGeneration
-
-  const oldKek = await deriveKEK(oldPassphrase, cached.kdfSalt, cached.kdfParams)
-  const privateKey = await unwrapPrivate(cached.encryptedPrivateBundle, oldKek)
-
-  const newSalt = generateSalt()
-  const newKek = await deriveKEK(newPassphrase, newSalt, params)
-  const wrapped = await wrapPrivate(privateKey, newKek)
-
-  const { key: serverKey } = await e2eKeysApi.set(workspaceId, {
-    publicKey: bytesToBase64(cached.publicKey),
-    encryptedPrivateBundle: bytesToBase64(wrapped),
-    kdfSalt: bytesToBase64(newSalt),
-    kdfParams: params,
-  })
-  if (scope.loadGeneration !== generation) return
-
-  const view: CachedKeyView = {
-    keyId: serverKey.keyId,
-    publicKey: base64ToBytes(serverKey.publicKey),
-    encryptedPrivateBundle: base64ToBytes(serverKey.encryptedPrivateBundle),
-    kdfSalt: base64ToBytes(serverKey.kdfSalt),
-    kdfParams: serverKey.kdfParams,
+  const { status, privateKey, keyId } = scope.state
+  if (status !== "unlocked" || !privateKey || !scope.ring || scope.ring.key.keyId !== keyId) {
+    throw new Error("Unlock encrypted scratchpads before changing how you unlock")
   }
-  await writeCacheRow(workspaceId, userId, view, serverKey.createdAt)
-  if (scope.loadGeneration !== generation) return
+  return { privateKey, ring: scope.ring }
+}
 
-  const keyIdChanged = view.keyId !== cached.keyId
-  if (keyIdChanged) {
-    await deleteDeviceKey(workspaceId, userId).catch(() => {})
-    if (scope.loadGeneration !== generation) return
+async function commitRingChange(
+  workspaceId: string,
+  userId: string,
+  keyId: string,
+  change: () => Promise<(slots: E2eKeySlot[]) => E2eKeySlot[]>
+): Promise<void> {
+  let apply: (slots: E2eKeySlot[]) => E2eKeySlot[]
+  try {
+    apply = await change()
+  } catch (err) {
+    if (ApiError.isApiError(err) && err.code === E2eKeyErrorCodes.KEY_MISMATCH) {
+      await refreshE2eKeyRing(workspaceId, userId).catch(() => {})
+    }
+    throw err
   }
+  const scope = getOrCreateScope(workspaceId, userId)
+  if (!scope.ring || scope.ring.key.keyId !== keyId) return
+  const ring: RingView = { ...scope.ring, slots: apply(scope.ring.slots) }
+  setRing(workspaceId, userId, ring)
+  await writeCacheRow(workspaceId, userId, ring).catch(warnCacheWrite)
+}
 
-  scope.cachedKey = view
-  setState(workspaceId, userId, {
-    status: "unlocked",
-    keyId: view.keyId,
-    publicKey: view.publicKey,
-    privateKey,
-    deviceTrusted: keyIdChanged ? false : scope.state.deviceTrusted,
-    ...NO_UNLOCK_PROMPT,
-    error: null,
+async function addSlot(workspaceId: string, userId: string, build: (privateKey: CryptoKey) => Promise<NewE2eSlot>) {
+  const { privateKey, ring } = requireUnlockedRing(workspaceId, userId)
+  await commitNewSlot(workspaceId, userId, ring.key.keyId, await build(privateKey))
+}
+
+function commitNewSlot(workspaceId: string, userId: string, keyId: string, newSlot: NewE2eSlot): Promise<void> {
+  return commitRingChange(workspaceId, userId, keyId, async () => {
+    const { slot } = await e2eKeysApi.addSlot(workspaceId, { keyId, slot: newSlot })
+    return (slots) => [...slots.filter((s) => slot.kind === "passkey" || s.kind !== slot.kind), slot]
   })
+}
+
+export function addPasskey(workspaceId: string, userId: string, registration: PasskeyRegistration): Promise<void> {
+  return addSlot(workspaceId, userId, (privateKey) => passkeySlot(privateKey, registration))
+}
+
+export function setPassphrase(
+  workspaceId: string,
+  userId: string,
+  passphrase: string,
+  kdfParams: KdfParams = DEFAULT_KDF_PARAMS
+): Promise<void> {
+  return addSlot(workspaceId, userId, (privateKey) => passphraseSlot(privateKey, passphrase, kdfParams))
+}
+
+export async function regenerateRecoveryCode(workspaceId: string, userId: string): Promise<string> {
+  const recovery = generateRecoveryCode()
+  const { privateKey, ring } = requireUnlockedRing(workspaceId, userId)
+  const newSlot = await recoverySlot(privateKey, recovery.bytes)
+  try {
+    await commitNewSlot(workspaceId, userId, ring.key.keyId, newSlot)
+  } catch (err) {
+    await refreshE2eKeyRing(workspaceId, userId).catch(() => {})
+    throw err
+  }
+  return recovery.code
+}
+
+export async function removeSlot(workspaceId: string, userId: string, slotId: string): Promise<void> {
+  const { ring } = requireUnlockedRing(workspaceId, userId)
+  await commitRingChange(workspaceId, userId, ring.key.keyId, async () => {
+    await e2eKeysApi.removeSlot(workspaceId, slotId)
+    return (slots) => slots.filter((slot) => slot.id !== slotId)
+  })
+}
+
+export function passkeyCredentialIds(workspaceId: string, userId: string): string[] {
+  const ring = scopes.get(scopeKey(workspaceId, userId))?.ring
+  if (!ring) return []
+  return slotsOfKind(ring, "passkey").flatMap((slot) => (slot.credentialId ? [slot.credentialId] : []))
 }
 
 export async function revokeKeyForUser(workspaceId: string, userId: string): Promise<void> {
@@ -674,17 +544,7 @@ export async function revokeKeyForUser(workspaceId: string, userId: string): Pro
   const generation = ++scope.loadGeneration
   await e2eKeysApi.revoke(workspaceId)
   if (scope.loadGeneration !== generation) return
-  await Promise.all([db.e2eKeys.delete(`${workspaceId}:${userId}`), deleteDeviceKey(workspaceId, userId)])
-  if (scope.loadGeneration !== generation) return
-  scope.cachedKey = null
-  setState(workspaceId, userId, {
-    status: "no-key",
-    keyId: null,
-    publicKey: null,
-    privateKey: null,
-    deviceTrusted: false,
-    error: null,
-  })
+  await applyServerRing(workspaceId, userId, null, generation)
 }
 
 export async function lock(workspaceId: string, userId: string): Promise<void> {
@@ -693,18 +553,7 @@ export async function lock(workspaceId: string, userId: string): Promise<void> {
     clearAllDecrypted()
   } finally {
     scope.loadGeneration++
-    if (!scope.cachedKey) {
-      setState(workspaceId, userId, INITIAL_STATE)
-    } else {
-      setState(workspaceId, userId, {
-        status: "locked",
-        keyId: scope.cachedKey.keyId,
-        publicKey: scope.cachedKey.publicKey,
-        privateKey: null,
-        deviceTrusted: false,
-        error: null,
-      })
-    }
+    setState(workspaceId, userId, scope.ring ? lockedState(scope.ring) : INITIAL_STATE)
     await deleteDeviceKey(workspaceId, userId)
   }
 }
@@ -714,7 +563,7 @@ export async function setDeviceTrust(workspaceId: string, userId: string, trust:
   const { status, privateKey, keyId, publicKey } = scope.state
   if (trust) {
     if (status !== "unlocked" || !privateKey || !keyId || !publicKey) {
-      throw new Error("Unlock encrypted scratchpads before trusting this device")
+      throw new Error("Unlock encrypted scratchpads before staying unlocked on this device")
     }
     await persistDeviceKey(workspaceId, userId, keyId, publicKey, privateKey)
     setState(workspaceId, userId, { deviceTrusted: true })
@@ -722,48 +571,6 @@ export async function setDeviceTrust(workspaceId: string, userId: string, trust:
   }
   await deleteDeviceKey(workspaceId, userId)
   setState(workspaceId, userId, { deviceTrusted: false })
-}
-
-export type DeviceUnlockMethod = "none" | "remembered" | "pin" | "biometric"
-
-export async function getDeviceUnlockMethod(workspaceId: string, userId: string): Promise<DeviceUnlockMethod> {
-  const row = await readDeviceKey(workspaceId, userId)
-  if (!row) return "none"
-  if (row.webauthnWrappedPrivate) return "biometric"
-  if (row.pinWrappedPrivate) return "pin"
-  if (row.deviceWrappedPrivate) return "remembered"
-  return "none"
-}
-
-export async function enrollDevicePin(workspaceId: string, userId: string, pin: string): Promise<void> {
-  const { status, privateKey, keyId, publicKey } = getOrCreateScope(workspaceId, userId).state
-  if (status !== "unlocked" || !privateKey || !keyId || !publicKey) {
-    throw new Error("Unlock encrypted scratchpads before setting a PIN")
-  }
-  if (!isValidPin(pin)) throw new Error("PIN must be 6–8 digits")
-  const wrapped = await wrapPrivateKeyWithPin(privateKey, pin)
-  const persisted = await tryPersistPinDeviceKey(workspaceId, userId, keyId, publicKey, wrapped)
-  if (!persisted) throw new Error("Couldn't save the PIN on this device")
-  setState(workspaceId, userId, { deviceTrusted: true })
-}
-
-export async function enrollDeviceBiometric(
-  workspaceId: string,
-  userId: string,
-  registration: PrfRegistration
-): Promise<void> {
-  const { status, privateKey, keyId, publicKey } = getOrCreateScope(workspaceId, userId).state
-  if (status !== "unlocked" || !privateKey || !keyId || !publicKey) {
-    throw new Error("Unlock encrypted scratchpads before adding biometric unlock")
-  }
-  const wrappedPrivate = await wrapPrivateKeyWithPrf(privateKey, registration.prfSecret)
-  const persisted = await tryPersistWebAuthnDeviceKey(workspaceId, userId, keyId, publicKey, {
-    credentialId: registration.credentialId,
-    prfSalt: registration.prfSalt,
-    wrappedPrivate,
-  })
-  if (!persisted) throw new Error("Couldn't save biometric unlock on this device")
-  setState(workspaceId, userId, { deviceTrusted: true })
 }
 
 export function requireUnlockedPrivateKey(workspaceId: string, userId: string): CryptoKey {
@@ -776,6 +583,10 @@ export function requireUnlockedPrivateKey(workspaceId: string, userId: string): 
 
 export function getE2eSessionState(workspaceId: string, userId: string): E2eSessionState {
   return scopes.get(scopeKey(workspaceId, userId))?.state ?? INITIAL_STATE
+}
+
+export function getE2eUnlockSlots(workspaceId: string, userId: string): readonly E2eUnlockSlotSummary[] {
+  return scopes.get(scopeKey(workspaceId, userId))?.slotSummaries ?? NO_SLOTS
 }
 
 function subscribe(workspaceId: string, userId: string, listener: () => void): () => void {
@@ -799,6 +610,14 @@ export function useE2eSession(workspaceId: string, userId: string): E2eSessionSt
     (listener) => subscribe(workspaceId, userId, listener),
     () => getE2eSessionState(workspaceId, userId),
     () => INITIAL_STATE
+  )
+}
+
+export function useE2eUnlockSlots(workspaceId: string, userId: string): readonly E2eUnlockSlotSummary[] {
+  return useSyncExternalStore(
+    (listener) => subscribe(workspaceId, userId, listener),
+    () => getE2eUnlockSlots(workspaceId, userId),
+    () => NO_SLOTS
   )
 }
 

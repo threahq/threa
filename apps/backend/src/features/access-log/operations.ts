@@ -64,6 +64,8 @@ export const ACCESS_LOG_OPERATIONS = [
   "user_e2e_keys.get",
   "user_e2e_keys.set",
   "user_e2e_keys.revoke",
+  "user_e2e_keys.add_slot",
+  "user_e2e_keys.remove_slot",
   "enclave.list_active_keys",
   "stream_context.list",
   "stream_context.occurrences",

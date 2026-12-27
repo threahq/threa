@@ -25,6 +25,7 @@ const STREAM = "stream_01"
 const SENDER = "usr_alice"
 const MSG = "msg_01"
 const KEY_ID = "e2ek_alice"
+const SEALED_FOR = { messageIds: [MSG], senderId: SENDER }
 
 beforeEach(() => {
   clearStreamKeyCache()
@@ -74,7 +75,7 @@ describe("sealStreamMessage + tryDecryptMessagePayload (v2 SSK loopback)", () =>
     expect(sealed.envelope.keyGeneration).toBe(0)
 
     const result = await tryDecryptMessagePayload(
-      { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
+      { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope, sealedFor: SEALED_FOR },
       decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
     )
     expect(result?.contentMarkdown).toBe("hello **world**")
@@ -96,7 +97,7 @@ describe("sealStreamMessage + tryDecryptMessagePayload (v2 SSK loopback)", () =>
     })
 
     const result = await tryDecryptMessagePayload(
-      { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
+      { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope, sealedFor: SEALED_FOR },
       decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
     )
     expect(result).toBeNull()
@@ -118,10 +119,59 @@ describe("sealStreamMessage + tryDecryptMessagePayload (v2 SSK loopback)", () =>
     const tampered = `${sealed.ciphertext.slice(0, -4)}AAAA`
 
     const result = await tryDecryptMessagePayload(
-      { contentMarkdown: "​", ciphertext: tampered, envelope: sealed.envelope },
+      { contentMarkdown: "​", ciphertext: tampered, envelope: sealed.envelope, sealedFor: SEALED_FOR },
       decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
     )
     expect(result).toBeNull()
+  })
+})
+
+describe("tryDecryptMessagePayload — checks which message, sender and stream a ciphertext was sealed for", () => {
+  async function sealedIn(overrides: { streamId?: string; messageId?: string; senderId?: string }) {
+    const uik = await generateUIK()
+    const ssk = generateStreamKey()
+    await stubOwnerWrap(ssk, uik.publicKey)
+    const sealed = await sealStreamMessage({
+      contentMarkdown: "the plan",
+      streamId: overrides.streamId ?? STREAM,
+      messageId: overrides.messageId ?? MSG,
+      senderId: overrides.senderId ?? SENDER,
+      ssk,
+      keyGeneration: 0,
+    })
+    const open = (sealedFor: { messageIds: string[]; senderId: string }) =>
+      tryDecryptMessagePayload(
+        { contentMarkdown: "", ciphertext: sealed.ciphertext, envelope: sealed.envelope, sealedFor },
+        decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
+      )
+    return { open }
+  }
+
+  it("should open a ciphertext on the row it was sealed for", async () => {
+    const { open } = await sealedIn({})
+    expect((await open(SEALED_FOR))?.contentMarkdown).toBe("the plan")
+  })
+
+  it("should open a ciphertext sealed for the row's client message id", async () => {
+    const { open } = await sealedIn({ messageId: "msg_client_01" })
+    expect((await open({ messageIds: ["msg_server_01", "msg_client_01"], senderId: SENDER }))?.contentMarkdown).toBe(
+      "the plan"
+    )
+  })
+
+  it("should refuse a ciphertext moved onto another message", async () => {
+    const { open } = await sealedIn({})
+    expect(await open({ messageIds: ["msg_02"], senderId: SENDER })).toBeNull()
+  })
+
+  it("should refuse a ciphertext shown under another sender", async () => {
+    const { open } = await sealedIn({})
+    expect(await open({ messageIds: [MSG], senderId: "usr_mallory" })).toBeNull()
+  })
+
+  it("should refuse a ciphertext sealed for another stream under the same key", async () => {
+    const { open } = await sealedIn({ streamId: "stream_elsewhere" })
+    expect(await open(SEALED_FOR)).toBeNull()
   })
 })
 
@@ -168,7 +218,7 @@ describe("tryDecryptMessagePayload — thread inherits the root's SSK (resolve a
     })
 
     const result = await tryDecryptMessagePayload(
-      { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
+      { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope, sealedFor: SEALED_FOR },
       decryptOpts({
         privateKey: uik.privateKey,
         recipientKeyId: KEY_ID,
@@ -195,7 +245,7 @@ describe("tryDecryptMessagePayload — thread inherits the root's SSK (resolve a
     })
 
     const result = await tryDecryptMessagePayload(
-      { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope },
+      { contentMarkdown: "​", ciphertext: sealed.ciphertext, envelope: sealed.envelope, sealedFor: SEALED_FOR },
       decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: THREAD })
     )
     expect(result).toBeNull()
@@ -229,7 +279,7 @@ describe("tryDecryptMessagePayload (v1 fan-out read-compat)", () => {
     })
 
     const result = await tryDecryptMessagePayload(
-      { contentMarkdown: "​", ciphertext: envelope.ciphertext, envelope },
+      { contentMarkdown: "​", ciphertext: envelope.ciphertext, envelope, sealedFor: SEALED_FOR },
       decryptOpts({ privateKey: uik.privateKey, recipientKeyId: KEY_ID, workspaceId: WS, streamId: STREAM })
     )
     expect(result?.contentMarkdown).toBe("legacy message")

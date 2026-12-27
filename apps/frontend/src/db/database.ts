@@ -36,7 +36,7 @@ import type {
   WorkspaceRoleSlug,
   MembershipEnded,
 } from "@threahq/types"
-import type { KdfParams } from "@/lib/crypto/passphrase"
+import type { E2eKeySlot } from "@/api/e2e-keys"
 import type { DraftContextRef } from "@/lib/context-bag/types"
 import { transactionMiddleware } from "./transaction-middleware"
 import { createSqliteMirrorMiddleware } from "./sqlite-mirror/middleware"
@@ -500,9 +500,7 @@ export interface CachedE2eKey {
   userId: string
   keyId: string
   publicKey: string
-  encryptedPrivateBundle: string
-  kdfSalt: string
-  kdfParams: KdfParams
+  slots: E2eKeySlot[]
   createdAt: string
   _cachedAt: number
 }
@@ -543,13 +541,6 @@ export interface CachedE2eDeviceKey {
   publicKey: string
   deviceWrapKey?: CryptoKey
   deviceWrappedPrivate?: string
-  pinWrappedPrivate?: string
-  pinSalt?: string
-  pinKdfParams?: KdfParams
-  pinFailedAttempts?: number
-  webauthnCredentialId?: string
-  webauthnPrfSalt?: string
-  webauthnWrappedPrivate?: string
   trustedAt: string
 }
 

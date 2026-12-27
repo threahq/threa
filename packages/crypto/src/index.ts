@@ -18,6 +18,8 @@ export {
   decryptPayload,
   decryptPayloadAsString,
   buildMessageAad,
+  isMessageAadFor,
+  type MessageAadBinding,
   type Envelope,
   type EnvelopeRecipient,
   type EnvelopeRecipientPublic,

@@ -1,4 +1,9 @@
-import { tryDecryptMessagePayload, type DecryptedMessageContent, type DecryptMessageOpts } from "./message-envelope"
+import {
+  tryDecryptMessagePayload,
+  type DecryptedMessageContent,
+  type DecryptMessageOpts,
+  type SealedFor,
+} from "./message-envelope"
 import { createDecryptedCache, type DecryptStatus } from "./decrypted-cache"
 
 export type { DecryptStatus }
@@ -36,6 +41,7 @@ export interface RequestDecryptionInput {
   contentMarkdown: string
   envelope: unknown
   ciphertext?: string
+  sealedFor: SealedFor | null
 }
 
 export function requestDecryption(

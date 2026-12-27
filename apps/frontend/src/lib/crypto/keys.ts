@@ -1,4 +1,13 @@
-import { exportPrivateKey, exportPublicKey, generateKeyPair, importRecipientPrivateKey } from "@threahq/crypto"
+import {
+  bytesToBase64,
+  exportPrivateKey,
+  exportPublicKey,
+  generateKeyPair,
+  importRecipientPrivateKey,
+} from "@threahq/crypto"
+
+export const WRONG_IDENTITY_KEY_MESSAGE =
+  "This unlocked a different encryption key than the one your account uses now. Try another way to unlock."
 
 const PRIVATE_BUNDLE_VERSION = 1
 const IV_LENGTH = 12
@@ -17,6 +26,17 @@ export async function generateUIK(): Promise<UserIdentityKey> {
   }
 }
 
+export async function deriveHkdfKek(ikm: Uint8Array, salt: Uint8Array, info: string): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey("raw", new Uint8Array(ikm), "HKDF", false, ["deriveKey"])
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(salt), info: new TextEncoder().encode(info) },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  )
+}
+
 export async function wrapPrivate(privateKey: CryptoKey, kek: CryptoKey): Promise<Uint8Array> {
   const privBytes = await exportPrivateKey(privateKey)
   const iv = new Uint8Array(IV_LENGTH)
@@ -31,7 +51,11 @@ export async function wrapPrivate(privateKey: CryptoKey, kek: CryptoKey): Promis
   return bundle
 }
 
-export async function unwrapPrivate(bundle: Uint8Array, kek: CryptoKey): Promise<CryptoKey> {
+export async function unwrapPrivate(
+  bundle: Uint8Array,
+  kek: CryptoKey,
+  expectedPublicKey: Uint8Array
+): Promise<CryptoKey> {
   if (bundle.length < 1 + IV_LENGTH + 1) {
     throw new Error("Wrapped private bundle is too short")
   }
@@ -42,7 +66,14 @@ export async function unwrapPrivate(bundle: Uint8Array, kek: CryptoKey): Promise
   const iv = bundle.slice(1, 1 + IV_LENGTH)
   const ciphertext = bundle.slice(1 + IV_LENGTH)
   const privBytes = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, kek, ciphertext))
-  return importRecipientPrivateKey(privBytes, { extractable: true })
+  const privateKey = await importRecipientPrivateKey(privBytes, { extractable: true })
+  const jwk = await crypto.subtle.exportKey("jwk", privateKey)
+  if (jwk.x !== bytesToBase64Url(expectedPublicKey)) throw new Error(WRONG_IDENTITY_KEY_MESSAGE)
+  return privateKey
+}
+
+export function bytesToBase64Url(bytes: Uint8Array): string {
+  return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 }
 
 export async function fingerprintPublicKey(publicKey: Uint8Array): Promise<string> {

@@ -25,7 +25,7 @@ afterEach(() => {
 describe("decrypt-cache", () => {
   it("returns the decrypted content from cache after the first request", async () => {
     const decrypt = stubDecrypt({ contentMarkdown: "hello", contentJson: { type: "doc", content: [] } })
-    await requestDecryption("evt_1", { contentMarkdown: "ph", envelope: { fake: true } }, STUB_OPTS)
+    await requestDecryption("evt_1", { contentMarkdown: "ph", envelope: { fake: true }, sealedFor: null }, STUB_OPTS)
     const cached = getCachedDecryption("evt_1")
     expect(cached?.status).toBe("decrypted")
     expect(cached?.value?.contentMarkdown).toBe("hello")
@@ -35,9 +35,9 @@ describe("decrypt-cache", () => {
   it("coalesces concurrent requests for the same event into a single decrypt", async () => {
     const decrypt = stubDecrypt({ contentMarkdown: "hi", contentJson: { type: "doc", content: [] } })
     await Promise.all([
-      requestDecryption("evt_dup", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS),
-      requestDecryption("evt_dup", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS),
-      requestDecryption("evt_dup", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS),
+      requestDecryption("evt_dup", { contentMarkdown: "ph", envelope: {}, sealedFor: null }, STUB_OPTS),
+      requestDecryption("evt_dup", { contentMarkdown: "ph", envelope: {}, sealedFor: null }, STUB_OPTS),
+      requestDecryption("evt_dup", { contentMarkdown: "ph", envelope: {}, sealedFor: null }, STUB_OPTS),
     ])
     expect(decrypt).toHaveBeenCalledTimes(1)
   })
@@ -50,7 +50,7 @@ describe("decrypt-cache", () => {
           resolveDecrypt = r
         })
     )
-    const pending = requestDecryption("evt_race", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
+    const pending = requestDecryption("evt_race", { contentMarkdown: "ph", envelope: {}, sealedFor: null }, STUB_OPTS)
     expect(getCachedDecryption("evt_race")?.status).toBe("pending")
 
     clearDecryptCache()
@@ -68,7 +68,7 @@ describe("decrypt-cache", () => {
       contentJson: { type: "doc", content: [] },
     }))
     for (let i = 0; i < 501; i++) {
-      await requestDecryption(`evt_${i}`, { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
+      await requestDecryption(`evt_${i}`, { contentMarkdown: "ph", envelope: {}, sealedFor: null }, STUB_OPTS)
     }
     expect(getCachedDecryption("evt_0")).toBeUndefined()
     expect(getCachedDecryption("evt_500")?.status).toBe("decrypted")
