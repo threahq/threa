@@ -230,3 +230,12 @@ export {
   type ToolOutputScreen,
 } from "./runtime/tool-trust-boundary"
 export { urlHasProvenance, type UrlProvenanceSources } from "./runtime/url-provenance"
+export { formatMessagesWithTemporal } from "./runtime/message-format"
+export {
+  MSG_AUTHOR_TAG,
+  formatMsgAuthorTag,
+  formatRetrievedMessageTag,
+  formatAttachWithStreamTag,
+  formatMemoTag,
+  formatMsgRefToken,
+} from "./runtime/pointer-tags"

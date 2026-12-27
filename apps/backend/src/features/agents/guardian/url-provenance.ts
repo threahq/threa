@@ -1,8 +1,12 @@
 import type { ModelMessage } from "ai"
-import { isOpeningCallsPrompt, urlHasProvenance, type UrlProvenanceSources } from "@threahq/agent-runtime"
+import {
+  MSG_AUTHOR_TAG,
+  isOpeningCallsPrompt,
+  urlHasProvenance,
+  type UrlProvenanceSources,
+} from "@threahq/agent-runtime"
 import { AgentToolNames, AuthorTypes } from "@threahq/types"
 import { authorTypeOfId } from "@threahq/backend-common"
-import { MSG_AUTHOR_TAG } from "../pointer-tags"
 
 function writtenByPerson(text: string): boolean {
   const authorId = MSG_AUTHOR_TAG.exec(text)?.groups?.authorId

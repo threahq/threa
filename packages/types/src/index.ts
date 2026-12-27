@@ -630,6 +630,8 @@ export type {
   EnclaveStreamEnvelope,
   EnclaveSealedMessage,
   EnclaveSealedThreadOpening,
+  EnclaveSealedStreamMessage,
+  EnclaveMessageTemporal,
   EnclaveSskWrap,
   SealedReply,
   SealedComplete,
@@ -1600,3 +1602,5 @@ export {
   type IngestOpResult,
   type IngestRejectionCode,
 } from "./ingest"
+
+export { formatTime, formatDate, getDateKey } from "./temporal-format"

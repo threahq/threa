@@ -1,5 +1,5 @@
 import type { Pool } from "pg"
-import type { UserPreferences } from "@threahq/types"
+import type { EnclaveMessageTemporal, UserPreferences } from "@threahq/types"
 import type { Stream } from "../streams"
 import { buildStreamContext } from "./context-builder"
 import { buildSystemPrompt, volatileText } from "./companion/prompt/system-prompt"
@@ -13,7 +13,7 @@ export async function buildEnclaveSystemPrompt(params: {
   preferences: UserPreferences
   deviceTimezone?: string
   persona: BuiltInAgentConfig
-}): Promise<{ stable: string; volatile: string }> {
+}): Promise<{ stable: string; volatile: string; temporal?: EnclaveMessageTemporal }> {
   const { pool, stream, preferences, deviceTimezone, persona } = params
 
   const context = await buildStreamContext(pool, stream, { preferences, deviceTimezone, currentTime: new Date() })
@@ -43,5 +43,14 @@ You are running inside an end-to-end-encrypted scratchpad. You can read this con
 
 If the user asks you to recall, summarize, or look something up from their workspace or another conversation, do not guess or invent it. Briefly explain that you can't see anything outside this encrypted scratchpad, and offer what you *can* do here (work with what's in this conversation, or research the web).`,
     volatile: volatileText(prompt),
+    ...(context.temporal
+      ? {
+          temporal: {
+            timezone: context.temporal.timezone,
+            dateFormat: context.temporal.dateFormat,
+            timeFormat: context.temporal.timeFormat,
+          },
+        }
+      : {}),
   }
 }

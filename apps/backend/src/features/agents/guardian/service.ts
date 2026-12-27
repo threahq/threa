@@ -12,10 +12,10 @@ import {
   type ToolGuardianVerdict,
   type AIResidencyPolicy,
   type ConfigResolver,
+  MSG_AUTHOR_TAG,
 } from "@threahq/agent-runtime"
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import { logger } from "../../../lib/logger"
-import { MSG_AUTHOR_TAG } from "../pointer-tags"
 import { isTurnContextMessage } from "../companion/turn-context"
 import {
   TOOL_GUARDIAN_ARGUMENT_CHARS,

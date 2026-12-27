@@ -1,4 +1,9 @@
-import type { EnclaveSealedThreadOpening, EnclaveStreamEnvelope } from "@threahq/types"
+import {
+  AuthorTypes,
+  type EnclaveSealedStreamMessage,
+  type EnclaveSealedThreadOpening,
+  type EnclaveStreamEnvelope,
+} from "@threahq/types"
 import type { Message } from "../messaging"
 
 type SealedHistoryItem = EnclaveSealedThreadOpening & { sequence: string }
@@ -27,5 +32,22 @@ export function toSealedThreadOpening(
     ciphertext: opening.ciphertext.toString("base64"),
     envelope: opening.envelope as EnclaveStreamEnvelope,
     role: sealedRole(opening, replySenderId),
+  }
+}
+
+export function toEnclaveSealedMessage(
+  message: Message,
+  authorNames: ReadonlyMap<string, string>
+): EnclaveSealedStreamMessage | undefined {
+  if (!message.ciphertext || !message.envelope) return undefined
+  return {
+    ciphertext: message.ciphertext.toString("base64"),
+    envelope: message.envelope as EnclaveStreamEnvelope,
+    messageId: message.id,
+    ...(message.clientMessageId ? { clientMessageId: message.clientMessageId } : {}),
+    authorId: message.authorId,
+    authorType: message.authorType,
+    authorName: authorNames.get(message.authorId) ?? (message.authorType === AuthorTypes.SYSTEM ? "System" : "Unknown"),
+    createdAt: message.createdAt.toISOString(),
   }
 }

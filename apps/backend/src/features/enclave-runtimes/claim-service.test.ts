@@ -218,7 +218,9 @@ describe("EnclaveClaimService.claimTurn", () => {
     spyOn(MessageRepository, "findSurrounding").mockResolvedValue([
       {
         id: "msg_history",
+        authorId: "usr_kris",
         authorType: "user",
+        createdAt: new Date("2026-06-02T09:20:00.000Z"),
         sequence: 1n,
         ciphertext: Buffer.from("cipher:earlier"),
         envelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" },

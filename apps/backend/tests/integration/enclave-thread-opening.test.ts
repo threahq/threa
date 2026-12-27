@@ -147,7 +147,9 @@ describe("an enclave turn in an encrypted thread", () => {
       threadOpening: {
         ciphertext: Buffer.from("sealed opening").toString("base64"),
         envelope: envelope(),
-        role: "user",
+        messageId: expect.stringMatching(/^msg_/),
+        authorId: expect.stringMatching(/^usr_/),
+        authorType: "user",
       },
       prompt: { ciphertext: Buffer.from("sealed first reply").toString("base64") },
     })

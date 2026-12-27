@@ -53,7 +53,7 @@ function inputs(over: Partial<BuildInvokeInputs> = {}): BuildInvokeInputs {
     eikKeyId: "eik_live",
     wraps: [wrap("eik_live", 1)],
     trigger: msg("msg_trigger", "user", "hello"),
-    triggerAuthorName: "Kris",
+    authorNames: new Map([["usr_kris", "Kris"]]),
     priorMessages: [],
     threadOpening: null,
     persona: PERSONA,
@@ -83,14 +83,39 @@ describe("buildEnclaveSessionAssignment", () => {
     expect(assignment).not.toHaveProperty("maxTokens")
   })
 
-  it("should send only the persona's own messages as assistant history", () => {
+  it("should carry each message's id, author and time when building history", () => {
     const own = msg("msg_own", "persona", "on it")
-    const otherPersona = { ...msg("msg_other", "persona", "I can help"), authorId: "persona_savant" }
-    const fromUser = msg("msg_user", "user", "thanks")
+    const fromUser = { ...msg("msg_user", "user", "thanks"), clientMessageId: "client_user" }
 
-    const assignment = buildEnclaveSessionAssignment(inputs({ priorMessages: [own, otherPersona, fromUser] }))
+    const assignment = buildEnclaveSessionAssignment(inputs({ priorMessages: [own, fromUser] }))
 
-    expect(assignment?.history.map((item) => item.role)).toEqual(["assistant", "user", "user"])
+    expect(
+      assignment?.history.map(({ messageId, clientMessageId, authorId, authorType, authorName, createdAt }) => ({
+        messageId,
+        clientMessageId,
+        authorId,
+        authorType,
+        authorName,
+        createdAt,
+      }))
+    ).toEqual([
+      {
+        messageId: "msg_own",
+        clientMessageId: undefined,
+        authorId: "persona_ariadne",
+        authorType: "persona",
+        authorName: "Unknown",
+        createdAt: "2026-06-02T09:27:00.000Z",
+      },
+      {
+        messageId: "msg_user",
+        clientMessageId: "client_user",
+        authorId: "usr_kris",
+        authorType: "user",
+        authorName: "Kris",
+        createdAt: "2026-06-02T09:27:00.000Z",
+      },
+    ])
   })
 
   it("ships opaque revision-fenced naming without plaintext title metadata", () => {
@@ -139,14 +164,14 @@ describe("buildEnclaveSessionAssignment", () => {
     expect(assignment!.reply.keyGeneration).toBe(1)
   })
 
-  it("maps prior messages to roles and drops non-E2E rows", () => {
+  it("should drop non-E2E rows when building history", () => {
     const plaintext = { id: "msg_plain", authorType: "user", ciphertext: null, envelope: null } as unknown as Message
     const assignment = buildEnclaveSessionAssignment(
       inputs({
         priorMessages: [msg("msg_a", "user", "q"), msg("msg_b", "persona", "a"), plaintext],
       })
     )
-    expect(assignment!.history.map((h) => h.role)).toEqual(["user", "assistant"])
+    expect(assignment!.history.map((h) => h.messageId)).toEqual(["msg_a", "msg_b"])
   })
 
   it("carries the stream's tool-privacy policy onto the assignment", () => {

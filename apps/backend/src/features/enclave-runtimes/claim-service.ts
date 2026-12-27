@@ -37,6 +37,7 @@ import {
   failSessionWithLifecycleInTransaction,
   hashCallbackToken,
   isE2eCapablePersona,
+  resolveActorNames,
 } from "../agents"
 import { buildEnclaveSessionAssignment } from "./dispatch/request-builder"
 import { ENCLAVE_RUNTIME_STALENESS_MS } from "./service"
@@ -388,7 +389,11 @@ export class EnclaveClaimService {
     ])
     if (!rootStream) return completeAsNoOp("root stream gone")
     const { opening: threadOpening, messages: surrounding } = window
-    const triggerAuthorName = authors[0]?.name
+    const authorNames = await resolveActorNames(pool, workspaceId, [
+      trigger.authorId,
+      ...surrounding.map((m) => m.authorId),
+      ...(threadOpening ? [threadOpening.authorId] : []),
+    ])
 
     const systemPrompt = await buildEnclaveSystemPrompt({
       pool,
@@ -438,7 +443,8 @@ export class EnclaveClaimService {
       eikKeyId: keyId,
       wraps,
       trigger,
-      triggerAuthorName,
+      authorNames,
+      ...(systemPrompt.temporal ? { temporal: systemPrompt.temporal } : {}),
       priorMessages: surrounding.filter((m) => m.id !== triggerId),
       threadOpening,
       persona: {

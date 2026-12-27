@@ -52,6 +52,7 @@ export { createWebSearchTool, type WebSearchInput, type WebSearchResult } from "
 export { createWebSearchEngines, type WebSearchEngine, type WebSearchEngineKeys } from "../tools/web-search-engines"
 export { createReadUrlTool, type ReadUrlInput, type ReadUrlResult } from "../tools/read-url-tool"
 export { urlHasProvenance, type UrlProvenanceSources } from "./url-provenance"
+export { formatMessagesWithTemporal, type FormattableMessage } from "./message-format"
 export type { ToolGuardian } from "./tool-guardian"
 export {
   runGeneralResearch,

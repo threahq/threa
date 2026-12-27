@@ -1,9 +1,11 @@
 import { z } from "zod"
 import {
   AUTHOR_TYPES,
+  DATE_FORMAT_OPTIONS,
   ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
   ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
   EnclaveNamingInstructionSchema,
+  TIME_FORMAT_OPTIONS,
   TOOL_PRIVACY_CATEGORIES,
 } from "@threahq/types"
 
@@ -28,6 +30,15 @@ const sealedMessageSchema = z.object({
   envelope: streamEnvelopeSchema,
 })
 
+const sealedStreamMessageSchema = sealedMessageSchema.extend({
+  messageId: z.string().min(1),
+  clientMessageId: z.string().min(1).optional(),
+  authorId: z.string().min(1),
+  authorType: z.enum(AUTHOR_TYPES),
+  authorName: z.string(),
+  createdAt: z.iso.datetime(),
+})
+
 export const sessionAssignmentSchema = z
   .object({
     sessionId: z.string().min(1),
@@ -45,10 +56,17 @@ export const sessionAssignmentSchema = z
       .min(1)
       .max(MAX_WRAP_RECIPIENTS),
     history: z
-      .array(sealedMessageSchema.extend({ role: z.enum(["user", "assistant"]), sequence: z.string().regex(/^\d+$/) }))
+      .array(sealedStreamMessageSchema.extend({ sequence: z.string().regex(/^\d+$/) }))
       .max(MAX_HISTORY_MESSAGES),
-    threadOpening: sealedMessageSchema.extend({ role: z.enum(["user", "assistant"]) }).optional(),
-    prompt: sealedMessageSchema,
+    threadOpening: sealedStreamMessageSchema.optional(),
+    prompt: sealedStreamMessageSchema,
+    temporal: z
+      .object({
+        timezone: z.string().min(1),
+        dateFormat: z.enum(DATE_FORMAT_OPTIONS),
+        timeFormat: z.enum(TIME_FORMAT_OPTIONS),
+      })
+      .optional(),
     system: z.string().min(1).max(MAX_SYSTEM_PROMPT_CHARS),
     systemVolatile: z.string().max(MAX_SYSTEM_PROMPT_CHARS).optional(),
     model: z.string().min(1).max(MAX_MODEL_ID_CHARS),

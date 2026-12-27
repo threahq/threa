@@ -10,6 +10,7 @@ import {
   buildWrapAad,
   bytesToBase64,
   decryptAttachmentBytes,
+  isMessageAadFor,
   openMessageAsString,
   parseSealedPayload,
   sealMessage,
@@ -19,6 +20,7 @@ import {
 } from "@threahq/crypto"
 import type {
   EnclaveMidTurnMessage,
+  EnclaveSealedStreamMessage,
   EnclaveSessionAssignment,
   EnclaveSessionResult,
   SealedReply,
@@ -40,9 +42,11 @@ import {
   parseTurnDigestStepContent,
   foldRollingSummary,
   formatConversationMemoryForPrompt,
+  formatMessagesWithTemporal,
   ROLLING_SUMMARY_BATCH_SIZE,
   ROLLING_SUMMARY_MAX_BATCHES,
   type NewMessageAwareness,
+  type FormattableMessage,
   type NewMessageInfo,
   type RollingSummaryMessage,
   type TurnDigestPromptEntry,
@@ -97,17 +101,17 @@ export async function runEnclaveTurn(
   const ciphertextById = new Map((request.attachmentCiphertexts ?? []).map((a) => [a.attachmentId, a.ciphertext]))
   const refsById = new Map<string, AttachmentRef>()
   const messageRefsById = new Map<string, { messageId: string; streamId: string }>()
-  if (request.trigger) {
-    messageRefsById.set(request.trigger.messageId, {
-      messageId: request.trigger.messageId,
-      streamId: request.streamId,
-    })
-  }
 
-  const opened: OpenedHistoryItem[] = []
-  for (const item of request.history) {
-    const ssk = sskByGeneration.get(item.envelope.keyGeneration)
-    if (!ssk) continue
+  const isSealedFor = (item: EnclaveSealedStreamMessage | EnclaveMidTurnMessage) =>
+    isMessageAadFor(item.envelope.aad, {
+      streamId: request.streamId,
+      messageIds: item.clientMessageId ? [item.messageId, item.clientMessageId] : [item.messageId],
+      senderId: item.authorId,
+    })
+  const roleOf = (item: EnclaveSealedStreamMessage) =>
+    item.authorId === request.reply.senderId ? ("assistant" as const) : ("user" as const)
+  const actorNames = new Map<string, string>()
+  const openSealed = async (item: EnclaveSealedStreamMessage, ssk: Uint8Array): Promise<OpenedMessage> => {
     const raw = await openMessageAsString({
       key: ssk,
       envelope: item.envelope,
@@ -115,56 +119,76 @@ export async function runEnclaveTurn(
     })
     const { contentMarkdown, attachmentRefs } = parseSealedPayload(raw)
     for (const ref of attachmentRefs) refsById.set(ref.attachmentId, ref)
-    opened.push({
-      sequence: BigInt(item.sequence),
-      role: item.role,
+    actorNames.set(item.authorId, item.authorName)
+    messageRefsById.set(item.messageId, { messageId: item.messageId, streamId: request.streamId })
+    return {
+      role: roleOf(item),
       content: contentMarkdown,
-      modelMessage: { role: item.role, content: withAttachmentNote(contentMarkdown, attachmentRefs) },
-    })
+      attachmentRefs,
+      formattable: {
+        id: item.messageId,
+        authorId: item.authorId,
+        authorType: item.authorType,
+        createdAt: new Date(item.createdAt),
+        contentMarkdown,
+        attachments: attachmentRefs.map((ref) => ({
+          id: ref.attachmentId,
+          filename: ref.filename,
+          mimeType: ref.mimeType,
+        })),
+      },
+    }
   }
 
-  let threadOpening: { modelMessage: ModelMessage; chars: number } | null = null
+  const opened: OpenedHistoryItem[] = []
+  for (const item of request.history) {
+    const ssk = sskByGeneration.get(item.envelope.keyGeneration)
+    if (!ssk) continue
+    if (!isSealedFor(item)) {
+      logger.warn(
+        { sessionId: request.sessionId, sequence: item.sequence },
+        "History item's seal does not match its metadata; dropped"
+      )
+      continue
+    }
+    opened.push({ sequence: BigInt(item.sequence), ...(await openSealed(item, ssk)) })
+  }
+
+  let threadOpening: OpenedMessage | null = null
   const sealedOpening = request.threadOpening
   const openingSsk = sealedOpening && sskByGeneration.get(sealedOpening.envelope.keyGeneration)
   if (sealedOpening && openingSsk) {
-    try {
-      const raw = await openMessageAsString({
-        key: openingSsk,
-        envelope: sealedOpening.envelope,
-        ciphertext: base64ToBytes(sealedOpening.ciphertext),
-      })
-      const { contentMarkdown, attachmentRefs } = parseSealedPayload(raw)
-      for (const ref of attachmentRefs) refsById.set(ref.attachmentId, ref)
-      threadOpening = {
-        modelMessage: { role: sealedOpening.role, content: withAttachmentNote(contentMarkdown, attachmentRefs) },
-        chars: contentMarkdown.length,
+    if (!isSealedFor(sealedOpening)) {
+      logger.warn({ sessionId: request.sessionId }, "Thread opening's seal does not match its metadata; dropped")
+    } else {
+      try {
+        threadOpening = await openSealed(sealedOpening, openingSsk)
+      } catch {
+        logger.warn({ sessionId: request.sessionId }, "Thread opening could not be opened; the turn runs without it")
       }
-    } catch {
-      logger.warn({ sessionId: request.sessionId }, "Thread opening could not be opened; the turn runs without it")
     }
   }
 
   const promptSsk = sskByGeneration.get(request.prompt.envelope.keyGeneration)
   if (!promptSsk) throw new InvokeError("No SSK wrap for the prompt's key generation")
-  const promptRaw = await openMessageAsString({
-    key: promptSsk,
-    envelope: request.prompt.envelope,
-    ciphertext: base64ToBytes(request.prompt.ciphertext),
-  })
-  const { contentMarkdown: promptText, attachmentRefs: promptRefs } = parseSealedPayload(promptRaw)
-  for (const ref of promptRefs) refsById.set(ref.attachmentId, ref)
-  const promptContent = await buildUserContent(promptText, promptRefs, ciphertextById)
+  if (!isSealedFor(request.prompt)) throw new InvokeError("The prompt's seal does not match its metadata")
+  const prompt = await openSealed(request.prompt, promptSsk)
+  const promptText = prompt.content
 
   const { kept, overflow } = splitVerbatimWindow(
     opened,
-    promptText.length + (threadOpening?.chars ?? 0),
+    promptText.length + (threadOpening?.content.length ?? 0),
     request.maxChars
   )
-  const messages: ModelMessage[] = [
-    ...(threadOpening ? [threadOpening.modelMessage] : []),
-    ...kept.map((item) => item.modelMessage),
-  ]
-  messages.push({ role: "user", content: promptContent } as ModelMessage)
+  const windowed = [...(threadOpening ? [threadOpening] : []), ...kept]
+  const formatted = formatMessagesWithTemporal([...windowed.map((item) => item.formattable), prompt.formattable], {
+    selfId: request.reply.senderId,
+    temporal: request.temporal,
+    actorNames,
+  })
+  const formattedPrompt = formatted[formatted.length - 1].content as string
+  const promptContent = await buildUserContent(formattedPrompt, prompt.attachmentRefs, ciphertextById)
+  const messages: ModelMessage[] = [...formatted.slice(0, -1), { role: "user", content: promptContent } as ModelMessage]
 
   const replySsk = sskByGeneration.get(request.reply.keyGeneration)
   if (!replySsk) throw new InvokeError("No SSK wrap for the reply's key generation")
@@ -308,6 +332,7 @@ export async function runEnclaveTurn(
           streamId: request.streamId,
           sessionId: request.sessionId,
           replySenderId: request.reply.senderId,
+          isSealedFor,
           pollNewMessages,
           onOpened: (message) => {
             namingInterjections.set(message.messageId, message.content)
@@ -359,7 +384,7 @@ export async function runEnclaveTurn(
             const sequence = BigInt(row.sequence)
             if (sequence > boundary) boundary = sequence
             const ssk = sskByGeneration.get(row.envelope.keyGeneration)
-            if (!ssk) continue
+            if (!ssk || !isSealedFor(row)) continue
             try {
               const raw = await openMessageAsString({
                 key: ssk,
@@ -480,11 +505,15 @@ export async function runEnclaveTurn(
   }
 }
 
-interface OpenedHistoryItem {
-  sequence: bigint
+interface OpenedMessage {
   role: "user" | "assistant"
   content: string
-  modelMessage: ModelMessage
+  attachmentRefs: AttachmentRef[]
+  formattable: FormattableMessage
+}
+
+interface OpenedHistoryItem extends OpenedMessage {
+  sequence: bigint
 }
 
 function splitVerbatimWindow(
@@ -563,10 +592,12 @@ function buildInterjectionAwareness(params: {
   streamId: string
   sessionId: string
   replySenderId: string
+  isSealedFor: (row: EnclaveMidTurnMessage) => boolean
   pollNewMessages: (afterSequence: bigint) => Promise<EnclaveMidTurnMessage[]>
   onOpened?: (message: { messageId: string; content: string }) => void
 }): NewMessageAwareness {
-  const { sskByGeneration, refsById, streamId, sessionId, replySenderId, pollNewMessages, onOpened } = params
+  const { sskByGeneration, refsById, streamId, sessionId, replySenderId, isSealedFor, pollNewMessages, onOpened } =
+    params
   return {
     streamId,
     sessionId,
@@ -585,6 +616,13 @@ function buildInterjectionAwareness(params: {
       for (const row of rows) {
         const ssk = sskByGeneration.get(row.envelope.keyGeneration)
         if (!ssk) continue
+        if (!isSealedFor(row)) {
+          logger.warn(
+            { sessionId, sequence: row.sequence },
+            "Mid-turn message's seal does not match its metadata; dropped"
+          )
+          continue
+        }
         try {
           const raw = await openMessageAsString({
             key: ssk,
