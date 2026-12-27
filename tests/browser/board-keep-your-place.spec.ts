@@ -55,6 +55,58 @@ async function watchTopCard(page: Page): Promise<void> {
 const topCardMoved = (page: Page) =>
   page.evaluate(() => (window as unknown as { __topCard: { moved: number } }).__topCard.moved)
 
+interface ShownBoard {
+  scrollTop: number
+  cards: Record<string, number>
+}
+
+async function watchFirstFrames(page: Page): Promise<void> {
+  await page.addInitScript((selector) => {
+    const watch: { first: ShownBoard | null } = { first: null }
+    ;(window as unknown as { __firstFrame: typeof watch }).__firstFrame = watch
+    const read = (): ShownBoard | null => {
+      const scroller = document.querySelector<HTMLElement>(selector)
+      if (!scroller?.checkVisibility({ opacityProperty: true })) return null
+      const screen = scroller.getBoundingClientRect()
+      const cards = [...scroller.querySelectorAll("[data-board-card-header]")].flatMap((header) => {
+        const card = header.parentElement!
+        const { top, bottom } = card.getBoundingClientRect()
+        const name = card.textContent?.match(/Card \d+\./)?.[0]
+        return name && top < screen.bottom && bottom > screen.top ? [[name, top] as const] : []
+      })
+      return cards.length === 0 ? null : { scrollTop: scroller.scrollTop, cards: Object.fromEntries(cards) }
+    }
+    const sample = () => {
+      requestAnimationFrame(sample)
+      const shown = read()
+      watch.first = shown && (watch.first ?? shown)
+    }
+    requestAnimationFrame(sample)
+  }, SCROLLER)
+}
+
+async function firstFrame(page: Page): Promise<ShownBoard> {
+  const read = () =>
+    page.evaluate(() => (window as unknown as { __firstFrame: { first: ShownBoard | null } }).__firstFrame.first)
+  await expect.poll(read, { timeout: 45_000 }).not.toBeNull()
+  return (await read())!
+}
+
+async function topCard(page: Page): Promise<{ name: string; top: number }> {
+  return page.locator(SCROLLER).evaluate((scroller) => {
+    const { top: screenTop } = scroller.getBoundingClientRect()
+    const [card] = [...scroller.querySelectorAll("[data-board-card-header]")]
+      .map((header) => header.parentElement!)
+      .map((element) => ({
+        name: element.textContent?.match(/Card \d+\./)?.[0] ?? "",
+        top: element.getBoundingClientRect().top,
+      }))
+      .filter(({ top }) => top >= screenTop)
+      .sort((a, b) => a.top - b.top)
+    return card
+  })
+}
+
 const scrollTop = (page: Page) => page.locator(SCROLLER).evaluate((scroller) => scroller.scrollTop)
 
 async function scrollBoardTo(page: Page, share: number) {
@@ -103,6 +155,40 @@ for (const device of [
       await expect(count(2)).toBeHidden()
       await expect.poll(() => scrollTop(page)).toBe(0)
       await expect(board.getByText("A late reply.")).toBeInViewport()
+    })
+
+    test("should come back to the card being read, with what arrived meanwhile above it", async ({ page, browser }) => {
+      await watchFirstFrames(page)
+      const { workspaceId, testId } = await loginAndCreateWorkspaceViaApi(page, "board-return")
+      const streamId = await createChannelViaApi(page, workspaceId, `board-return-${testId}`, "public")
+      const mate = await joinWorkspace(browser, workspaceId, "board-mate", testId)
+      await devJoinStream(mate.page, workspaceId, streamId)
+      for (let n = 1; n <= CARD_COUNT; n++) {
+        await send(mate.page, workspaceId, streamId, `Card ${n}. ${"A line about the plan. ".repeat(20)}`)
+      }
+      const board = page.locator(SCROLLER)
+      await page.goto(`/w/${workspaceId}/board?lens=all`)
+      await expect(board.getByText(`Card ${CARD_COUNT}.`)).toBeVisible({ timeout: 45_000 })
+      const expectSamePlace = async ({ name, top }: { name: string; top: number }) => {
+        const shown = await firstFrame(page)
+        expect(shown.scrollTop).toBeGreaterThan(0)
+        expect(Math.abs(shown.cards[name] - top)).toBeLessThanOrEqual(1)
+      }
+
+      await scrollBoardTo(page, 0.5)
+      const beforeReload = await topCard(page)
+      await page.reload()
+      await expectSamePlace(beforeReload)
+
+      const beforeLeaving = await topCard(page)
+      await page.goto(`/w/${workspaceId}/s/${streamId}`)
+      await expect(page.getByTestId("main-pane").getByText(`Card ${CARD_COUNT}.`)).toBeVisible({ timeout: 45_000 })
+      await send(mate.page, workspaceId, streamId, "Newcomer.")
+      await expect(page.getByTestId("main-pane").getByText("Newcomer.")).toBeVisible({ timeout: 20_000 })
+      await page.goBack()
+      await expectSamePlace(beforeLeaving)
+      await expect(page.getByRole("button", { name: "1 new" })).toBeVisible({ timeout: 20_000 })
+      expect(Math.abs((await topCard(page)).top - beforeLeaving.top)).toBeLessThanOrEqual(1)
     })
   })
 }

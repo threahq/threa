@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react"
 import { hasOpenRevealWindow } from "./board-reveal-windows"
-import { useBoardMessageAuthors } from "./use-board-card-messages"
+import { newestMessageOf, useBoardMessageAuthors } from "./use-board-card-messages"
 import type { BoardArrival, StableBoardView } from "./use-stable-board-view"
 
 const SCROLL_IDLE_MS = 150
@@ -14,7 +14,7 @@ export interface CardsOnScreen {
 interface BoardArrivalsOptions {
   workspaceId: string
   viewerId: string | null
-  view: Pick<StableBoardView, "arrivals" | "settle" | "place">
+  view: Pick<StableBoardView, "arrivals" | "settle" | "place" | "restoredAtMs">
   ready: ReadonlySet<string>
   held: ReadonlySet<string>
   active: boolean
@@ -24,12 +24,11 @@ interface BoardArrivalsOptions {
 
 const arrivalId = (arrival: BoardArrival) => arrival.post.conversation.id
 
-function newestMessageId({ post }: BoardArrival): string {
-  return (post.conversation.messageIds ?? []).reduce((newest, id) => (id > newest ? id : newest), "")
-}
+const newestMessageId = ({ post }: BoardArrival) => newestMessageOf(post).messageId
 
-function byViewer(arrival: BoardArrival): BoardArrival {
-  const startedNow = newestMessageId(arrival) === arrival.post.openingMessage?.id
+function byViewer(arrival: BoardArrival, restoredAtMs: number): BoardArrival {
+  const opening = arrival.post.openingMessage
+  const startedNow = newestMessageId(arrival) === opening?.id && Date.parse(opening.createdAt) >= restoredAtMs
   return { ...arrival, kind: startedNow ? "own" : "gap" }
 }
 
@@ -66,7 +65,7 @@ function useScrollIdle(scrollerRef: RefObject<HTMLElement | null>): () => boolea
 export function useBoardArrivals({
   workspaceId,
   viewerId,
-  view: { arrivals, settle, place },
+  view: { arrivals, settle, place, restoredAtMs },
   ready,
   held,
   active,
@@ -74,13 +73,7 @@ export function useBoardArrivals({
   readCardsOnScreen,
 }: BoardArrivalsOptions): void {
   const newestMessages = useMemo(
-    () =>
-      arrivals
-        .filter((arrival) => arrival.kind !== "gap")
-        .map((arrival) => ({
-          messageId: newestMessageId(arrival),
-          streamIds: [arrival.post.conversation.streamId, ...(arrival.post.streamIds ?? [])],
-        })),
+    () => arrivals.filter((arrival) => arrival.kind !== "gap").map((arrival) => newestMessageOf(arrival.post)),
     [arrivals]
   )
   const authors = useBoardMessageAuthors(workspaceId, newestMessages)
@@ -111,7 +104,7 @@ export function useBoardArrivals({
         const own = author !== undefined && author === viewerId
         const settled = ready.has(id) && (arrival.kind === "gap" || author !== undefined)
         if (arrival.kind === "moved" && (inUse(id) || own)) staying.push(arrival)
-        else if (settled || now >= limit) due.push(own ? byViewer(arrival) : arrival)
+        else if (settled || now >= limit) due.push(own ? byViewer(arrival, restoredAtMs) : arrival)
         else nextTry = Math.min(nextTry, limit)
       }
       if (staying.length > 0) {
@@ -129,5 +122,5 @@ export function useBoardArrivals({
     }
     if (arrivals.length > 0) admit()
     return () => clearTimeout(timer)
-  }, [active, arrivals, ready, held, authors, viewerId, settle, place, readCardsOnScreen, scrollerRef])
+  }, [active, arrivals, ready, held, authors, viewerId, settle, place, restoredAtMs, readCardsOnScreen, scrollerRef])
 }

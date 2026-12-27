@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { act, renderHook } from "@testing-library/react"
+import { startTransition, Suspense, use } from "react"
+import { act, render, renderHook } from "@testing-library/react"
 import type { BoardLens } from "@threahq/types"
 import * as boardStoreModule from "@/stores/board-store"
 import * as graphModule from "./use-conversation-graph"
 import type { CachedBoardPost } from "@/db"
+import type { BoardPlace } from "@/lib/board/place-storage"
 import {
   EMPTY_VIEW,
   findArrivals,
   markSeen,
   placeArrivals,
   reconcilePlacedView,
+  restorePlacedView,
   settleArrivals,
   useStableBoardView,
   type BoardExclusionState,
@@ -70,10 +73,6 @@ function post(id: string, activityMs: number): CachedBoardPost {
     recentMessages: [],
     totalReplies: 0,
   } as unknown as CachedBoardPost
-}
-
-function pendingPost(id: string, activityMs: number): CachedBoardPost {
-  return { ...post(id, activityMs), _status: "pending" } as unknown as CachedBoardPost
 }
 
 function lensPost(
@@ -181,7 +180,6 @@ describe("placing arrivals", () => {
     const settled = settleArrivals(view, findArrivals(view, feed(a, post("b", 700), d)))
     const placed = arrive(settled, feed(post("new", 900), post("d", 800), post("b", 700), a, c), "a")
     expect(placed.unseen).toEqual(new Set(["new", "d"]))
-    expect(reconcilePlacedView(placed, feed(pendingPost("own", 950), a)).unseen).toEqual(new Set(["new", "d"]))
     expect(markSeen(placed, ["d"]).unseen).toEqual(new Set(["new"]))
   })
 
@@ -207,6 +205,70 @@ describe("placing arrivals", () => {
   })
 })
 
+describe("coming back", () => {
+  const live = feed(post("a", 500), post("b", 400), post("c", 300), post("d", 200))
+  const left: BoardPlace = {
+    cards: [
+      { id: "b", placedMs: 400, offsetPx: 20 },
+      { id: "c", placedMs: 300, offsetPx: 320 },
+    ],
+    settledMs: 500,
+    unseen: ["a"],
+    unseenDismissed: false,
+  }
+  const comeBack = (posts: CachedBoardPost[], own: string[] = []) =>
+    restorePlacedView(posts, left, (candidate) => own.includes(candidate.id), 1000)
+  const without = (...ids: string[]) => live.filter(({ id }) => !ids.includes(id))
+
+  it("lands on the card that was being read, with what was unseen still counted", () => {
+    expect(comeBack(live)).toMatchObject({
+      order: ["a", "b", "c", "d"],
+      landing: { id: "b", offsetPx: 20 },
+      unseen: new Set(["a"]),
+      restoredAtMs: 1000,
+    })
+    expect(findArrivals(comeBack(live), live)).toEqual([])
+  })
+
+  it("leaves everything newer than the visit out, to join above and count", () => {
+    const now = feed(...without("d"), post("new", 900), post("d", 800))
+    expect(comeBack(now).order).toEqual(["a", "b", "c"])
+    expect(findArrivals(comeBack(now), now)).toMatchObject([
+      { kind: "new", post: { id: "new" } },
+      { kind: "new", post: { id: "d" } },
+    ])
+  })
+
+  it("lands on the next card on screen, where that one was, when the remembered one moved", () => {
+    expect(comeBack(feed(...without("b"), post("b", 900)))).toMatchObject({
+      order: ["a", "c", "d"],
+      landing: { id: "c", offsetPx: 320 },
+    })
+  })
+
+  it("lands on the nearest older card when everything on screen is gone, or the last one when none is older", () => {
+    expect(comeBack(without("b", "c")).landing).toEqual({ id: "d", offsetPx: 20 })
+    expect(comeBack(without("b", "c", "d")).landing).toEqual({ id: "a", offsetPx: 20 })
+  })
+
+  it("keeps a card on screen that only the viewer replied to since", () => {
+    const now = feed(...without("b"), post("b", 900))
+    const view = comeBack(now, ["b"])
+    expect(view).toMatchObject({ order: ["a", "b", "c", "d"], landing: { id: "b" } })
+    expect(findArrivals(view, now)).toEqual([])
+  })
+
+  it("keeps the place of a card that got activity while it was on screen", () => {
+    const view = comeBack(feed(...without("c"), post("c", 450)))
+    expect(view.order).toEqual(["a", "b", "c", "d"])
+    expect(view.activityById.get("c")).toBe(300)
+  })
+
+  it("starts from the top when nothing kept its place", () => {
+    expect(comeBack(feed(post("x", 900), post("y", 800)))).toMatchObject({ order: ["x", "y"], landing: null })
+  })
+})
+
 describe("useStableBoardView", () => {
   let liveValue: CachedBoardPost[] | undefined
   function mockLive(value: CachedBoardPost[] | undefined) {
@@ -215,6 +277,28 @@ describe("useStableBoardView", () => {
   }
 
   afterEach(() => vi.restoreAllMocks())
+
+  it("drops the previous view's cards when the first render of a new view was thrown away", async () => {
+    mockLive(feed(streamPost("a", 300, "s1"), streamPost("b", 200, "s2")))
+    const loaded = Promise.withResolvers<void>()
+    const shown: string[][] = []
+    function Feed({ filter, wait }: { filter: BoardViewFilter; wait?: Promise<void> }) {
+      const { posts } = useStableBoardView("ws_1", filter, undefined, undefined)
+      if (wait) use(wait)
+      shown.push(posts.map(({ id }) => id))
+      return null
+    }
+    const at = (filter: BoardViewFilter, wait?: Promise<void>) => (
+      <Suspense>
+        <Feed filter={filter} wait={wait} />
+      </Suspense>
+    )
+    const { rerender } = render(at(ALL))
+    expect(shown.at(-1)).toEqual(["a", "b"])
+    await act(async () => startTransition(() => rerender(at(scopeFilter(["s2"]), loaded.promise))))
+    await act(async () => loaded.resolve())
+    expect(shown.at(-1)).toEqual(["b"])
+  })
 
   it("holds the order and reports a fresh arrival until it is placed", () => {
     mockLive(feed(post("a", 300), post("b", 200)))
@@ -229,24 +313,6 @@ describe("useStableBoardView", () => {
     act(() => placeAll(result.current))
     expect(result.current.posts.map((p) => p.id)).toEqual(["new", "a", "b"])
     expect(result.current.arrivals).toHaveLength(0)
-  })
-
-  it("reveals the viewer's own pending post at top the moment it lands", () => {
-    mockLive(feed(post("a", 300)))
-    const { result, rerender } = renderHook(() => useStableBoardView("ws_1", ALL, undefined, undefined))
-    act(() => mockLive(feed(pendingPost("mine", 600), post("a", 300))))
-    rerender()
-    expect(result.current.posts.map((p) => p.id)).toEqual(["mine", "a"])
-    expect(result.current.arrivals).toHaveLength(0)
-  })
-
-  it("reveals ONLY the viewer's own pending card, leaving other users' arrivals waiting", () => {
-    mockLive(feed(post("a", 300)))
-    const { result, rerender } = renderHook(() => useStableBoardView("ws_1", ALL, undefined, undefined))
-    act(() => mockLive(feed(pendingPost("mine", 900), post("x", 700), post("y", 600), post("a", 300))))
-    rerender()
-    expect(result.current.posts.map((p) => p.id)).toEqual(["mine", "a"])
-    expect(result.current.arrivals).toHaveLength(2)
   })
 
   it("marks a placed card that left the raw feed as removed, keeping its slot until arrivals are placed", () => {

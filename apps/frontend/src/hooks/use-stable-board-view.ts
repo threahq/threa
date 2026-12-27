@@ -7,9 +7,16 @@ import {
   useStreamStructuralIndex,
   branchParentConversationId,
 } from "@/hooks/use-conversation-graph"
+import { newestMessageOf, useBoardMessageAuthors, useResolvedBoardRails } from "@/hooks/use-board-card-messages"
+import type { BoardPlace } from "@/lib/board/place-storage"
 import type { CachedBoardPost } from "@/db"
 
 export type BoardViewPost = CachedBoardPost
+
+export interface BoardLanding {
+  id: string
+  offsetPx: number
+}
 
 export interface PlacedView {
   order: string[]
@@ -19,6 +26,8 @@ export interface PlacedView {
   ownNewest: string | null
   unseen: ReadonlySet<string>
   unseenDismissed: boolean
+  landing: BoardLanding | null
+  restoredAtMs: number
 }
 
 export interface BoardArrival {
@@ -37,6 +46,8 @@ export const EMPTY_VIEW: PlacedView = {
   ownNewest: null,
   unseen: new Set(),
   unseenDismissed: false,
+  landing: null,
+  restoredAtMs: 0,
 }
 
 export interface BoardScope {
@@ -87,6 +98,15 @@ export interface BoardExclusionState {
 }
 
 const NO_EXCLUSIONS: BoardExclusionState = { hidden: new Map(), muted: new Set(), muteActive: true }
+
+export interface BoardReturn {
+  place: BoardPlace | null
+  viewerId: string | null
+  membersKnown: boolean
+}
+
+const NO_RETURN: BoardReturn = { place: null, viewerId: null, membersKnown: true }
+const NO_POSTS: readonly CachedBoardPost[] = []
 
 export interface BoardSeedState {
   settled: boolean
@@ -166,30 +186,58 @@ function snapshot(live: CachedBoardPost[]): PlacedView {
   }
 }
 
+export function restorePlacedView(
+  live: CachedBoardPost[],
+  place: BoardPlace,
+  byViewer: (post: CachedBoardPost) => boolean,
+  nowMs: number
+): PlacedView {
+  const leftById = new Map(place.cards.map((card) => [card.id, card]))
+  const kept = live
+    .flatMap((post) => {
+      const id = postId(post)
+      const activityMs = postMs(post)
+      const left = leftById.get(id)
+      if (activityMs > place.settledMs && !(left && byViewer(post))) return []
+      return [{ id, activityMs, placedMs: left?.placedMs ?? activityMs }]
+    })
+    .sort((a, b) => b.placedMs - a.placedMs)
+  if (kept.length === 0) return snapshot(live)
+
+  const placedById = new Map(kept.map(({ id, placedMs }) => [id, placedMs]))
+  const [anchor] = place.cards
+  const landing =
+    place.cards.find(({ id }) => placedById.has(id)) ??
+    kept.find(({ placedMs }) => placedMs <= anchor.placedMs) ??
+    kept[kept.length - 1]
+  return {
+    order: kept.map(({ id }) => id),
+    activityById: placedById,
+    settledById: new Map(kept.map(({ id, activityMs }) => [id, activityMs])),
+    newestMs: place.settledMs,
+    ownNewest: null,
+    unseen: new Set(place.unseen.filter((id) => placedById.has(id))),
+    unseenDismissed: place.unseenDismissed,
+    landing: { id: landing.id, offsetPx: "offsetPx" in landing ? landing.offsetPx : anchor.offsetPx },
+    restoredAtMs: nowMs,
+  }
+}
+
 export function reconcilePlacedView(view: PlacedView, live: CachedBoardPost[]): PlacedView {
   if (view.order.length === 0) return live.length === 0 ? view : snapshot(live)
 
   const floor = view.activityById.get(view.order[view.order.length - 1]) ?? 0
-  const unplaced = live.filter((post) => !view.activityById.has(postId(post)))
-  const own = unplaced.filter((post) => post._status === "pending")
-  const paged = unplaced.filter((post) => post._status !== "pending" && postMs(post) < floor)
-  if (own.length === 0 && paged.length === 0) return view
+  const paged = live
+    .filter((post) => !view.activityById.has(postId(post)) && postMs(post) < floor)
+    .sort((a, b) => postMs(b) - postMs(a))
+  if (paged.length === 0) return view
 
-  const byNewest = (a: CachedBoardPost, b: CachedBoardPost) => postMs(b) - postMs(a)
-  own.sort(byNewest)
-  paged.sort(byNewest)
-  const top = view.activityById.get(view.order[0]) ?? 0
-  const activityById = new Map(view.activityById)
-  const settledById = new Map(view.settledById)
-  for (const post of own) activityById.set(postId(post), Math.max(top, postMs(post)))
-  for (const post of paged) activityById.set(postId(post), postMs(post))
-  for (const post of [...own, ...paged]) settledById.set(postId(post), postMs(post))
+  const pagedMs = paged.map((post) => [postId(post), postMs(post)] as const)
   return {
     ...view,
-    order: [...own.map(postId), ...view.order, ...paged.map(postId)],
-    ownNewest: own.length > 0 ? postId(own[0]) : view.ownNewest,
-    activityById,
-    settledById,
+    order: [...view.order, ...paged.map(postId)],
+    activityById: new Map([...view.activityById, ...pagedMs]),
+    settledById: new Map([...view.settledById, ...pagedMs]),
   }
 }
 
@@ -268,6 +316,9 @@ export interface StableBoardView {
   ownNewest: string | null
   unseen: ReadonlySet<string>
   unseenDismissed: boolean
+  settledMs: number
+  landing: BoardLanding | null
+  restoredAtMs: number
   see: (ids: Iterable<string>) => void
   dismissUnseen: () => void
   isLoading: boolean
@@ -281,7 +332,8 @@ export function useStableBoardView(
   workspaceId: string,
   filter: BoardViewFilter,
   exclusions: BoardExclusionState = NO_EXCLUSIONS,
-  seed: BoardSeedState | undefined
+  seed: BoardSeedState | undefined,
+  { place: leftAt, viewerId, membersKnown }: BoardReturn = NO_RETURN
 ): StableBoardView {
   const {
     lens,
@@ -351,15 +403,22 @@ export function useStableBoardView(
       index,
     ]
   )
-  const [placed, setPlaced] = useState<PlacedView>(EMPTY_VIEW)
   const retainedRef = useRef<Map<string, CachedBoardPost>>(new Map())
   const liveRef = useRef<CachedBoardPost[]>([])
 
   const viewKey = `${workspaceId}|${lens}|${scope?.key ?? ""}|${types?.key ?? ""}|${excludeStreams?.key ?? ""}|${excludeTypes?.key ?? ""}|${labels?.key ?? ""}|${excludeLabels?.key ?? ""}|${unread?.key ?? ""}|${drafts?.key ?? ""}|${showArchived ? "arch" : ""}`
-  const viewKeyRef = useRef(viewKey)
+  const [shown, setShown] = useState({ viewKey, placed: EMPTY_VIEW })
+  const { placed } = shown
+  const setPlaced = useCallback(
+    (change: (current: PlacedView) => PlacedView) =>
+      setShown((current) => {
+        const next = change(current.placed)
+        return next === current.placed ? current : { ...current, placed: next }
+      }),
+    []
+  )
   let view = placed
-  if (viewKeyRef.current !== viewKey) {
-    viewKeyRef.current = viewKey
+  if (shown.viewKey !== viewKey) {
     retainedRef.current = new Map()
     liveRef.current = []
     view = EMPTY_VIEW
@@ -379,14 +438,36 @@ export function useStableBoardView(
     (seedNewest === null ||
       (rawLive?.some((post) => post.conversation.id === seedNewest.id && postMs(post) >= seedNewest.activityMs) ??
         false))
-  const holdingForSeed = seed !== undefined && !seedLanded && !hasPlacedForWorkspaceRef.current
-  if (live && !holdingForSeed) {
+  const returningTo = view.order.length === 0 ? leftAt : null
+  const holdingForSeed = seed !== undefined && !seedLanded && !hasPlacedForWorkspaceRef.current && returningTo === null
+
+  const answered = useMemo(() => {
+    if (!returningTo || !live) return NO_POSTS
+    const left = new Set(returningTo.cards.map(({ id }) => id))
+    return live.filter((post) => left.has(postId(post)) && postMs(post) > returningTo.settledMs)
+  }, [returningTo, live])
+  const answers = useMemo(() => answered.map(newestMessageOf), [answered])
+  const answerStreamIds = useMemo(() => [...new Set(answers.flatMap(({ streamIds }) => streamIds))], [answers])
+  const authors = useBoardMessageAuthors(workspaceId, answers)
+  const rails = useResolvedBoardRails(workspaceId, answerStreamIds)
+  const holdingForAuthors = !answerStreamIds.every((id) => rails.has(id))
+
+  const holding = !membersKnown || holdingForSeed || holdingForAuthors
+  if (live && !holding) {
     liveRef.current = live
     for (const post of live) retainedRef.current.set(postId(post), post)
-    view = reconcilePlacedView(view, live)
+    view =
+      returningTo && live.length > 0
+        ? restorePlacedView(
+            live,
+            returningTo,
+            (post) => viewerId !== null && authors.get(newestMessageOf(post).messageId) === viewerId,
+            Date.now()
+          )
+        : reconcilePlacedView(view, live)
     if (view !== EMPTY_VIEW) hasPlacedForWorkspaceRef.current = true
   }
-  if (view !== placed) setPlaced(view)
+  if (view !== placed || shown.viewKey !== viewKey) setShown({ viewKey, placed: view })
 
   const { order, settledById, newestMs } = placed
   const arrivals = useMemo(
@@ -395,14 +476,19 @@ export function useStableBoardView(
   )
   const settle = useCallback(
     (handled: readonly BoardArrival[]) => setPlaced((current) => settleArrivals(current, handled)),
-    []
+    [setPlaced]
   )
-  const place = useCallback((ready: readonly BoardArrival[], above: string | null, stays: (id: string) => boolean) => {
-    const liveIds = new Set(liveRef.current.map(postId))
-    setPlaced((current) => placeArrivals(current, ready, { above, keeps: (id) => liveIds.has(id) || stays(id) }))
-  }, [])
-  const see = useCallback((ids: Iterable<string>) => setPlaced((current) => markSeen(current, ids)), [])
-  const dismissUnseen = useCallback(() => setPlaced((current) => ({ ...current, unseenDismissed: true })), [])
+  const place = useCallback(
+    (ready: readonly BoardArrival[], above: string | null, stays: (id: string) => boolean) => {
+      const liveIds = new Set(liveRef.current.map(postId))
+      setPlaced((current) => placeArrivals(current, ready, { above, keeps: (id) => liveIds.has(id) || stays(id) }))
+    },
+    [setPlaced]
+  )
+  const see = useCallback((ids: Iterable<string>) => setPlaced((current) => markSeen(current, ids)), [setPlaced])
+  const dismissUnseen = useCallback(() => setPlaced((current) => ({ ...current, unseenDismissed: true })), [setPlaced])
+
+  const settledMs = useMemo(() => Math.max(newestMs, ...settledById.values()), [newestMs, settledById])
 
   const { posts, removedIds, removedSuccessorById, draftResolvedIds } = useMemo(() => {
     const liveById = new Map((live ?? []).map((post) => [postId(post), post]))
@@ -463,9 +549,12 @@ export function useStableBoardView(
     ownNewest: placed.ownNewest,
     unseen: placed.unseen,
     unseenDismissed: placed.unseenDismissed,
+    settledMs,
+    landing: placed.landing,
+    restoredAtMs: placed.restoredAtMs,
     see,
     dismissUnseen,
-    isLoading: live === undefined || holdingForSeed,
+    isLoading: live === undefined || holding,
     hasRawPosts: (rawLive?.length ?? 0) > 0,
     removedIds,
     removedSuccessorById,

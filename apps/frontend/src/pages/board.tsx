@@ -8,7 +8,8 @@ import { registerComposeOnPosted, setBoardFlash } from "@/stores/board-flash-sto
 import { boardHomeHref } from "@/components/board/board-saved-views"
 import { BoardHeader } from "@/components/board/board-header"
 import { useBoardViews } from "@/hooks/use-board-views"
-import { narrowsBoardFeed, type BoardFeedSelection } from "@/lib/board/filter-state"
+import { boardViewKey, narrowsBoardFeed, type BoardFeedSelection } from "@/lib/board/filter-state"
+import { clearBoardPlace } from "@/lib/board/place-storage"
 import {
   BOARD_LENS_PARAM,
   BOARD_SCOPE_PARAM,
@@ -29,7 +30,7 @@ import {
   parseTypeListParam,
 } from "@/components/board/board-filter-params"
 import { cn } from "@/lib/utils"
-import { MAX_BOARD_SCOPE_STREAMS, MAX_BOARD_SCOPE_LABELS, type BoardLens } from "@threahq/types"
+import { DEFAULT_BOARD_LENS, MAX_BOARD_SCOPE_STREAMS, MAX_BOARD_SCOPE_LABELS, type BoardLens } from "@threahq/types"
 
 export function BoardPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
@@ -70,20 +71,24 @@ const NEW_POST_BUTTON_CONTENT = (
   </>
 )
 
+function selectionOf(lens: BoardLens, params: URLSearchParams): BoardFeedSelection {
+  return {
+    lens,
+    scopeStreamIds: parseIdListParam(params.get(BOARD_SCOPE_PARAM)).slice(0, MAX_BOARD_SCOPE_STREAMS),
+    excludeStreamIds: parseIdListParam(params.get(BOARD_EXCLUDE_SCOPE_PARAM)).slice(0, MAX_BOARD_SCOPE_STREAMS),
+    scopeStreamTypes: parseTypeListParam(params.get(BOARD_TYPE_PARAM)),
+    excludeStreamTypes: parseTypeListParam(params.get(BOARD_EXCLUDE_TYPE_PARAM)),
+    scopeLabelIds: parseIdListParam(params.get(BOARD_LABEL_PARAM)).slice(0, MAX_BOARD_SCOPE_LABELS),
+    excludeLabelIds: parseIdListParam(params.get(BOARD_EXCLUDE_LABEL_PARAM)).slice(0, MAX_BOARD_SCOPE_LABELS),
+    showArchived: params.get(BOARD_ARCHIVED_PARAM) === BOARD_ARCHIVED_ON,
+    unreadOnly: params.get(BOARD_UNREAD_PARAM) === BOARD_UNREAD_ON,
+    draftsOnly: params.get(BOARD_DRAFTS_PARAM) === BOARD_DRAFTS_ON,
+  }
+}
+
 function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: BoardLens }) {
   const [searchParams] = useSearchParams()
-  const selection: BoardFeedSelection = {
-    lens,
-    scopeStreamIds: parseIdListParam(searchParams.get(BOARD_SCOPE_PARAM)).slice(0, MAX_BOARD_SCOPE_STREAMS),
-    excludeStreamIds: parseIdListParam(searchParams.get(BOARD_EXCLUDE_SCOPE_PARAM)).slice(0, MAX_BOARD_SCOPE_STREAMS),
-    scopeStreamTypes: parseTypeListParam(searchParams.get(BOARD_TYPE_PARAM)),
-    excludeStreamTypes: parseTypeListParam(searchParams.get(BOARD_EXCLUDE_TYPE_PARAM)),
-    scopeLabelIds: parseIdListParam(searchParams.get(BOARD_LABEL_PARAM)).slice(0, MAX_BOARD_SCOPE_LABELS),
-    excludeLabelIds: parseIdListParam(searchParams.get(BOARD_EXCLUDE_LABEL_PARAM)).slice(0, MAX_BOARD_SCOPE_LABELS),
-    showArchived: searchParams.get(BOARD_ARCHIVED_PARAM) === BOARD_ARCHIVED_ON,
-    unreadOnly: searchParams.get(BOARD_UNREAD_PARAM) === BOARD_UNREAD_ON,
-    draftsOnly: searchParams.get(BOARD_DRAFTS_PARAM) === BOARD_DRAFTS_ON,
-  }
+  const selection = selectionOf(lens, searchParams)
   const feedRef = useRef<BoardFeedHandle>(null)
 
   const navigate = useNavigate()
@@ -105,6 +110,8 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
     if (currentViewSurfacesOwnPost) {
       feedRef.current?.scrollToTop()
     } else {
+      const everything = selectionOf(DEFAULT_BOARD_LENS, new URLSearchParams(boardEverything.search))
+      clearBoardPlace(workspaceId, boardViewKey("page", everything))
       navigate(boardEverything)
     }
     if (conversationId) {

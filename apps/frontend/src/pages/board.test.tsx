@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { VirtualizerHandle } from "virtua"
-import { Fragment, createElement, useLayoutEffect } from "react"
+import { Fragment, createElement, createRef, useLayoutEffect, type ReactNode } from "react"
+import { BoardFeed, type BoardFeedHandle } from "@/components/board/board-feed"
 import * as boardFeedListModule from "@/components/board/board-feed-list"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -27,6 +28,8 @@ import { notifyComposePosted } from "@/stores/board-flash-store"
 import { db } from "@/db"
 import { resetConversationMessageSnapshots, seedConversationMessages } from "@/stores/conversation-messages-store"
 import { __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
+import { boardViewKey, type BoardFeedSelection } from "@/lib/board/filter-state"
+import { saveBoardPlace } from "@/lib/board/place-storage"
 import { boardReplyDraftKey, boardBranchReplyDraftKey, boardSubtopicDraftKey } from "@/lib/board/draft-keys"
 
 const WORKSPACE_ID = "ws_1"
@@ -128,6 +131,7 @@ function mountBoard(
     entry?: string
     boardViews?: BoardView[]
     boardMessages?: BoardPostMessage[]
+    page?: ReactNode
   } = {}
 ) {
   const {
@@ -137,6 +141,7 @@ function mountBoard(
     entry = `/w/${WORKSPACE_ID}/board`,
     boardViews,
     boardMessages = [],
+    page = <BoardPage />,
   } = opts
   const listByWorkspace = vi.fn(async () => {
     if (fail) throw new Error("boom")
@@ -162,7 +167,7 @@ function mountBoard(
                   <MediaGalleryProvider>
                     <LocationProbe />
                     <Routes>
-                      <Route path="/w/:workspaceId/board" element={<BoardPage />} />
+                      <Route path="/w/:workspaceId/board" element={page} />
                     </Routes>
                   </MediaGalleryProvider>
                 </PanelProvider>
@@ -182,6 +187,7 @@ function mountBoard(
 }
 
 beforeEach(async () => {
+  localStorage.clear()
   await db.events.clear()
   await db.conversationMessages.clear()
   resetConversationMessageSnapshots()
@@ -407,6 +413,69 @@ describe("BoardPage", () => {
       expect(screen.queryByRole("button", { name: "1 new" })).toBeNull()
       expect(cardOrder()).toEqual(["Second card body.", "First card body."])
     })
+  })
+})
+
+describe("BoardFeed coming back to a remembered card", () => {
+  it("should show an asked-for card instead of the remembered one while still landing", async () => {
+    const selection: BoardFeedSelection = {
+      lens: "all",
+      scopeStreamIds: [],
+      excludeStreamIds: [],
+      scopeStreamTypes: [],
+      excludeStreamTypes: [],
+      scopeLabelIds: [],
+      excludeLabelIds: [],
+      showArchived: false,
+      unreadOnly: false,
+      draftsOnly: false,
+    }
+    const activity = { asked: "2026-06-22T12:00:00.000Z", left: "2026-06-22T11:00:00.000Z" }
+    saveBoardPlace(WORKSPACE_ID, boardViewKey("page", selection), {
+      cards: [{ id: "conv_left", placedMs: Date.parse(activity.left), offsetPx: 40 }],
+      settledMs: Date.parse(activity.asked),
+      unseen: [],
+      unseenDismissed: false,
+    })
+    const scrollToIndex = vi.fn()
+    vi.mocked(boardFeedListModule.BoardFeedList).mockImplementation(({ listRef, landing, rows, children }) => {
+      useLayoutEffect(() => {
+        listRef.current = {
+          findItemIndex: () => 0,
+          getItemOffset: () => 0,
+          getItemSize: () => 0,
+          scrollToIndex,
+        } as unknown as VirtualizerHandle
+      }, [listRef])
+      return createElement(
+        Fragment,
+        null,
+        createElement("p", null, `Landing on ${landing?.id ?? "nothing"} of ${rows.length}`),
+        children
+      )
+    })
+    const feed = createRef<BoardFeedHandle>()
+    mountBoard(
+      [
+        makePost(
+          { id: "conv_asked", messageIds: ["m_asked"], lastActivityAt: activity.asked },
+          { id: "m_asked", contentMarkdown: "Asked-for card." }
+        ),
+        makePost(
+          { id: "conv_left", messageIds: ["m_left"], lastActivityAt: activity.left },
+          { id: "m_left", contentMarkdown: "Remembered card." }
+        ),
+      ],
+      { page: <BoardFeed ref={feed} workspaceId={WORKSPACE_ID} selection={selection} /> }
+    )
+    await screen.findByText("Landing on conv_left of 3")
+
+    await act(async () => {
+      expect(await feed.current!.revealCard("conv_asked")).toBe("shown")
+    })
+
+    expect(screen.getByText("Landing on nothing of 3")).toBeInTheDocument()
+    expect(scrollToIndex.mock.calls).toEqual([[1, { align: "start" }]])
   })
 })
 

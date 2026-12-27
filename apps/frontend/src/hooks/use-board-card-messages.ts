@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { liveQuery, type Subscription } from "dexie"
-import { type CachedEvent } from "@/db"
+import type { CachedBoardPost, CachedEvent } from "@/db"
 import { createDbScopedRegistry } from "@/lib/db-scoped-registry"
 import { workspaceScopedKey } from "@/lib/workspace-scoped-key"
 import { createDraftPanelId } from "@/contexts/panel-context"
@@ -391,9 +391,24 @@ export function useResolvedBoardRails(workspaceId: string, streamIds: readonly s
   return useMemo(() => new Set(resolved ? resolved.split(",") : []), [resolved])
 }
 
+interface CardMessage {
+  messageId: string
+  streamIds: readonly string[]
+}
+
+export function newestMessageOf({
+  conversation,
+  streamIds = [],
+}: Pick<CachedBoardPost, "conversation" | "streamIds">): CardMessage {
+  return {
+    messageId: (conversation.messageIds ?? []).reduce((newest, id) => (id > newest ? id : newest), ""),
+    streamIds: [conversation.streamId, ...streamIds],
+  }
+}
+
 export function useBoardMessageAuthors(
   workspaceId: string,
-  wanted: readonly { messageId: string; streamIds: readonly string[] }[]
+  wanted: readonly CardMessage[]
 ): ReadonlyMap<string, string> {
   const authors = useBoardRails(
     workspaceId,

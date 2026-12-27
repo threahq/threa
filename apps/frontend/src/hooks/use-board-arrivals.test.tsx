@@ -15,7 +15,7 @@ function arrival(kind: BoardArrival["kind"], id: string, messageIds: string[]): 
     activityMs: REPLIED_AT,
     post: {
       streamIds: [],
-      openingMessage: { id: messageIds[0] },
+      openingMessage: { id: messageIds[0], createdAt: new Date(REPLIED_AT).toISOString() },
       conversation: { id, streamId: `stream_${id}`, messageIds, lastActivityAt: new Date(REPLIED_AT).toISOString() },
     } as unknown as BoardViewPost,
   }
@@ -39,7 +39,12 @@ function reply(id: string, conversationId: string, actorId: string): CachedEvent
 
 function mount(
   arrivals: BoardArrival[],
-  { ready = [], held = [], onScreen = [] }: { ready?: string[]; held?: string[]; onScreen?: string[] } = {}
+  {
+    ready = [],
+    held = [],
+    onScreen = [],
+    restoredAtMs = 0,
+  }: { ready?: string[]; held?: string[]; onScreen?: string[]; restoredAtMs?: number } = {}
 ) {
   const settle = vi.fn()
   const place = vi.fn()
@@ -47,7 +52,7 @@ function mount(
   const props = {
     workspaceId: WS,
     viewerId: VIEWER,
-    view: { arrivals, settle, place },
+    view: { arrivals, settle, place, restoredAtMs },
     ready: new Set(ready),
     held: new Set(held),
     active: true,
@@ -93,12 +98,13 @@ describe("useBoardArrivals", () => {
   })
 
   it.each([
-    ["a conversation the viewer just started as their own", ["msg_2"], "own"],
-    ["an older one the viewer replied to without counting it", ["msg_1", "msg_2"], "gap"],
-  ])("should add %s", async (_, messageIds, kind) => {
+    ["a conversation the viewer just started as their own", ["msg_2"], 0, "own"],
+    ["an older one the viewer replied to without counting it", ["msg_1", "msg_2"], 0, "gap"],
+    ["one the viewer started before coming back without counting it", ["msg_2"], REPLIED_AT + 1, "gap"],
+  ])("should add %s", async (_, messageIds, restoredAtMs, kind) => {
     await db.events.put(reply("msg_2", "own", VIEWER))
     const own = arrival("new", "own", messageIds)
-    const { place } = mount([own], { ready: ["own"], onScreen: ["top"] })
+    const { place } = mount([own], { ready: ["own"], onScreen: ["top"], restoredAtMs })
     await waitFor(() => expect(place).toHaveBeenCalledWith([{ ...own, kind }], "top", expect.any(Function)))
   })
 

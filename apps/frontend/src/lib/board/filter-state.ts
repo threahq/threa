@@ -38,3 +38,22 @@ export interface BoardFeedSelection extends BoardViewSelection {
 export function narrowsBoardFeed(selection: BoardFeedSelection): boolean {
   return hasBoardAxisFilters(selection) || selection.unreadOnly || selection.draftsOnly
 }
+
+export type BoardFeedSurface = "page" | "stream"
+
+export function boardViewKey(surface: BoardFeedSurface, selection: BoardFeedSelection): string {
+  const idsOf = (ids: readonly string[]) => [...ids].sort().join(",")
+  return [
+    surface,
+    selection.lens,
+    idsOf(selection.scopeStreamIds),
+    idsOf(selection.scopeStreamTypes),
+    idsOf(selection.scopeLabelIds),
+    idsOf(selection.excludeStreamIds),
+    idsOf(selection.excludeStreamTypes),
+    idsOf(selection.excludeLabelIds),
+    selection.showArchived ? "archived" : "",
+    selection.unreadOnly ? "unread" : "",
+    selection.draftsOnly ? "drafts" : "",
+  ].join("|")
+}
