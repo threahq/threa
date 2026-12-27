@@ -819,16 +819,17 @@ export function useUpdateConversation(workspaceId: string) {
 
 export function useBoardExclusions(workspaceId: string) {
   const conversationService = useConversationService()
-  const query = useQuery({
+  return useQuery({
     queryKey: [...conversationKeys.all, "exclusions", workspaceId] as const,
-    queryFn: () => conversationService.getBoardExclusions(workspaceId),
+    queryFn: async () => {
+      const database = getActiveDb()
+      const exclusions = await conversationService.getBoardExclusions(workspaceId)
+      await seedBoardExclusions(workspaceId, exclusions, database)
+      return exclusions
+    },
     refetchOnReconnect: true,
     staleTime: 60_000,
   })
-  useEffect(() => {
-    if (query.data) void seedBoardExclusions(workspaceId, query.data)
-  }, [query.data, workspaceId])
-  return query
 }
 
 export function useHideConversation(workspaceId: string) {

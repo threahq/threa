@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { db } from "@/db"
+import { db, getActiveDb, type ThreaDatabase } from "@/db"
 
 export function useBoardHiddenConversations(workspaceId: string): Map<string, number> {
   const result = useLiveQuery(
@@ -31,18 +31,22 @@ export interface BoardExclusionsSeed {
   mutedStreamIds: string[]
 }
 
-export async function seedBoardExclusions(workspaceId: string, seed: BoardExclusionsSeed): Promise<void> {
+export async function seedBoardExclusions(
+  workspaceId: string,
+  seed: BoardExclusionsSeed,
+  database: ThreaDatabase = getActiveDb()
+): Promise<void> {
   const cachedAt = Date.now()
-  await db.transaction("rw", db.boardHiddenConversations, db.boardMutedStreams, async () => {
+  await database.transaction("rw", database.boardHiddenConversations, database.boardMutedStreams, async () => {
     const [staleHidden, staleMuted] = await Promise.all([
-      db.boardHiddenConversations.where("workspaceId").equals(workspaceId).primaryKeys(),
-      db.boardMutedStreams.where("workspaceId").equals(workspaceId).primaryKeys(),
+      database.boardHiddenConversations.where("workspaceId").equals(workspaceId).primaryKeys(),
+      database.boardMutedStreams.where("workspaceId").equals(workspaceId).primaryKeys(),
     ])
     await Promise.all([
-      db.boardHiddenConversations.bulkDelete(staleHidden),
-      db.boardMutedStreams.bulkDelete(staleMuted),
+      database.boardHiddenConversations.bulkDelete(staleHidden),
+      database.boardMutedStreams.bulkDelete(staleMuted),
     ])
-    await db.boardHiddenConversations.bulkPut(
+    await database.boardHiddenConversations.bulkPut(
       seed.hiddenConversations.map((row) => ({
         id: row.conversationId,
         workspaceId,
@@ -50,7 +54,7 @@ export async function seedBoardExclusions(workspaceId: string, seed: BoardExclus
         _cachedAt: cachedAt,
       }))
     )
-    await db.boardMutedStreams.bulkPut(
+    await database.boardMutedStreams.bulkPut(
       seed.mutedStreamIds.map((streamId) => ({ id: streamId, workspaceId, _cachedAt: cachedAt }))
     )
   })

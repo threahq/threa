@@ -8,6 +8,7 @@ import * as contextsModule from "@/contexts"
 import * as syncEngineModule from "@/sync/sync-engine"
 import * as queueDraftModule from "./use-queue-draft-message"
 import * as boardStoreModule from "@/stores/board-store"
+import { putHidden } from "@/stores/board-exclusions-store"
 import { SocketEventGate } from "@/sync/socket-event-gate"
 import {
   useConversations,
@@ -18,6 +19,7 @@ import {
   useUpdateConversation,
   useConversationsById,
   useWorkspaceConversations,
+  useBoardExclusions,
   conversationKeys,
 } from "./use-conversations"
 import { db } from "@/db"
@@ -111,6 +113,27 @@ describe("useWorkspaceConversations", () => {
 
     expect(await openingOf("conv_split")).toBe("msg_new")
     expect(await openingOf("conv_gone")).toBeUndefined()
+  })
+})
+
+describe("useBoardExclusions", () => {
+  it("should keep a conversation hidden since the last fetch hidden when the Board opens again", async () => {
+    await db.boardHiddenConversations.clear()
+    const getBoardExclusions = vi.fn().mockResolvedValue({ hiddenConversations: [], mutedStreamIds: [] })
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      getBoardExclusions,
+    } as unknown as contextsModule.ConversationService)
+    const { wrapper } = createWrapper()
+    const { result, unmount } = renderHook(() => useBoardExclusions(WORKSPACE_ID), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await putHidden(WORKSPACE_ID, "conv_hidden", Date.now())
+
+    unmount()
+    renderHook(() => useBoardExclusions(WORKSPACE_ID), { wrapper })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(await db.boardHiddenConversations.get([WORKSPACE_ID, "conv_hidden"])).toBeDefined()
+    expect(getBoardExclusions).toHaveBeenCalledTimes(1)
   })
 })
 
