@@ -3,6 +3,7 @@ import type { JSONContent, StreamEvent } from "@threahq/types"
 import {
   getCachedDecryption,
   requestDecryption,
+  sealedDecryptionInput,
   subscribeToDecryption,
   type DecryptCacheEntry,
 } from "@/lib/crypto/decrypt-cache"
@@ -48,16 +49,7 @@ export function useDecryptedMessageContent(
 
   useEffect(() => {
     if (!needsDecrypt || !envelopePayload || !opts) return
-    void requestDecryption(
-      eventId,
-      {
-        contentMarkdown: envelopePayload.contentMarkdown ?? "",
-        envelope: envelopePayload.envelope,
-        ciphertext: envelopePayload.ciphertext,
-        sealedFor: envelopePayload.sealedFor,
-      },
-      opts
-    )
+    void requestDecryption(eventId, sealedDecryptionInput(envelopePayload), opts)
   }, [
     needsDecrypt,
     envelopePayload,

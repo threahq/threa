@@ -388,6 +388,9 @@ test("encrypted scratchpad render counts stay within their budgets", async ({ pa
       `ms to last message ${openMs.join(", ")}`,
     ].join("; ")
   )
+  expect
+    .soft(placeholders, "a cold open should paint decrypted messages, never decrypting placeholders")
+    .toEqual(placeholders.map(() => 0))
   for (const action of Object.keys(samples) as (keyof typeof ENCRYPTED_RENDER_BUDGETS)[])
     checkBudget(action, samples[action], ENCRYPTED_RENDER_BUDGETS[action])
 })

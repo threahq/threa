@@ -8,12 +8,18 @@ interface BaseEntry {
 export interface DecryptedCache<E extends BaseEntry> {
   peek(key: string): E | undefined
   request(key: string, run: () => Promise<E>): Promise<E>
+  requestMany(jobs: readonly DecryptJob<E>[]): Promise<void>
   prime(key: string, entry: E): void
   replace(key: string, entry: E): void
   subscribe(key: string | null, listener: () => void): () => void
   subscribeMany(keys: readonly string[], listener: () => void): () => void
   getVersion(): number
   clear(): void
+}
+
+interface DecryptJob<E> {
+  key: string
+  run: () => Promise<E>
 }
 
 export interface CreateDecryptedCacheOptions<E extends BaseEntry> {
@@ -77,12 +83,14 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
     return entries.get(key)
   }
 
+  function isSettled(entry: E | undefined): entry is E {
+    if (!entry) return false
+    return entry.status === "decrypted" || (entry.status === "failed" && !retryFailed)
+  }
+
   function request(key: string, run: () => Promise<E>): Promise<E> {
     const existing = entries.get(key)
-    if (existing) {
-      if (existing.status === "decrypted") return Promise.resolve(existing)
-      if (existing.status === "failed" && !retryFailed) return Promise.resolve(existing)
-    }
+    if (isSettled(existing)) return Promise.resolve(existing)
     const current = inflight.get(key)
     if (current) return current
 
@@ -109,6 +117,30 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
     })()
     inflight.set(key, holder.promise)
     return holder.promise
+  }
+
+  async function requestMany(jobs: readonly DecryptJob<E>[]): Promise<void> {
+    const startGeneration = generation
+    const started: { key: string; promise: Promise<E> }[] = []
+    for (const { key, run } of jobs) {
+      if (isSettled(entries.get(key)) || inflight.has(key)) continue
+      touch(key, pending())
+      const promise = run()
+      inflight.set(key, promise)
+      started.push({ key, promise })
+    }
+    if (started.length === 0) return
+
+    const results = await Promise.allSettled(started.map(({ promise }) => promise))
+    if (startGeneration !== generation) return
+    started.forEach(({ key, promise }, index) => {
+      if (inflight.get(key) !== promise) return
+      inflight.delete(key)
+      const result = results[index]!
+      if (result.status === "fulfilled") touch(key, result.value)
+      else entries.delete(key)
+      emit(key)
+    })
   }
 
   function prime(key: string, entry: E): void {
@@ -181,6 +213,7 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
   const api: DecryptedCache<E> = {
     peek,
     request,
+    requestMany,
     prime,
     replace,
     subscribe,

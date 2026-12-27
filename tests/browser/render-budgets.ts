@@ -9,9 +9,9 @@ export const RENDER_BUDGETS = {
 } as const
 
 export const ENCRYPTED_RENDER_BUDGETS = {
-  "open encrypted scratchpad (cold)": { baseline: 4829, tolerance: 0.25 },
-  "type 5 characters (encrypted)": { baseline: 2364, tolerance: 0.1 },
-  "send (encrypted)": { baseline: 1490, tolerance: 0.15 },
+  "open encrypted scratchpad (cold)": { baseline: 4001, tolerance: 0.15 },
+  "type 5 characters (encrypted)": { baseline: 1274, tolerance: 0.1 },
+  "send (encrypted)": { baseline: 1265, tolerance: 0.15 },
 } as const
 
 export interface RenderBudget {

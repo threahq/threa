@@ -175,6 +175,7 @@ import { usePaneCovered } from "@/components/panes"
 import { TextSelectionQuote } from "./text-selection-quote"
 import { StreamSearchBar } from "./stream-search-bar"
 import { useStreamSearch } from "@/hooks/use-stream-search"
+import { useDecryptedWindow } from "@/hooks/use-decrypted-window"
 import { useSearchHighlight } from "@/hooks/use-search-highlight"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { getBlockCollapse, useBlockCollapseVersion } from "@/lib/markdown/collapse-cache"
@@ -276,23 +277,22 @@ export function shouldStartHighlightClear(args: {
 
 export const DEEP_LINK_HOLD_MAX_MS = 600
 
-export const CONVERSATION_LIST_HOLD_MAX_MS = 1000
+export const FIRST_PAINT_HOLD_MAX_MS = 1000
 
-export function useConversationListHold(args: {
+export function useFirstPaintHold(args: {
   streamId: string
   enabled: boolean
-  streamKnown: boolean
-  listPending: boolean
+  pending: boolean
   eventsLoading: boolean
+  paintable: boolean
 }): boolean {
-  const { streamId, eventsLoading } = args
+  const { streamId, pending, eventsLoading } = args
   const [releasedFor, setReleasedFor] = useState<string | null>(null)
-  const pending = !args.streamKnown || args.listPending
-  if (args.enabled && !pending && releasedFor !== streamId) setReleasedFor(streamId)
   const holding = args.enabled && pending && releasedFor !== streamId
+  if (!holding && !eventsLoading && args.paintable && releasedFor !== streamId) setReleasedFor(streamId)
   useEffect(() => {
     if (!holding || eventsLoading) return
-    const timer = setTimeout(() => setReleasedFor(streamId), CONVERSATION_LIST_HOLD_MAX_MS)
+    const timer = setTimeout(() => setReleasedFor(streamId), FIRST_PAINT_HOLD_MAX_MS)
     return () => clearTimeout(timer)
   }, [holding, eventsLoading, streamId])
   return holding
@@ -734,14 +734,22 @@ export function StreamContent({
   })
   const activeConversationOverlay = batchMode && batchIntent === "moveToThread" ? undefined : conversationOverlay
 
-  const holdForConversationList = useConversationListHold({
+  const holdForConversationList = useFirstPaintHold({
     streamId,
     enabled: !isDraft && !error,
-    streamKnown: !!stream,
-    listPending: conversationListPending && !isConfirmedEmpty,
+    pending: !stream || (conversationListPending && !isConfirmedEmpty),
     eventsLoading,
+    paintable: events.length > 0,
   })
-  const isLoading = eventsLoading || holdForConversationList
+  const decryptedWindow = useDecryptedWindow(workspaceId, streamId, events, currentWorkspaceUserId)
+  const holdForDecryption = useFirstPaintHold({
+    streamId,
+    enabled: !isDraft && !error && decryptedWindow.decryptable,
+    pending: !decryptedWindow.settled,
+    eventsLoading,
+    paintable: events.length > 0 && !holdForConversationList,
+  })
+  const isLoading = eventsLoading || holdForConversationList || holdForDecryption
 
   const ownLatestMessageId = useMemo(() => {
     for (let i = events.length - 1; i >= 0; i--) {

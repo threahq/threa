@@ -91,6 +91,51 @@ describe("subscribeMany", () => {
   })
 })
 
+describe("requestMany", () => {
+  it("should commit a batch only after every job settles", async () => {
+    const cache = makeCache()
+    const a = deferred<Entry>()
+    const b = deferred<Entry>()
+    const listener = vi.fn()
+    cache.subscribe("a", listener)
+    cache.subscribe("b", listener)
+
+    const batch = cache.requestMany([
+      { key: "a", run: () => a.promise },
+      { key: "b", run: () => b.promise },
+    ])
+    a.resolve({ status: "decrypted", value: "1" })
+    await Promise.resolve()
+    expect(cache.peek("a")).toEqual({ status: "pending", value: null })
+    expect(listener).not.toHaveBeenCalled()
+
+    b.resolve({ status: "decrypted", value: "2" })
+    await batch
+    expect(cache.peek("a")).toEqual({ status: "decrypted", value: "1" })
+    expect(cache.peek("b")).toEqual({ status: "decrypted", value: "2" })
+    expect(listener).toHaveBeenCalledTimes(2)
+  })
+
+  it("should share an in-flight batch job with a single request for the same key", async () => {
+    const cache = makeCache()
+    const run = vi.fn().mockResolvedValue({ status: "decrypted", value: "x" } satisfies Entry)
+    const batch = cache.requestMany([{ key: "k", run }])
+    const single = cache.request("k", run)
+
+    await Promise.all([batch, single])
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(await single).toEqual({ status: "decrypted", value: "x" })
+  })
+
+  it("should skip keys that are already decrypted", async () => {
+    const cache = makeCache()
+    cache.prime("k", { status: "decrypted", value: "cached" })
+    const run = vi.fn()
+    await cache.requestMany([{ key: "k", run }])
+    expect(run).not.toHaveBeenCalled()
+  })
+})
+
 describe("replace", () => {
   it("should overwrite a decrypted entry with one notification when skipPrime would keep it", () => {
     const cache = makeCache({ skipPrime: (existing) => existing?.status === "decrypted" })
