@@ -51,7 +51,6 @@ function getOrAllocatePort(envVar: string): number {
 const backendPort = getOrAllocatePort("PLAYWRIGHT_BACKEND_PORT")
 const controlPlanePort = getOrAllocatePort("PLAYWRIGHT_CONTROL_PLANE_PORT")
 const routerPort = getOrAllocatePort("PLAYWRIGHT_ROUTER_PORT")
-const routerInspectorPort = getOrAllocatePort("PLAYWRIGHT_ROUTER_INSPECTOR_PORT")
 const frontendPort = getOrAllocatePort("PLAYWRIGHT_FRONTEND_PORT")
 const fakeCfPort = getOrAllocatePort("FAKE_CF_PORT")
 const fakeGithubPort = getOrAllocatePort("FAKE_GITHUB_PORT")
@@ -203,12 +202,16 @@ export default defineConfig({
       },
     },
     {
-      command: `bunx wrangler dev --port ${routerPort} --inspector-port ${routerInspectorPort} --var CONTROL_PLANE_URL:http://localhost:${controlPlanePort} --var INTERNAL_API_KEY:${internalApiKey} --var 'REGIONS:${JSON.stringify(routerRegions)}'`,
-      cwd: "./apps/workspace-router",
+      command: "bun tests/browser/router-runner.ts",
       url: `http://localhost:${routerPort}/readyz`,
       reuseExistingServer: !process.env.CI,
       timeout: webServerTimeout,
-      env: { WRANGLER_LOG_PATH: path.resolve("test-results/workspace-router") },
+      env: {
+        ROUTER_PORT: String(routerPort),
+        ROUTER_REGIONS: JSON.stringify(routerRegions),
+        ROUTER_CONTROL_PLANE_URL: `http://localhost:${controlPlanePort}`,
+        ROUTER_INTERNAL_API_KEY: internalApiKey,
+      },
     },
     {
       command: frontendCommand,

@@ -19,12 +19,9 @@ export async function expectApiOk(response: APIResponse, action: string): Promis
 }
 
 export async function sendApiOk(send: () => Promise<APIResponse>, action: string): Promise<APIResponse> {
-  for (let attempt = 1; ; attempt++) {
-    const response = await send()
-    if (attempt < 5 && response.status() === 503 && (await response.text()).includes("restarted mid-request")) continue
-    await expectApiOk(response, action)
-    return response
-  }
+  const response = await send()
+  await expectApiOk(response, action)
+  return response
 }
 
 export async function enrollWorkspaceFlag(page: Page, workspaceId: string, flag: string, value = "on"): Promise<void> {

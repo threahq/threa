@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { $ } from "bun"
+import { execFileSync } from "node:child_process"
 import { readFile, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { findComments, languageOf, stripComments } from "./lib/comments"
@@ -17,8 +17,8 @@ const EXCLUDED_PREFIXES = [
 
 const REBUILDS_PROD_DATABASE_ON_ANY_EDIT = ["Dockerfile.postgres"]
 
-async function trackedFiles(): Promise<string[]> {
-  const listed = await $`git ls-files`.cwd(REPO_ROOT).text()
+function trackedFiles(): string[] {
+  const listed = execFileSync("git", ["ls-files"], { cwd: REPO_ROOT, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 })
   return listed
     .split("\n")
     .filter(
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   const fix = process.argv.includes("--fix")
   const only = process.argv.slice(2).filter((arg) => !arg.startsWith("--"))
   const published = await findPublishablePackageDirs(REPO_ROOT)
-  const files = only.length > 0 ? only : await trackedFiles()
+  const files = only.length > 0 ? only : trackedFiles()
   const problems: string[] = []
   const changed: string[] = []
   for (const path of files) {
