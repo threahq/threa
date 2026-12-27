@@ -50,6 +50,7 @@ import { DictationChunkExtension } from "./dictation-chunk-extension"
 import { ComposerPillDragExtension } from "./composer-pill-drag-extension"
 import { AndroidSpellcheckKeyboard } from "./android-spellcheck-keyboard"
 import { YjsCollaboration } from "./yjs-extension"
+import { DocHistory } from "./doc-history-extension"
 import type * as Y from "yjs"
 import type { Awareness } from "y-protocols/awareness"
 
@@ -86,7 +87,11 @@ export function createEditorExtensions(options: CreateEditorExtensionsOptions | 
 }
 
 export function createDocumentExtensions({ ydoc, awareness, ...options }: CreateDocumentExtensionsOptions) {
-  return [...buildExtensions(options, "document"), YjsCollaboration.configure({ ydoc, awareness })]
+  return [
+    ...buildExtensions(options, "document"),
+    YjsCollaboration.configure({ ydoc, awareness }),
+    DocHistory.configure({ ydoc }),
+  ]
 }
 
 type ExtensionSurface = "composer" | "document"
