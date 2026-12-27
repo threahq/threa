@@ -1,6 +1,6 @@
 ---
 title: Dictating messages
-summary: Speak a message into the composer, how polished and original text work, and the dictation settings for model, cleanup level and dictation words.
+summary: Speak a message into the composer, how polished and original text work, and the dictation settings for models, cleanup level and dictation words.
 section: messages
 order: 13
 ---
@@ -30,6 +30,7 @@ Dictation is on the [Voice & calls](app:settings/voice) page of your settings.
 - **Clean up dictated text** has three levels. **Full** is the default and cleans up the most: it drops filler words, applies self-corrections, formats lists and expands spoken emoji shortcodes. **Light** only fixes punctuation, capitalization and obvious typos. **Off** puts the text into the editor as transcribed. With Full or Light, **Show original** undoes the cleanup.
 - **Your dictation words** are spellings the model is nudged toward, such as product names, people and jargon. Type a word and press Enter or comma to add it, and remove it with the x on its chip. You can add up to 50 words of up to 48 characters each. Threa and Ariadne are always included.
 - **Transcription model** chooses the speech-to-text provider. **Automatic** lets Threa pick, currently ElevenLabs Scribe v3. You can also pick ElevenLabs Scribe v3, ElevenLabs Scribe v2, Deepgram Nova-3, AssemblyAI 3.7 or Soniox v6 yourself. All of them detect the language automatically.
+- **Cleanup model** chooses the model that cleans up the transcript. **Automatic** lets Threa pick, currently GPT-6 Luna. Claude Haiku 5.5 is slightly faster but can miss spoken bullet lists. The choice applies from your next take, and has no effect when cleanup is **Off**.
 
 ## Workspace dictation words
 

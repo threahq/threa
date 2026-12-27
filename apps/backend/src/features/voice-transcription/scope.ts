@@ -17,6 +17,7 @@ export interface DecideVoiceBoundaryScopeInput {
   olderAcceptedSuffix?: string
   draftBefore?: string
   draftAfter?: string
+  model?: string
   workspaceId: string
   userId: string
   sessionId: string
@@ -44,6 +45,7 @@ export function createDecideVoiceBoundaryScope(deps: {
 }) {
   const config = deps.config ?? voicePolishConfig
   return async (input: DecideVoiceBoundaryScopeInput): Promise<VoiceBoundaryScopeOutcome> => {
+    const model = input.model ?? config.model
     const controller = new AbortController()
     const onCancel = () => controller.abort()
     input.signal?.addEventListener("abort", onCancel, { once: true })
@@ -64,7 +66,7 @@ export function createDecideVoiceBoundaryScope(deps: {
         return { status: "canceled" }
       }
       const result = await deps.ai.generateObject({
-        model: config.model,
+        model,
         schema: voiceBoundaryScopeSchema,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
@@ -134,6 +136,7 @@ export function createDecideVoiceBoundaryScope(deps: {
       logger.info(
         {
           sessionId: input.sessionId,
+          model,
           outcome,
           scope: chosenScope,
           stage: input.deadline === "final" ? "scope_final" : "scope_live",

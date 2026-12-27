@@ -65,6 +65,7 @@ function setup(overrides?: {
   open?: () => Promise<TranscriptionSession>
   getRelaySession?: (...args: unknown[]) => Promise<unknown>
   voicePolishLevel?: "none" | "minor" | "opinionated"
+  voicePolishModel?: string
   voiceSteeringWords?: string[]
   workspaceSteeringWords?: string[]
   userPrefsThrows?: boolean
@@ -98,6 +99,7 @@ function setup(overrides?: {
       if (overrides?.userPrefsThrows) throw new Error("user prefs unavailable")
       return {
         voicePolishLevel: overrides?.voicePolishLevel ?? "none",
+        voicePolishModel: overrides?.voicePolishModel ?? null,
         voiceSteeringWords: overrides?.voiceSteeringWords,
       }
     }),
@@ -202,6 +204,22 @@ describe("registerVoiceGateway voice:start", () => {
     await new Promise((r) => setTimeout(r, 0))
 
     expect(seenSteering).toEqual([["Threa", "Ariadne", "Langfuse"]])
+  })
+
+  it.each([
+    [undefined, "openrouter:openai/gpt-6-luna"],
+    ["anthropic/claude-haiku-5.5", "openrouter:anthropic/claude-haiku-5.5"],
+  ])("should clean up with the model the user chose (%p)", async (voicePolishModel, model) => {
+    const { socket, upstream, polishTranscript } = setup({ voicePolishLevel: "opinionated", voicePolishModel })
+    await socket.trigger(
+      "voice:start",
+      { ...START_PAYLOAD, maxProtocolVersion: 4 },
+      mock(() => {})
+    )
+    upstream.fireDelta({ text: "hello", isFinal: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(polishTranscript.mock.calls.map(([input]) => input)).toEqual([expect.objectContaining({ model })])
   })
 
   it("emits discriminated v4 interim deltas and omits empty committed deltas", async () => {

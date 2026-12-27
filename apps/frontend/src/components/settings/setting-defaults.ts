@@ -115,6 +115,7 @@ const SETTING_DEFAULTS: Partial<Record<SettingId, SettingDefault>> = {
   "subagent-models": preference("subagentModels"),
   "dictation-model": preference("voiceTranscriptionModel"),
   "dictation-polish": preference("voicePolishLevel"),
+  "dictation-polish-model": preference("voicePolishModel"),
   "steering-words": keep(preference("voiceSteeringWords")),
   "session-recording": keep(preference("sessionReplayOptIn")),
   "device-sharing": keep(preference("shareDeviceWithAgents")),

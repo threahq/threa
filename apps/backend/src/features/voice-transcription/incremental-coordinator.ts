@@ -26,6 +26,7 @@ export interface IncrementalOperation {
 
 export interface IncrementalPolishContext {
   level: VoicePolishLevel
+  model?: string
   workspaceId: string
   userId: string
   sessionId: string
@@ -122,6 +123,7 @@ export class IncrementalPolishCoordinator {
         olderAcceptedSuffix: this.deps.engine.olderAcceptedSuffix(window),
         draftBefore: this.deps.context.draftBefore,
         draftAfter: this.deps.context.draftAfter,
+        model: this.deps.context.model,
         workspaceId: this.deps.context.workspaceId,
         userId: this.deps.context.userId,
         sessionId: this.deps.context.sessionId,
@@ -200,6 +202,7 @@ export class IncrementalPolishCoordinator {
       rawTranscript,
       protocolVersion: 4,
       level: this.deps.context.level,
+      model: this.deps.context.model,
       workspaceId: this.deps.context.workspaceId,
       userId: this.deps.context.userId,
       sessionId: this.deps.context.sessionId,

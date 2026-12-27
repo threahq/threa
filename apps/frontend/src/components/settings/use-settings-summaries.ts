@@ -6,6 +6,7 @@ import {
   DEFAULT_USER_PREFERENCES,
   DEFAULT_SUBAGENT_MODELS,
   StreamTypes,
+  VOICE_POLISH_MODELS,
   VOICE_TRANSCRIPTION_MODELS,
   WORKSPACE_PERMISSION_SCOPES,
   normalizeBoardMassBadge,
@@ -267,6 +268,8 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
     const model = VOICE_TRANSCRIPTION_MODELS.find((option) => option.id === p.voiceTranscriptionModel)
     values["dictation-model"] = model?.name ?? "Automatic"
     values["dictation-polish"] = SETTING_CHOICE_LABELS["dictation-polish"][p.voicePolishLevel]
+    const polishModel = VOICE_POLISH_MODELS.find((option) => option.id === p.voicePolishModel)
+    values["dictation-polish-model"] = polishModel?.name ?? "Automatic"
     values["steering-words"] = count(p.voiceSteeringWords.length, "word", "words")
     pages.voice = `Dictation: ${lowerFirst(values["dictation-polish"])}, ${values["call-layout"].toLowerCase()} layout`
 

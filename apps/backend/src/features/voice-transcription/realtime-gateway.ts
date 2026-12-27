@@ -20,7 +20,12 @@ import { createSocketAuthMiddleware } from "../../lib/socket-auth"
 import { logger } from "../../lib/logger"
 import { opaqueToken } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
-import { resolveSteeringTerms, VOICE_REPLACEMENT_ACK_TIMEOUT_MS, VOICE_REPLACEMENT_SETTLE_MARGIN_MS } from "./config"
+import {
+  resolveSteeringTerms,
+  voicePolishRoute,
+  VOICE_REPLACEMENT_ACK_TIMEOUT_MS,
+  VOICE_REPLACEMENT_SETTLE_MARGIN_MS,
+} from "./config"
 import type { VoiceTranscriptionService } from "./service"
 import type { Transcription, TranscriptionSession } from "./transcription/strategy"
 import type { PolishOutcome, PolishTranscript } from "./polish"
@@ -66,6 +71,7 @@ interface RelayState {
   flushSettled: boolean
   closePromise: Promise<number> | null
   polishLevel: VoicePolishLevel
+  polishModel: string
   steeringTerms: string[]
   sessionChunkId: string
   rawFinals: string[]
@@ -153,6 +159,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           const result = await deps.polishTranscript({
             rawTranscript: raw,
             level: current.polishLevel,
+            model: current.polishModel,
             workspaceId: current.workspaceId,
             userId: current.userId,
             sessionId: current.voiceSessionId,
@@ -432,6 +439,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
             "Voice workspace settings lookup failed"
           )
         const polishLevel = prefs.status === "fulfilled" ? prefs.value.voicePolishLevel : "none"
+        const polishModel = voicePolishRoute(prefs.status === "fulfilled" ? prefs.value.voicePolishModel : null)
         const steeringTerms = resolveSteeringTerms(
           settings.status === "fulfilled" ? settings.value.voiceSteeringWords : undefined,
           prefs.status === "fulfilled" ? prefs.value.voiceSteeringWords : undefined
@@ -465,6 +473,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           flushSettled: false,
           closePromise: null,
           polishLevel,
+          polishModel,
           steeringTerms,
           sessionChunkId: opaqueToken(),
           rawFinals: [],
@@ -495,6 +504,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
             applyOperation: (operation) => sendV4Operation(current, operation),
             context: {
               level: current.polishLevel,
+              model: current.polishModel,
               workspaceId: current.workspaceId,
               userId: current.userId,
               sessionId: current.voiceSessionId,

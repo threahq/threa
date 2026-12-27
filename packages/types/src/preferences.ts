@@ -215,13 +215,13 @@ export const VOICE_STEERING_WORD_MAX_LENGTH = 48
 
 export const VOICE_STEERING_BASE_TERMS = ["Threa", "Ariadne"] as const
 
-export interface VoiceTranscriptionModelOption {
+export interface VoiceModelOption {
   id: string
   name: string
   description: string
 }
 
-export const VOICE_TRANSCRIPTION_MODELS: readonly VoiceTranscriptionModelOption[] = [
+export const VOICE_TRANSCRIPTION_MODELS: readonly VoiceModelOption[] = [
   {
     id: "elevenlabs/scribe-v3-live",
     name: "ElevenLabs Scribe v3",
@@ -248,6 +248,22 @@ export const VOICE_TRANSCRIPTION_MODELS: readonly VoiceTranscriptionModelOption[
     description: "Multilingual auto-detect. Ends sentences by meaning as well as silence.",
   },
 ] as const
+
+export const VOICE_POLISH_MODEL_IDS = ["openai/gpt-6-luna", "anthropic/claude-haiku-5.5"] as const
+export type VoicePolishModelId = (typeof VOICE_POLISH_MODEL_IDS)[number]
+
+export const VOICE_POLISH_MODELS: readonly (VoiceModelOption & { id: VoicePolishModelId })[] = [
+  {
+    id: "openai/gpt-6-luna",
+    name: "GPT-6 Luna",
+    description: "Most reliable with spoken lists.",
+  },
+  {
+    id: "anthropic/claude-haiku-5.5",
+    name: "Claude Haiku 5.5",
+    description: "Slightly faster. Can miss spoken bullet lists.",
+  },
+]
 
 export const SETTINGS_TABS = [
   "profile",
@@ -342,6 +358,7 @@ export interface UserPreferences {
   boardDefaultViewId: string | null
   voiceTranscriptionModel: string | null
   voicePolishLevel: VoicePolishLevel
+  voicePolishModel: VoicePolishModelId | null
   voiceSteeringWords: string[]
   keyboardShortcuts: KeyboardShortcuts
   accessibility: AccessibilityPreferences
@@ -409,6 +426,7 @@ export const DEFAULT_USER_PREFERENCES: Omit<UserPreferences, "workspaceId" | "us
   boardDefaultViewId: null,
   voiceTranscriptionModel: null,
   voicePolishLevel: "opinionated",
+  voicePolishModel: null,
   voiceSteeringWords: [],
   keyboardShortcuts: {},
   accessibility: DEFAULT_ACCESSIBILITY,
@@ -474,6 +492,7 @@ export interface UpdateUserPreferencesInput {
   boardDefaultViewId?: string | null
   voiceTranscriptionModel?: string | null
   voicePolishLevel?: VoicePolishLevel
+  voicePolishModel?: VoicePolishModelId | null
   voiceSteeringWords?: string[]
   keyboardShortcuts?: KeyboardShortcuts
   accessibility?: Partial<AccessibilityPreferences>
