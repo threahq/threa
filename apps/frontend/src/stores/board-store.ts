@@ -63,6 +63,9 @@ export async function seedBoardPosts(workspaceId: string, posts: BoardPost[]): P
       incoming.map((post, index) => {
         const cached = existing[index]
         if (!cached) return post
+        if (cached.conversation.updatedAt > post.conversation.updatedAt) {
+          return { ...post, conversation: cached.conversation, _lastActivityMs: cached._lastActivityMs }
+        }
         return { ...post, conversation: mergeConversationByTitleRevision(cached.conversation, post.conversation) }
       })
     )

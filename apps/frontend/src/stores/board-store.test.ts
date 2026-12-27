@@ -121,6 +121,27 @@ describe("seedBoardPosts", () => {
       },
     })
   })
+
+  it("should keep activity the socket delivered when a page fetched before it lands later", async () => {
+    const fetched = makePost("conv_1", "2026-06-20T12:00:00.000Z")
+    await seedBoardPosts(WORKSPACE_ID, [fetched])
+    await mergeBoardConversation(WORKSPACE_ID, "conv_1", {
+      ...fetched.conversation,
+      messageIds: [...fetched.conversation.messageIds, "msg_reply"],
+      lastActivityAt: "2026-06-21T12:00:00.000Z",
+      updatedAt: "2026-06-21T12:00:00.000Z",
+    })
+
+    await seedBoardPosts(WORKSPACE_ID, [fetched])
+
+    expect(await db.conversations.get([WORKSPACE_ID, "conv_1"])).toMatchObject({
+      _lastActivityMs: Date.parse("2026-06-21T12:00:00.000Z"),
+      conversation: {
+        lastActivityAt: "2026-06-21T12:00:00.000Z",
+        messageIds: [...fetched.conversation.messageIds, "msg_reply"],
+      },
+    })
+  })
 })
 
 describe("mergeBoardConversation", () => {
