@@ -107,7 +107,7 @@ function feed(...posts: CachedBoardPost[]): CachedBoardPost[] {
 const viewOf = (...posts: CachedBoardPost[]) => reconcilePlacedView(EMPTY_VIEW, feed(...posts))
 
 function placeAll({ arrivals, place }: StableBoardView) {
-  place(arrivals, null, () => false)
+  place(arrivals, { ids: new Set(), first: null })
 }
 
 describe("placing arrivals", () => {
@@ -120,18 +120,6 @@ describe("placing arrivals", () => {
     const ids = new Set(live.map((p) => p.id))
     return placeArrivals(view, findArrivals(view, live), { above, keeps: (id) => ids.has(id) })
   }
-
-  it("takes the live order as it is on the first snapshot", () => {
-    expect(viewOf(a, b).order).toEqual(["a", "b"])
-    expect(findArrivals(viewOf(a, b), feed(a, b))).toEqual([])
-  })
-
-  it("leaves the order alone until an arrival is placed", () => {
-    const view = viewOf(a, b)
-    const live = feed(post("new", 900), a, b)
-    expect(reconcilePlacedView(view, live)).toBe(view)
-    expect(findArrivals(view, live)).toMatchObject([{ kind: "new", activityMs: 900, post: { id: "new" } }])
-  })
 
   it("puts new and moved cards on top, newest activity first, keeping everything else in order", () => {
     const placed = arrive(viewOf(a, b, c, d), feed(post("c", 900), post("n1", 800), post("n2", 950), a, b, d), "a")
@@ -308,7 +296,7 @@ describe("useStableBoardView", () => {
     act(() => mockLive(feed(post("new", 500), post("a", 300), post("b", 200))))
     rerender()
     expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
-    expect(result.current.arrivals).toHaveLength(1)
+    expect(result.current.arrivals).toMatchObject([{ kind: "new", activityMs: 500, post: { id: "new" } }])
 
     act(() => placeAll(result.current))
     expect(result.current.posts.map((p) => p.id)).toEqual(["new", "a", "b"])

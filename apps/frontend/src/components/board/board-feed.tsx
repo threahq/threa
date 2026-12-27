@@ -426,7 +426,7 @@ export function BoardFeed({
 
   const [arrived, setArrived] = useState({ viewKey, done: false })
   if (arrived.viewKey !== viewKey) setArrived({ viewKey, done: false })
-  const pendingLanding = arrived.viewKey === viewKey && arrived.done ? null : landing
+  const pendingLanding = arrived.done ? null : landing
   const endLanding = useCallback(() => setArrived({ viewKey, done: true }), [viewKey])
   const resetScroll = useCallback(() => {
     closeRevealWindows(scrollerRef)
@@ -634,19 +634,18 @@ export function BoardFeed({
       })),
     [feedRows, activityById]
   )
-  const readOnScreen = useCallback(
-    () => readCardsOnScreen(listRef.current, scrollerRef.current, rowPlaces),
-    [rowPlaces]
-  )
+  const readCardsInUse = useCallback(() => {
+    const { ids, first } = readCardsOnScreen(listRef.current, scrollerRef.current, rowPlaces)
+    return { ids: new Set([...ids, ...heldRows]), first }
+  }, [rowPlaces, heldRows])
   useBoardArrivals({
     workspaceId,
     viewerId,
     view: { arrivals, settle, place, restoredAtMs },
     ready: readyIds,
-    held: heldRows,
     active: showFeed && pendingLanding === null,
     scrollerRef,
-    readCardsOnScreen: readOnScreen,
+    readCardsInUse,
   })
 
   const readAheadMs = useCallback(
@@ -705,8 +704,7 @@ export function BoardFeed({
     }
     const waiting = arrivals.find((arrival) => arrival.post.conversation.id === pending.conversationId)
     if (waiting) {
-      const onScreen = readOnScreen()
-      place([waiting], onScreen.first, (id) => onScreen.ids.has(id) || heldRows.has(id))
+      place([waiting], readCardsInUse())
       return
     }
     if (isLoading || loading || isFetchingNextPage) return
@@ -731,8 +729,7 @@ export function BoardFeed({
     hidden,
     arrivals,
     place,
-    readOnScreen,
-    heldRows,
+    readCardsInUse,
     endLanding,
     isLoading,
     loading,

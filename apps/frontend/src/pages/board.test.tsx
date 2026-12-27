@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { VirtualizerHandle } from "virtua"
-import { Fragment, createElement, createRef, useLayoutEffect, type ReactNode } from "react"
+import { Fragment, createElement, createRef, useContext, useLayoutEffect, type ReactNode } from "react"
 import { BoardFeed, type BoardFeedHandle } from "@/components/board/board-feed"
 import * as boardFeedListModule from "@/components/board/board-feed-list"
+import { FeedRowHoldContext } from "@/components/board/feed-row-hold"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { BoardPost, BoardPostMessage, BoardView, ConversationWithStaleness } from "@threahq/types"
@@ -377,8 +378,10 @@ describe("BoardPage", () => {
   describe("when a reply lands on the second of two cards", () => {
     const ROW_PX = 300
 
-    async function replyToSecondCard(screenPx: number) {
+    async function replyToSecondCard(screenPx: number, held = false) {
       vi.mocked(boardFeedListModule.BoardFeedList).mockImplementation(({ listRef, scrollRef, rows, children }) => {
+        const hold = useContext(FeedRowHoldContext)
+        useLayoutEffect(() => (held ? hold?.("conv_second") : undefined), [hold])
         useLayoutEffect(() => {
           const scroller = scrollRef.current!
           Object.defineProperty(scroller, "clientHeight", { configurable: true, value: screenPx })
@@ -423,8 +426,11 @@ describe("BoardPage", () => {
 
     const cardOrder = () => screen.getAllByText(/^(First|Second) card body\.$/).map((body) => body.textContent)
 
-    it("should leave the card in place and count nothing while it is on screen", async () => {
-      await replyToSecondCard(ROW_PX * 2)
+    it.each([
+      ["on screen", ROW_PX * 2, false],
+      ["held by an open composer", ROW_PX, true],
+    ])("should leave the card in place and count nothing while it is %s", async (_, screenPx, held) => {
+      await replyToSecondCard(screenPx, held)
       await screen.findByText("A reply.")
       expect(cardOrder()).toEqual(["First card body.", "Second card body."])
       expect(screen.queryByRole("button", { name: /new$/ })).toBeNull()

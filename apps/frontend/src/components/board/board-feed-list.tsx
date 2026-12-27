@@ -1,6 +1,5 @@
 import { Virtualizer, type CustomItemComponentProps, type VirtualizerHandle } from "virtua"
-import type { CardsOnScreen } from "@/hooks/use-board-arrivals"
-import type { BoardLanding } from "@/hooks/use-stable-board-view"
+import type { BoardLanding, CardsInUse } from "@/hooks/use-stable-board-view"
 import type { BoardPlaceCard } from "@/lib/board/place-storage"
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react"
 
@@ -46,7 +45,7 @@ export function readCardsOnScreen(
   list: VirtualizerHandle | null,
   scroller: HTMLElement | null,
   rows: readonly FeedRowPlace[]
-): CardsOnScreen {
+): CardsInUse {
   const ids = new Set<string>()
   let first: string | null = null
   if (!list || !scroller || rows.length === 0) return { ids, first }
@@ -203,9 +202,6 @@ export function BoardFeedList({
     shownRef.current = { rows, landing }
   }, [rows, landing])
   const landingFramesRef = useRef(0)
-  useLayoutEffect(() => {
-    landingFramesRef.current = 0
-  }, [landing])
   useLayoutEffect(() => {
     if (!landing) return
     let frame = 0

@@ -1,25 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react"
 import { hasOpenRevealWindow } from "./board-reveal-windows"
 import { newestMessageOf, useBoardMessageAuthors } from "./use-board-card-messages"
-import type { BoardArrival, StableBoardView } from "./use-stable-board-view"
+import type { BoardArrival, CardsInUse, StableBoardView } from "./use-stable-board-view"
 
 const SCROLL_IDLE_MS = 150
 const READY_LIMIT_MS = 5000
-
-export interface CardsOnScreen {
-  ids: ReadonlySet<string>
-  first: string | null
-}
 
 interface BoardArrivalsOptions {
   workspaceId: string
   viewerId: string | null
   view: Pick<StableBoardView, "arrivals" | "settle" | "place" | "restoredAtMs">
   ready: ReadonlySet<string>
-  held: ReadonlySet<string>
   active: boolean
   scrollerRef: RefObject<HTMLElement | null>
-  readCardsOnScreen: () => CardsOnScreen
+  readCardsInUse: () => CardsInUse
 }
 
 const arrivalId = (arrival: BoardArrival) => arrival.post.conversation.id
@@ -67,10 +61,9 @@ export function useBoardArrivals({
   viewerId,
   view: { arrivals, settle, place, restoredAtMs },
   ready,
-  held,
   active,
   scrollerRef,
-  readCardsOnScreen,
+  readCardsInUse,
 }: BoardArrivalsOptions): void {
   const newestMessages = useMemo(
     () => arrivals.filter((arrival) => arrival.kind !== "gap").map((arrival) => newestMessageOf(arrival.post)),
@@ -91,8 +84,7 @@ export function useBoardArrivals({
     waitingSinceRef.current = waitingSince
     let timer: ReturnType<typeof setTimeout> | undefined
     const admit = () => {
-      const onScreen = readCardsOnScreen()
-      const inUse = (id: string) => onScreen.ids.has(id) || held.has(id)
+      const inUse = readCardsInUse()
       const now = performance.now()
       const staying: BoardArrival[] = []
       const due: BoardArrival[] = []
@@ -103,7 +95,7 @@ export function useBoardArrivals({
         const limit = (waitingSince.get(id) ?? now) + READY_LIMIT_MS
         const own = author !== undefined && author === viewerId
         const settled = ready.has(id) && (arrival.kind === "gap" || author !== undefined)
-        if (arrival.kind === "moved" && (inUse(id) || own)) staying.push(arrival)
+        if (arrival.kind === "moved" && (inUse.ids.has(id) || own)) staying.push(arrival)
         else if (settled || now >= limit) due.push(own ? byViewer(arrival, restoredAtMs) : arrival)
         else nextTry = Math.min(nextTry, limit)
       }
@@ -113,7 +105,7 @@ export function useBoardArrivals({
       }
       if (due.length > 0) {
         if (scrollIsIdle() && !hasOpenRevealWindow(scrollerRef)) {
-          place(due, onScreen.first, inUse)
+          place(due, inUse)
           return
         }
         nextTry = now + SCROLL_IDLE_MS
@@ -122,5 +114,5 @@ export function useBoardArrivals({
     }
     if (arrivals.length > 0) admit()
     return () => clearTimeout(timer)
-  }, [active, arrivals, ready, held, authors, viewerId, settle, place, restoredAtMs, readCardsOnScreen, scrollerRef])
+  }, [active, arrivals, ready, authors, viewerId, settle, place, restoredAtMs, readCardsInUse, scrollerRef])
 }

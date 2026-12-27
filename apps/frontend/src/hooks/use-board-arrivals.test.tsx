@@ -8,6 +8,7 @@ import type { BoardArrival, BoardViewPost } from "./use-stable-board-view"
 const WS = "ws_1"
 const VIEWER = "usr_viewer"
 const REPLIED_AT = 1_700_000_000_000
+const TOP = { ids: new Set(["top"]), first: "top" }
 
 function arrival(kind: BoardArrival["kind"], id: string, messageIds: string[]): BoardArrival {
   return {
@@ -39,12 +40,7 @@ function reply(id: string, conversationId: string, actorId: string): CachedEvent
 
 function mount(
   arrivals: BoardArrival[],
-  {
-    ready = [],
-    held = [],
-    onScreen = [],
-    restoredAtMs = 0,
-  }: { ready?: string[]; held?: string[]; onScreen?: string[]; restoredAtMs?: number } = {}
+  { ready = [], inUse = [], restoredAtMs = 0 }: { ready?: string[]; inUse?: string[]; restoredAtMs?: number } = {}
 ) {
   const settle = vi.fn()
   const place = vi.fn()
@@ -54,10 +50,9 @@ function mount(
     viewerId: VIEWER,
     view: { arrivals, settle, place, restoredAtMs },
     ready: new Set(ready),
-    held: new Set(held),
     active: true,
     scrollerRef: { current: scroller },
-    readCardsOnScreen: () => ({ ids: new Set(onScreen), first: onScreen[0] ?? null }),
+    readCardsInUse: () => ({ ids: new Set(inUse), first: inUse[0] ?? null }),
   }
   renderHook(() => useBoardArrivals(props))
   return { settle, place, scroller }
@@ -78,21 +73,18 @@ describe("useBoardArrivals", () => {
     const theirs = arrival("moved", "theirs", ["msg_1", "msg_2"])
     const own = arrival("moved", "own", ["msg_3", "msg_1"])
 
-    const moved = mount([theirs], { ready: ["theirs"], onScreen: ["top"] })
-    const stayed = mount([own], { ready: ["own"], onScreen: ["top"] })
+    const moved = mount([theirs], { ready: ["theirs"], inUse: ["top"] })
+    const stayed = mount([own], { ready: ["own"], inUse: ["top"] })
 
-    await waitFor(() => expect(moved.place).toHaveBeenCalledWith([theirs], "top", expect.any(Function)))
+    await waitFor(() => expect(moved.place).toHaveBeenCalledWith([theirs], TOP))
     await waitFor(() => expect(stayed.settle).toHaveBeenCalledWith([own]))
     expect(moved.settle).not.toHaveBeenCalled()
     expect(stayed.place).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ["on screen", { onScreen: ["conv"] }],
-    ["held by a composer", { held: ["conv"] }],
-  ])("should keep a card in place when it is %s", (_, use) => {
+  it("should keep a card in place when it is in use", () => {
     const activity = arrival("moved", "conv", ["msg_1"])
-    const { settle, place } = mount([activity], use)
+    const { settle, place } = mount([activity], { inUse: ["conv"] })
     expect(settle).toHaveBeenCalledWith([activity])
     expect(place).not.toHaveBeenCalled()
   })
@@ -104,23 +96,23 @@ describe("useBoardArrivals", () => {
   ])("should add %s", async (_, messageIds, restoredAtMs, kind) => {
     await db.events.put(reply("msg_2", "own", VIEWER))
     const own = arrival("new", "own", messageIds)
-    const { place } = mount([own], { ready: ["own"], onScreen: ["top"], restoredAtMs })
-    await waitFor(() => expect(place).toHaveBeenCalledWith([{ ...own, kind }], "top", expect.any(Function)))
+    const { place } = mount([own], { ready: ["own"], inUse: ["top"], restoredAtMs })
+    await waitFor(() => expect(place).toHaveBeenCalledWith([{ ...own, kind }], TOP))
   })
 
   it("should wait for a new card to load, and place it anyway when that takes too long", async () => {
     await db.events.put(reply("msg_1", "loaded", "usr_other"))
     const loaded = arrival("new", "loaded", ["msg_1"])
     const slow = arrival("new", "slow", ["msg_2"])
-    const { place } = mount([slow, loaded], { ready: ["loaded"], onScreen: ["top"] })
+    const { place } = mount([slow, loaded], { ready: ["loaded"], inUse: ["top"] })
     await waitFor(() => expect(place.mock.calls.map(([arrivals]) => arrivals)).toEqual([[loaded]]))
 
     vi.useFakeTimers()
-    const waiting = mount([slow], { onScreen: ["top"] })
+    const waiting = mount([slow], { inUse: ["top"] })
     act(() => void vi.advanceTimersByTime(4_900))
     expect(waiting.place).not.toHaveBeenCalled()
     act(() => void vi.advanceTimersByTime(200))
-    expect(waiting.place).toHaveBeenCalledWith([slow], "top", expect.any(Function))
+    expect(waiting.place).toHaveBeenCalledWith([slow], TOP)
   })
 
   it("should hold arrivals while the reader is scrolling", () => {

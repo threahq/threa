@@ -30,13 +30,16 @@ export interface PlacedView {
   restoredAtMs: number
 }
 
+export interface CardsInUse {
+  ids: ReadonlySet<string>
+  first: string | null
+}
+
 export interface BoardArrival {
   kind: "new" | "moved" | "gap" | "own"
   post: BoardViewPost
   activityMs: number
 }
-
-const NO_ARRIVALS: readonly BoardArrival[] = []
 
 export const EMPTY_VIEW: PlacedView = {
   order: [],
@@ -106,7 +109,6 @@ export interface BoardReturn {
 }
 
 const NO_RETURN: BoardReturn = { place: null, viewerId: null, membersKnown: true }
-const NO_POSTS: readonly CachedBoardPost[] = []
 
 export interface BoardSeedState {
   settled: boolean
@@ -206,10 +208,10 @@ export function restorePlacedView(
 
   const placedById = new Map(kept.map(({ id, placedMs }) => [id, placedMs]))
   const [anchor] = place.cards
-  const landing =
-    place.cards.find(({ id }) => placedById.has(id)) ??
-    kept.find(({ placedMs }) => placedMs <= anchor.placedMs) ??
-    kept[kept.length - 1]
+  const landing = place.cards.find(({ id }) => placedById.has(id)) ?? {
+    ...(kept.find(({ placedMs }) => placedMs <= anchor.placedMs) ?? kept[kept.length - 1]),
+    offsetPx: anchor.offsetPx,
+  }
   return {
     order: kept.map(({ id }) => id),
     activityById: placedById,
@@ -218,7 +220,7 @@ export function restorePlacedView(
     ownNewest: null,
     unseen: new Set(place.unseen.filter((id) => placedById.has(id))),
     unseenDismissed: place.unseenDismissed,
-    landing: { id: landing.id, offsetPx: "offsetPx" in landing ? landing.offsetPx : anchor.offsetPx },
+    landing: { id: landing.id, offsetPx: landing.offsetPx },
     restoredAtMs: nowMs,
   }
 }
@@ -312,7 +314,7 @@ export interface StableBoardView {
   activityById: ReadonlyMap<string, number>
   arrivals: readonly BoardArrival[]
   settle: (arrivals: readonly BoardArrival[]) => void
-  place: (arrivals: readonly BoardArrival[], above: string | null, stays: (id: string) => boolean) => void
+  place: (arrivals: readonly BoardArrival[], inUse: CardsInUse) => void
   ownNewest: string | null
   unseen: ReadonlySet<string>
   unseenDismissed: boolean
@@ -441,13 +443,12 @@ export function useStableBoardView(
   const returningTo = view.order.length === 0 ? leftAt : null
   const holdingForSeed = seed !== undefined && !seedLanded && !hasPlacedForWorkspaceRef.current && returningTo === null
 
-  const answered = useMemo(() => {
-    if (!returningTo || !live) return NO_POSTS
+  const answers = useMemo(() => {
+    if (!returningTo || !live) return []
     const left = new Set(returningTo.cards.map(({ id }) => id))
-    return live.filter((post) => left.has(postId(post)) && postMs(post) > returningTo.settledMs)
+    return live.filter((post) => left.has(postId(post)) && postMs(post) > returningTo.settledMs).map(newestMessageOf)
   }, [returningTo, live])
-  const answers = useMemo(() => answered.map(newestMessageOf), [answered])
-  const answerStreamIds = useMemo(() => [...new Set(answers.flatMap(({ streamIds }) => streamIds))], [answers])
+  const answerStreamIds = answers.flatMap(({ streamIds }) => streamIds)
   const authors = useBoardMessageAuthors(workspaceId, answers)
   const rails = useResolvedBoardRails(workspaceId, answerStreamIds)
   const holdingForAuthors = !answerStreamIds.every((id) => rails.has(id))
@@ -471,7 +472,7 @@ export function useStableBoardView(
 
   const { order, settledById, newestMs } = placed
   const arrivals = useMemo(
-    () => (live && order.length > 0 ? findArrivals({ settledById, newestMs }, live) : NO_ARRIVALS),
+    () => (live && order.length > 0 ? findArrivals({ settledById, newestMs }, live) : []),
     [order, settledById, newestMs, live]
   )
   const settle = useCallback(
@@ -479,9 +480,9 @@ export function useStableBoardView(
     [setPlaced]
   )
   const place = useCallback(
-    (ready: readonly BoardArrival[], above: string | null, stays: (id: string) => boolean) => {
-      const liveIds = new Set(liveRef.current.map(postId))
-      setPlaced((current) => placeArrivals(current, ready, { above, keeps: (id) => liveIds.has(id) || stays(id) }))
+    (ready: readonly BoardArrival[], { ids, first }: CardsInUse) => {
+      const kept = new Set([...liveRef.current.map(postId), ...ids])
+      setPlaced((current) => placeArrivals(current, ready, { above: first, keeps: (id) => kept.has(id) }))
     },
     [setPlaced]
   )

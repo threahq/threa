@@ -8,19 +8,10 @@ import { seedBoardPosts } from "@/stores/board-store"
 const MAX_LOADING = 10
 const MAX_TRIES = 3
 
-export interface BoardCardLoader {
-  heard: (conversationId: string, updatedAt: string) => void
-  load: (conversationId: string, updatedAt: string) => void
-}
-
 const onBoard = ({ rootStreamType }: BoardPost) =>
   rootStreamType === undefined || (BOARD_SCOPE_STREAM_TYPES as readonly string[]).includes(rootStreamType)
 
-export function createBoardCardLoader(
-  workspaceId: string,
-  queryClient: QueryClient,
-  signal: AbortSignal
-): BoardCardLoader {
+export function createBoardCardLoader(workspaceId: string, queryClient: QueryClient, signal: AbortSignal) {
   const lists = conversationKeys.workspaceLists(workspaceId)
   const newestHeard = new Map<string, string>()
   let listIsBehind = false
@@ -38,11 +29,11 @@ export function createBoardCardLoader(
   }
 
   return {
-    heard(conversationId, updatedAt) {
+    heard(conversationId: string, updatedAt: string): void {
       const newest = newestHeard.get(conversationId)
       if (newest !== undefined && updatedAt > newest) newestHeard.set(conversationId, updatedAt)
     },
-    load(conversationId, updatedAt) {
+    load(conversationId: string, updatedAt: string): void {
       if (signal.aborted || newestHeard.has(conversationId)) return
       if (queryClient.getQueryCache().findAll({ queryKey: lists, type: "active" }).length === 0) {
         queryClient.removeQueries({ queryKey: lists })
