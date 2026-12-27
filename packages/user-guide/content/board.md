@@ -24,7 +24,7 @@ New activity joins above the card you are reading, and that card stays where it 
 
 The board remembers your place. When you open a stream, switch to **Timeline** or restart Threa and then come back, you land on the card you were reading, with everything that arrived meanwhile above it. Each lens, view and set of filters has its own place, and so does each stream's Board view. If the card has moved up because of new activity, or is gone, you land on the one next to it.
 
-Older conversations load by themselves as you scroll down. If they can't be loaded, choose **Retry** at the end of the feed.
+Older conversations load by themselves as you scroll down. If they can't be loaded, choose **Retry** at the end of the feed. When filters match very little, the search for more pauses after a while; choose **Load more** to continue.
 
 The round **New post** button at the bottom right opens a composer where you pick the stream to post in, or start a new scratchpad.
 

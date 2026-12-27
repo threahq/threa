@@ -539,6 +539,30 @@ export function BoardFeed({
     [stripRows, readViewport, subscribeViewport, scrollToRow, scrollFeedByScreen]
   )
 
+  const rowPlaces = useMemo<FeedRowPlace[]>(
+    () =>
+      feedRows.map((row) => ({
+        key: row.key,
+        place: row.kind === "card" ? `${row.key}@${activityById.get(row.key)}` : null,
+      })),
+    [feedRows, activityById]
+  )
+  const readAheadMs = useCallback(
+    () =>
+      rowShown && !pendingLanding
+        ? readActivityAhead(listRef.current, scrollerRef.current, rowPlaces, activityById)
+        : Infinity,
+    [rowShown, pendingLanding, rowPlaces, activityById]
+  )
+  const { stopped: pagingStopped, resume: resumePaging } = useBoardPaging({
+    pages: conversations,
+    cachedIds: rawIds,
+    view: viewKey,
+    placeMs: leftAt ? Math.min(...leftAt.cards.map(({ placedMs }) => placedMs)) : Infinity,
+    scrollerRef,
+    readAheadMs,
+  })
+
   const renderedRows = useMemo<ReactNode[]>(
     () =>
       feedRows.map((row) => {
@@ -560,16 +584,20 @@ export function BoardFeed({
               className="flex h-12 items-center justify-center gap-2 pb-3 text-xs text-muted-foreground"
               role="status"
             >
-              {isFetchNextPageError ? (
+              {isFetchNextPageError && (
                 <>
                   <span className="text-destructive">Couldn't load more.</span>
                   <Button size="sm" variant="ghost" onClick={() => fetchNextPage()}>
                     Retry
                   </Button>
                 </>
-              ) : (
-                "Loading older conversations…"
               )}
+              {pagingStopped && (
+                <Button size="sm" variant="ghost" onClick={resumePaging}>
+                  Load more
+                </Button>
+              )}
+              {!isFetchNextPageError && !pagingStopped && "Loading older conversations…"}
             </div>
           )
         }
@@ -618,6 +646,8 @@ export function BoardFeed({
       draftResolvedIds,
       isFetchNextPageError,
       fetchNextPage,
+      pagingStopped,
+      resumePaging,
       workspaceId,
       unreadOnly,
       clearUnreadCard,
@@ -626,14 +656,6 @@ export function BoardFeed({
   )
 
   const { held: heldRows, hold: holdFeedRow } = useFeedRowHolds()
-  const rowPlaces = useMemo<FeedRowPlace[]>(
-    () =>
-      feedRows.map((row) => ({
-        key: row.key,
-        place: row.kind === "card" ? `${row.key}@${activityById.get(row.key)}` : null,
-      })),
-    [feedRows, activityById]
-  )
   const readCardsInUse = useCallback(() => {
     const { ids, first } = readCardsOnScreen(listRef.current, scrollerRef.current, rowPlaces)
     return { ids: new Set([...ids, ...heldRows]), first }
@@ -646,22 +668,6 @@ export function BoardFeed({
     active: showFeed && pendingLanding === null,
     scrollerRef,
     readCardsInUse,
-  })
-
-  const readAheadMs = useCallback(
-    () =>
-      rowShown && !pendingLanding
-        ? readActivityAhead(listRef.current, scrollerRef.current, rowPlaces, activityById)
-        : Infinity,
-    [rowShown, pendingLanding, rowPlaces, activityById]
-  )
-  useBoardPaging({
-    pages: conversations,
-    cachedIds: rawIds,
-    view: viewKey,
-    placeMs: leftAt ? Math.min(...leftAt.cards.map(({ placedMs }) => placedMs)) : Infinity,
-    scrollerRef,
-    readAheadMs,
   })
 
   const readPlace = useCallback((): BoardPlace | null => {

@@ -50,7 +50,7 @@ function connect({ boardOpen }: { boardOpen: boolean }) {
   queryClient.setQueryData(queryKey, [])
   if (boardOpen)
     new QueryObserver(queryClient, { queryKey, queryFn: listFetch, staleTime: Infinity }).subscribe(() => {})
-  registerWorkspaceSocketHandlers(socket, WS, queryClient, {
+  const disconnect = registerWorkspaceSocketHandlers(socket, WS, queryClient, {
     getCurrentStreamId: () => undefined,
     getCurrentUser: () => null,
     subscribeStream: vi.fn(),
@@ -58,7 +58,7 @@ function connect({ boardOpen }: { boardOpen: boolean }) {
   })
   const hear = (id: string, minute: number, messageIds?: string[]) =>
     handlers.get("conversation:updated")?.({ workspaceId: WS, conversation: conversation(id, minute, messageIds) })
-  return { hear, listFetch, cachedList: () => queryClient.getQueryData(queryKey) }
+  return { hear, disconnect, listFetch, cachedList: () => queryClient.getQueryData(queryKey) }
 }
 
 const onTheBoard = async () => (await db.conversations.where("workspaceId").equals(WS).toArray()).map(({ id }) => id)
@@ -128,6 +128,15 @@ describe("a conversation the Board does not have", () => {
     getBoardPost.mockRejectedValue(new ApiError(500, "ERROR", "down"))
     const { hear, listFetch } = connect({ boardOpen: true })
     await hear("conv_new", 1)
+    await vi.waitFor(() => expect(listFetch).toHaveBeenCalledTimes(1))
+  })
+
+  it("refreshes the list when the connection drops while the card is loading", async () => {
+    getBoardPost.mockImplementation(() => new Promise(() => {}))
+    const { hear, disconnect, listFetch } = connect({ boardOpen: true })
+    await hear("conv_new", 1)
+    await vi.waitFor(() => expect(getBoardPost).toHaveBeenCalledTimes(1))
+    disconnect()
     await vi.waitFor(() => expect(listFetch).toHaveBeenCalledTimes(1))
   })
 

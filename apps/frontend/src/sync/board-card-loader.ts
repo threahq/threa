@@ -16,6 +16,12 @@ export function createBoardCardLoader(workspaceId: string, queryClient: QueryCli
   const newestHeard = new Map<string, string>()
   let listIsBehind = false
 
+  const refreshLists = () => void queryClient.invalidateQueries({ queryKey: lists })
+
+  signal.addEventListener("abort", () => {
+    if (newestHeard.size > 0) refreshLists()
+  })
+
   const isBehind = ({ conversation }: BoardPost) => conversation.updatedAt < (newestHeard.get(conversation.id) ?? "")
 
   const fetchCard = async (conversationId: string): Promise<boolean> => {
@@ -51,7 +57,7 @@ export function createBoardCardLoader(workspaceId: string, queryClient: QueryCli
           if (!settled) listIsBehind = true
           if (!listIsBehind || newestHeard.size > 0 || signal.aborted) return
           listIsBehind = false
-          void queryClient.invalidateQueries({ queryKey: lists })
+          refreshLists()
         })
     },
   }

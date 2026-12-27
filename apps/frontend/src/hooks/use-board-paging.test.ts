@@ -35,7 +35,7 @@ function setup({ placeHours = -Infinity, aheadHours = 0 } = {}) {
       ...state,
     }) as unknown as Pages
   const placeMs = NEWEST - placeHours * HOUR
-  const { rerender } = renderHook(
+  const { rerender, result } = renderHook(
     ({ pages, cached }) =>
       useBoardPaging({
         pages,
@@ -49,6 +49,7 @@ function setup({ placeHours = -Infinity, aheadHours = 0 } = {}) {
   )
   return {
     fetchNextPage,
+    paging: () => result.current,
     load: (count: number, state?: Partial<Pages>, cached = count) => rerender({ pages: pagesOf(count, state), cached }),
     scrollTo: (hours: number) => {
       ahead.hours = hours
@@ -97,10 +98,19 @@ it("should not try again by itself after a failure", () => {
   expect(fetchNextPage).toHaveBeenCalledTimes(2)
 })
 
-it("should stop after 20 pages until the feed is used", () => {
-  const { fetchNextPage, scrollTo, load } = setup({ placeHours: 100 })
-  for (let count = 2; count <= 30; count++) load(count)
+it("should stop after 20 pages, and say so, until the feed is used or asked to go on", () => {
+  const { fetchNextPage, paging, scrollTo, load } = setup({ placeHours: 100 })
+  for (let count = 2; count <= 20; count++) load(count)
+  expect(paging().stopped).toBe(false)
+  for (let count = 21; count <= 30; count++) load(count)
   expect(fetchNextPage).toHaveBeenCalledTimes(20)
+  expect(paging().stopped).toBe(true)
   scrollTo(1)
   expect(fetchNextPage).toHaveBeenCalledTimes(21)
+  expect(paging().stopped).toBe(false)
+  for (let count = 31; count <= 60; count++) load(count)
+  expect(paging().stopped).toBe(true)
+  act(() => paging().resume())
+  expect(fetchNextPage).toHaveBeenCalledTimes(41)
+  expect(paging().stopped).toBe(false)
 })

@@ -122,6 +122,22 @@ describe("seedBoardPosts", () => {
     })
   })
 
+  it("should keep a refreshed card whole when a page from before its opening message left lands later", async () => {
+    const before = makePost("conv_1", "2026-06-20T12:00:00.000Z")
+    const after = makePost("conv_1", "2026-06-21T12:00:00.000Z")
+    after.conversation = { ...after.conversation, messageIds: ["m2"], updatedAt: "2026-06-21T12:00:00.000Z" }
+    after.openingMessage = makeMessage("m2", "stream_thread")
+    after.streamIds = ["stream_thread"]
+    await seedBoardPosts(WORKSPACE_ID, [after])
+
+    await seedBoardPosts(WORKSPACE_ID, [before])
+
+    expect(await db.conversations.get([WORKSPACE_ID, "conv_1"])).toMatchObject({
+      openingMessage: { id: "m2" },
+      streamIds: ["stream_thread"],
+    })
+  })
+
   it("should keep activity the socket delivered when a page fetched before it lands later", async () => {
     const fetched = makePost("conv_1", "2026-06-20T12:00:00.000Z")
     await seedBoardPosts(WORKSPACE_ID, [fetched])

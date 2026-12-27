@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { useWorkspaceConversations } from "./use-conversations"
 
 const MAX_PAGES_UNTOUCHED = 20
@@ -23,8 +23,9 @@ export function useBoardPaging({
   placeMs,
   scrollerRef,
   readAheadMs,
-}: BoardPagingOptions): void {
+}: BoardPagingOptions): { stopped: boolean; resume: () => void } {
   const fetchedRef = useRef({ view, pages: 0 })
+  const [stoppedView, setStoppedView] = useState<string | null>(null)
   const lastPage = data?.pages.at(-1)?.posts ?? []
   const inCache = lastPage.length === 0 || lastPage.some((post) => cachedIds.has(post.conversation.id))
   useEffect(() => {
@@ -33,12 +34,17 @@ export function useBoardPaging({
     if (!oldest || !inCache || !hasNextPage || isFetching || isFetchNextPageError) return
     const oldestMs = Date.parse(oldest.conversation.lastActivityAt)
     const fill = () => {
-      if (fetchedRef.current.pages >= MAX_PAGES_UNTOUCHED || oldestMs <= Math.min(placeMs, readAheadMs())) return
+      if (oldestMs <= Math.min(placeMs, readAheadMs())) return
+      if (fetchedRef.current.pages >= MAX_PAGES_UNTOUCHED) {
+        setStoppedView(view)
+        return
+      }
       fetchedRef.current.pages += 1
       void fetchNextPage({ cancelRefetch: false })
     }
     const onUse = () => {
       fetchedRef.current.pages = 0
+      setStoppedView(null)
       fill()
     }
     fill()
@@ -59,4 +65,10 @@ export function useBoardPaging({
     scrollerRef,
     readAheadMs,
   ])
+  const resume = useCallback(() => {
+    fetchedRef.current.pages = 0
+    setStoppedView(null)
+    void fetchNextPage({ cancelRefetch: false })
+  }, [fetchNextPage])
+  return { stopped: stoppedView === view, resume }
 }
