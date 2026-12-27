@@ -2,6 +2,7 @@ import { useMemo } from "react"
 import { X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ScrollFade } from "@/components/panes"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
 import { closeAside } from "@/stores/aside-store"
 import { streamFallbackLabel, streamLabel } from "@/lib/streams"
@@ -36,7 +37,7 @@ export function AsidePane({ workspaceId, asideId, hostStreamId, originScope, aut
       data-aside-id={asideId}
       data-editor-zone="aside"
       data-view={open ? "draft" : "chat"}
-      className="flex h-full min-h-0 flex-col border-t-2 border-primary/70 bg-card"
+      className="flex h-full min-h-0 flex-col border-t-2 border-primary/70 bg-card [--fade-surface:var(--card)]"
     >
       <TooltipProvider delayDuration={300}>
         <header className="flex h-11 shrink-0 items-center gap-2 pl-3 pr-1.5">
@@ -70,7 +71,10 @@ export function AsidePane({ workspaceId, asideId, hostStreamId, originScope, aut
       ) : (
         <>
           <AsideAnchorLine workspaceId={workspaceId} hostStreamId={hostStreamId} anchorId={aside?.parentAnchorId} />
-          <AsideDraftTray workspaceId={workspaceId} asideId={asideId} surface={draftSurface} className="border-b" />
+          <div className="relative">
+            <AsideDraftTray workspaceId={workspaceId} asideId={asideId} surface={draftSurface} />
+            <ScrollFade />
+          </div>
           <div className="relative min-h-0 flex-1">
             <AsideConversation
               workspaceId={workspaceId}

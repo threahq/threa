@@ -11,15 +11,14 @@ interface AsideDraftTrayProps {
   workspaceId: string
   asideId: string
   surface: AsideDraftSurface
-  className?: string
 }
 
-export function AsideDraftTray({ workspaceId, asideId, surface, className }: AsideDraftTrayProps) {
+export function AsideDraftTray({ workspaceId, asideId, surface }: AsideDraftTrayProps) {
   const drafts = useAsideDrafts(workspaceId, asideId)
   const expanded = useAsideTrayExpanded(asideId)
 
   return (
-    <div className={cn(ASIDE_TRAY, "flex-col gap-1.5", className)} onMouseDown={(event) => event.preventDefault()}>
+    <div className={cn(ASIDE_TRAY, "flex-col gap-1.5")} onMouseDown={(event) => event.preventDefault()}>
       <button
         type="button"
         aria-expanded={expanded}
@@ -50,11 +49,10 @@ interface AsideDraftsProps {
   workspaceId: string
   asideId: string
   surface: AsideDraftSurface
-  className?: string
   style?: React.CSSProperties
 }
 
-export function AsideDrafts({ workspaceId, asideId, surface, className, style }: AsideDraftsProps) {
+export function AsideDrafts({ workspaceId, asideId, surface, style }: AsideDraftsProps) {
   const drafts = useAsideDrafts(workspaceId, asideId)
   const open = surface.openScope
 
@@ -62,7 +60,7 @@ export function AsideDrafts({ workspaceId, asideId, surface, className, style }:
     <section
       data-testid="aside-drafts"
       data-open={open ? "true" : undefined}
-      className={cn("flex min-h-0 flex-col", className)}
+      className="flex min-h-0 flex-col"
       style={style}
     >
       <AsideDraftTray workspaceId={workspaceId} asideId={asideId} surface={surface} />

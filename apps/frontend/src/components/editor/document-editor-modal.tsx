@@ -24,6 +24,7 @@ import {
   ResponsiveDialogFooter,
 } from "@/components/ui/responsive-dialog"
 import { Button } from "@/components/ui/button"
+import { EDGE_FADE_CLASS, SCROLL_FADE_PX, useEdgeFade } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { ComposerPillDndProvider } from "./composer-pill-dnd"
@@ -128,8 +129,14 @@ export function DocumentEditorModal({
     content: parseMarkdown(initialContent, getMentionType, toEmoji, markdownParseOptions),
     editorProps: {
       attributes: {
-        class: cn("min-h-[300px] max-h-[60vh] overflow-y-auto w-full px-4 py-3 outline-none", EDITOR_CONTENT_CLASS),
+        class: cn(
+          "min-h-[300px] max-h-[60vh] overflow-y-auto w-full px-4 py-3 outline-none",
+          EDGE_FADE_CLASS,
+          EDITOR_CONTENT_CLASS
+        ),
       },
+      scrollMargin: SCROLL_FADE_PX,
+      scrollThreshold: SCROLL_FADE_PX,
       clipboardTextSerializer: serializeClipboardSlice,
       handlePaste: (view, event) => {
         const pasteAsPlainText = isPlainTextPaste(view)
@@ -200,6 +207,11 @@ export function DocumentEditorModal({
   }, [onDismiss, onOpenChange])
 
   handleSubmitRef.current = handleSubmit
+
+  const fadeRef = useEdgeFade<HTMLElement>(true)
+  useEffect(() => {
+    fadeRef(open && editor && !editor.isDestroyed ? editor.view.dom : null)
+  }, [fadeRef, open, editor])
 
   useEffect(() => {
     const isNewlyOpened = open && !wasOpenRef.current
