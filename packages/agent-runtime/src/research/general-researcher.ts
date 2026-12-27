@@ -4,6 +4,7 @@ import type { CostContext } from "../ai/ai"
 import { AgentRuntime, mergeSourceItems } from "../runtime/agent-runtime"
 import type { AgentRuntimeAI } from "../runtime/agent-runtime"
 import type { AgentTool } from "../runtime/agent-tool"
+import type { ToolGuardian } from "../runtime/tool-guardian"
 import { TurnDigestCollector } from "../runtime/turn-digest"
 import { logger } from "../logger"
 import { composeAbortSignal } from "./research-support"
@@ -38,6 +39,7 @@ export interface RunGeneralResearchDeps {
   telemetry: { functionId: string; metadata?: Record<string, string | number | boolean> }
   temperature?: number
   maxIterations?: number
+  toolGuardian?: ToolGuardian
 }
 
 export interface GeneralResearchRunInput {
@@ -98,6 +100,7 @@ export async function runGeneralResearch(
       return null
     },
     toolSignalProvider: () => runSignal,
+    toolGuardian: deps.toolGuardian,
   })
 
   try {

@@ -18,6 +18,7 @@ function toolNames(exaApiKey?: string, allowedCategories?: ToolPrivacyCategory[]
     costContext,
     webSearchEngines: createWebSearchEngines({ exa: exaApiKey }),
     allowedCategories,
+    conversationMessages: [],
   }).map((t) => t.name)
 }
 
@@ -36,6 +37,7 @@ describe("buildEnclaveTools", () => {
       webSearchEngines: createWebSearchEngines({ exa: "exa-test" }),
       allowedCategories: [],
       attachments: { refsById: new Map(), ciphertextById: new Map() },
+      conversationMessages: [],
     })
     expect(tools.map((t) => t.name)).toEqual(["read_attachment"])
   })

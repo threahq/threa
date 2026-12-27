@@ -51,6 +51,8 @@ export {
 export { createWebSearchTool, type WebSearchInput, type WebSearchResult } from "../tools/web-search-tool"
 export { createWebSearchEngines, type WebSearchEngine, type WebSearchEngineKeys } from "../tools/web-search-engines"
 export { createReadUrlTool, type ReadUrlInput, type ReadUrlResult } from "../tools/read-url-tool"
+export { urlHasProvenance, type UrlProvenanceSources } from "./url-provenance"
+export type { ToolGuardian } from "./tool-guardian"
 export {
   runGeneralResearch,
   ResearchProgressObserver,
