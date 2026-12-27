@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext, type CDPSession, type Page } from "@playwright/test"
-import { loginAndCreateWorkspace, loginInNewContext } from "./helpers"
+import { loginAndCreateWorkspace, loginInNewContext, messagePosted } from "./helpers"
 
 const PASSPHRASE = "correct horse battery staple"
 const ENCRYPTED_GATE = "This scratchpad is encrypted"
@@ -88,9 +88,11 @@ async function setUpWithPasskeyAndSend(page: Page, secret: string): Promise<stri
 
   await page.locator("[contenteditable='true']").click()
   await page.keyboard.type(secret)
+  const persisted = messagePosted(page)
   await page.getByRole("button", { name: "Send", exact: true }).first().click()
   await expect(page.locator("[contenteditable='true']")).not.toContainText(secret, { timeout: 20_000 })
   await expect(page.getByText(secret).first()).toBeVisible({ timeout: 20_000 })
+  await persisted
   return recoveryCode
 }
 

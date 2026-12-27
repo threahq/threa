@@ -1741,7 +1741,7 @@ function applyDecryptedContent(payload: MessagePayload, decrypted: DecryptedMess
 
 function DecryptingPlaceholder({ groupContinuation }: { groupContinuation: boolean }) {
   return (
-    <div className="flex gap-3 px-timeline-gutter py-1" aria-hidden="true">
+    <div className="flex gap-3 px-timeline-gutter py-1" aria-hidden="true" data-decrypting-placeholder>
       {groupContinuation ? (
         <div className="w-8 shrink-0" />
       ) : (
