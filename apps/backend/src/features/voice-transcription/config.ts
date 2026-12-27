@@ -70,7 +70,7 @@ export const voicePolishConfig: VoicePolishConfig = {
   finalTimeoutMs: VOICE_POLISH_FINAL_DEADLINE_MS,
   maxTokens: 2048,
   temperature: 0.2,
-  reasoningEffort: "medium",
+  reasoningEffort: "none",
 }
 
 export const POLISH_LANGUAGE_NOTE = `Language: detect the language of the raw transcript and apply every rule below in that language. The examples are written in English for brevity — transpose them to the speaker's language (drop its filler words, recognize its self-correction phrases, match its words for "colon" / "at sign" / "slash command" before the shortcode rules, capitalize per its conventions, e.g., German noun capitalization). Never translate the transcript itself.`

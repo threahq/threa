@@ -2,81 +2,81 @@ import { logger } from "../../lib/logger"
 import type { PolishOutcome } from "./polish"
 
 export interface PolishSnapshot {
+  key: string
   revision: number
   run: (signal: AbortSignal) => Promise<PolishOutcome>
 }
 
-type ResultHandler = (snapshot: PolishSnapshot, outcome: PolishOutcome) => void
+const WORTH_RETRYING: ReadonlySet<PolishOutcome["status"]> = new Set(["provider_error", "invalid_output"])
 
-function runToOutcome(snapshot: PolishSnapshot, controller: AbortController): Promise<PolishOutcome> {
-  return snapshot.run(controller.signal).catch((err): PolishOutcome => {
-    if (!controller.signal.aborted) logger.warn({ err, revision: snapshot.revision }, "Voice polish run failed")
-    return { status: "provider_error" }
-  })
+interface ActiveRun {
+  snapshot: PolishSnapshot
+  controller: AbortController
+  outcome: Promise<PolishOutcome>
 }
 
 export class PolishScheduler {
-  private generation = 0
-  private active: { controller: AbortController; promise: Promise<void> } | null = null
-  private pending: PolishSnapshot | null = null
-
-  constructor(private readonly onResult: ResultHandler) {}
+  private readonly stopped = new AbortController()
+  private readonly canceled = new Promise<PolishOutcome>((resolve) =>
+    this.stopped.signal.addEventListener("abort", () => resolve({ status: "canceled" }), { once: true })
+  )
+  private readonly pending = new Map<string, PolishSnapshot>()
+  private active: ActiveRun | null = null
 
   scheduleLive(snapshot: PolishSnapshot): void {
-    if (this.active) {
-      this.pending = snapshot
-      return
+    this.pending.set(snapshot.key, snapshot)
+    if (!this.active) this.startNext()
+    else if (this.active.snapshot.key === snapshot.key) this.active.controller.abort()
+  }
+
+  async formatFinal(outstanding: () => PolishSnapshot[], maxSettleMs: number): Promise<PolishOutcome[]> {
+    this.pending.clear()
+    const { active } = this
+    if (active && !outstanding().some((snapshot) => isSameWork(snapshot, active))) {
+      active.controller.abort()
+      const settled = new Promise((resolve) => setTimeout(resolve, maxSettleMs))
+      await Promise.race([active.outcome, settled, this.canceled])
     }
-    this.start(snapshot, this.generation)
-  }
-
-  async formatFinal(snapshot: PolishSnapshot): Promise<PolishOutcome> {
-    this.cancel()
-    const generation = this.generation
-    const controller = new AbortController()
-    const outcomePromise = runToOutcome(snapshot, controller)
-    const promise = outcomePromise.then(() => {})
-    this.active = { controller, promise }
-    const canceled = new Promise<PolishOutcome>((resolve) => {
-      controller.signal.addEventListener("abort", () => resolve({ status: "canceled" }), { once: true })
-    })
-    const outcome = await Promise.race([outcomePromise, canceled])
-    if (this.active?.promise === promise) this.active = null
-    if (generation !== this.generation || controller.signal.aborted) return { status: "canceled" }
-    return outcome
-  }
-
-  async cancelAndSettle(maxWaitMs: number): Promise<void> {
-    const active = this.active
-    this.generation++
-    this.pending = null
-    this.active = null
-    active?.controller.abort()
-    if (!active) return
-    await Promise.race([active.promise, new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs))])
+    const finish = async (snapshot: PolishSnapshot) => {
+      if (active && isSameWork(snapshot, active)) {
+        const outcome = await active.outcome
+        if (!WORTH_RETRYING.has(outcome.status)) return outcome
+      }
+      return this.run(snapshot).outcome
+    }
+    return Promise.all(outstanding().map((snapshot) => Promise.race([finish(snapshot), this.canceled])))
   }
 
   cancel(): void {
-    this.generation++
-    this.pending = null
-    this.active?.controller.abort()
-    this.active = null
+    this.pending.clear()
+    this.stopped.abort()
   }
 
-  private start(snapshot: PolishSnapshot, generation: number): void {
-    const controller = new AbortController()
-    const promise = runToOutcome(snapshot, controller)
-      .then((outcome) => {
-        if (generation === this.generation && !controller.signal.aborted) this.onResult(snapshot, outcome)
-      })
-      .finally(() => {
-        if (this.active?.promise !== promise) return
-        this.active = null
-        if (generation !== this.generation) return
-        const pending = this.pending
-        this.pending = null
-        if (pending) this.start(pending, generation)
-      })
-    this.active = { controller, promise }
+  private startNext(): void {
+    const [next] = this.pending.values()
+    if (!next || this.stopped.signal.aborted) return
+    this.pending.delete(next.key)
+    const active = this.run(next)
+    this.active = active
+    void active.outcome.then(() => {
+      this.active = null
+      this.startNext()
+    })
   }
+
+  private run(snapshot: PolishSnapshot): ActiveRun {
+    const controller = new AbortController()
+    const signal = AbortSignal.any([this.stopped.signal, controller.signal])
+    const outcome = snapshot.run(signal).catch((err): PolishOutcome => {
+      if (!signal.aborted) logger.warn({ err, revision: snapshot.revision }, "Voice polish run failed")
+      return { status: "provider_error" }
+    })
+    return { snapshot, controller, outcome }
+  }
+}
+
+function isSameWork(snapshot: PolishSnapshot, run: ActiveRun): boolean {
+  return (
+    !run.controller.signal.aborted && run.snapshot.key === snapshot.key && run.snapshot.revision === snapshot.revision
+  )
 }

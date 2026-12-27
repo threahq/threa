@@ -55,7 +55,7 @@ export class IncrementalPolishCoordinator {
     signal?: AbortSignal
   ): Promise<IncrementalPolishResult> {
     if (signal?.aborted) return { status: "canceled" }
-    if (authoritative && this.deps.engine.exactCurrentAccepted()) return { status: "reused" }
+    if (authoritative && this.deps.engine.isExactlyAccepted(window)) return { status: "reused" }
     const budget =
       deadline === "final"
         ? (this.deps.finalTimeoutMs ?? voicePolishConfig.finalTimeoutMs)
@@ -75,12 +75,6 @@ export class IncrementalPolishCoordinator {
         acceptedMarkdown: window.accepted?.markdown,
       }
       const currentRaw = snapshot.raw
-      if (
-        snapshot.logicalSpanCount >= VOICE_POLISH_WIDEN_MAX_WINDOWS &&
-        snapshot.acceptedMarkdown &&
-        !this.deps.engine.isExactlyAccepted(window)
-      )
-        return { status: "preserve_raw", scope: "preserve_raw" }
       if (scalarLength(currentRaw) > VOICE_POLISH_WINDOW_MAX_CHARS)
         throw new RangeError("normal voice polish input exceeded bound")
       const includePrevious = this.deps.includePreviousAccepted !== false

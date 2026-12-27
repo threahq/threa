@@ -512,6 +512,80 @@ describe("registerVoiceGateway polish", () => {
     })
   })
 
+  it("should keep cleanup finished or running before stop and only format what is left when the take ends", async () => {
+    const calls: Array<{ raw: string; finish: () => void; aborted: () => boolean }> = []
+    const { socket, upstream } = setup({
+      voicePolishLevel: "opinionated",
+      polishTranscript: ({ rawTranscript, signal }) =>
+        new Promise((resolve) => {
+          const finish = () => resolve(`P(${rawTranscript})`)
+          calls.push({ raw: rawTranscript, finish, aborted: () => signal!.aborted })
+          signal!.addEventListener("abort", finish)
+        }),
+    })
+    await socket.trigger(
+      "voice:start",
+      { ...START_PAYLOAD, maxProtocolVersion: 4 },
+      mock(() => {})
+    )
+    const emit = socket.emit.bind(socket)
+    socket.emit = (event, payload, callback) => {
+      emit(event, payload, callback)
+      const { operationId } = (payload ?? {}) as { operationId?: string }
+      callback?.({ operationId, status: "applied" })
+    }
+    for (const text of ["one", "two", "three", "four"]) upstream.fireDelta({ text, isFinal: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    upstream.fireDelta({ text: "tail", isFinal: false })
+    const stopping = socket.trigger(
+      "voice:stop",
+      { mode: "format" },
+      mock(() => {})
+    ) as Promise<void>
+    upstream.fireDelta({ text: "tail", isFinal: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    for (const call of calls) call.finish()
+    await stopping
+
+    expect(calls.map(({ raw, aborted }) => ({ raw, aborted: aborted() }))).toEqual([
+      { raw: "one", aborted: true },
+      { raw: "one two three four", aborted: false },
+      { raw: "tail", aborted: false },
+    ])
+    expect(socket.emitted).toContainEqual({
+      event: "voice:stopped",
+      payload: { reason: "stopped", revision: 5, outcome: "success" },
+    })
+  })
+
+  it("should leave text the user has edited alone at stop when the editor refused its cleanup", async () => {
+    const { socket, upstream, polishTranscript } = setup({ voicePolishLevel: "opinionated" })
+    await socket.trigger(
+      "voice:start",
+      { ...START_PAYLOAD, maxProtocolVersion: 4 },
+      mock(() => {})
+    )
+    const emit = socket.emit.bind(socket)
+    socket.emit = (event, payload, callback) => {
+      emit(event, payload, callback)
+      const { operationId } = (payload ?? {}) as { operationId?: string }
+      callback?.({ operationId, status: "locked" })
+    }
+    for (const text of ["one", "two", "three", "four"]) upstream.fireDelta({ text, isFinal: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const beforeStop = polishTranscript.mock.calls.length
+    await socket.trigger(
+      "voice:stop",
+      { mode: "format" },
+      mock(() => {})
+    )
+
+    expect({ beforeStop: beforeStop > 0, atStop: polishTranscript.mock.calls.length - beforeStop }).toEqual({
+      beforeStop: true,
+      atStop: 0,
+    })
+  })
+
   it("drains the in-flight polish before emitting the upstream error so the polished swap reaches the client first", async () => {
     let resolvePolish: (() => void) | null = null
     const { socket, upstream } = setup({
