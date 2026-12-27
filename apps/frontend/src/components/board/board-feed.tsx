@@ -30,7 +30,7 @@ import { useBoardStreamSubscriptions } from "@/hooks/use-board-stream-subscripti
 import { useWorkspaceConversations, useBoardExclusions } from "@/hooks/use-conversations"
 import { useBoardHiddenConversations, useBoardMutedStreamIds } from "@/stores/board-exclusions-store"
 import { useBoardArrivals } from "@/hooks/use-board-arrivals"
-import { useBoardGapFill } from "@/hooks/use-board-gap-fill"
+import { useBoardPaging } from "@/hooks/use-board-paging"
 import { useKeepBoardPlace } from "@/hooks/use-board-place"
 import { useBoardPostsReady } from "@/hooks/use-board-posts-ready"
 import { useBoardRevealLatch } from "@/hooks/use-board-reveal-latch"
@@ -51,6 +51,7 @@ import { BoardCard, BoardCardSkeleton } from "@/components/board/board-card"
 import {
   BoardFeedList,
   BUFFER_SIZE_PX,
+  readActivityAhead,
   readBoardPlace,
   readCardsOnScreen,
   type FeedRowPlace,
@@ -136,7 +137,7 @@ function groupByRecency(
 type FeedRow =
   | { kind: "header"; key: string; label: string }
   | { kind: "card"; key: string; post: BoardViewPost }
-  | { kind: "load-more"; key: string }
+  | { kind: "older"; key: string }
 
 function useCanonicalIds<T extends string>(ids: readonly T[]): { key: string; ids: T[] } {
   const key = [...ids].sort().join(",")
@@ -370,7 +371,6 @@ export function BoardFeed({
   )
   const viewKey = boardViewKey(surface, selection)
   const leftAt = useMemo(() => loadBoardPlace(workspaceId, viewKey), [workspaceId, viewKey])
-  useBoardGapFill(conversations, viewKey, leftAt && Math.min(...leftAt.cards.map(({ placedMs }) => placedMs)))
   const viewerId = useWorkspaceUserId(workspaceId)
   const draftsReady = useBoardDraftsReady(workspaceId)
   const membersKnown = (!unreadOnly || unreadStreamIds !== null) && (!draftsOnly || draftsReady)
@@ -389,12 +389,13 @@ export function BoardFeed({
     see,
     dismissUnseen,
     isLoading: viewLoading,
-    hasRawPosts,
+    rawIds,
     removedIds,
     removedSuccessorById,
     draftResolvedIds,
   } = useStableBoardView(workspaceId, filter, exclusions, seed, { place: leftAt, viewerId, membersKnown })
-  const seedPending = !hasRawPosts && (data?.pages.some((page) => page.posts.length > 0) ?? false) && posts.length === 0
+  const seedPending =
+    rawIds.size === 0 && (data?.pages.some((page) => page.posts.length > 0) ?? false) && posts.length === 0
   const waitingPosts = useMemo(() => arrivals.map((arrival) => arrival.post), [arrivals])
   useBoardStreamSubscriptions(useMemo(() => [...posts, ...waitingPosts], [posts, waitingPosts]))
   const firstPosts = useMemo(() => {
@@ -496,13 +497,10 @@ export function BoardFeed({
     [streams, users, dmPeers, streamById, dmPeerByStreamId]
   )
 
-  let loadMoreLabel = "Load more"
-  if (isFetchingNextPage) loadMoreLabel = "Loading…"
-  else if (isFetchNextPageError) loadMoreLabel = "Retry"
-
   const showFeed = posts.length > 0 && revealReady
-  const [rowShown, setRowShown] = useState(false)
-  const markRowShown = useCallback(() => setRowShown(true), [])
+  const [rowShownIn, setRowShownIn] = useState<string | null>(null)
+  const rowShown = rowShownIn === viewKey
+  const markRowShown = useCallback(() => setRowShownIn(viewKey), [viewKey])
   const feedRows = useMemo<FeedRow[]>(() => {
     if (!showFeed) return []
     const rows: FeedRow[] = []
@@ -510,7 +508,7 @@ export function BoardFeed({
       rows.push({ kind: "header", key: `h:${section.label}`, label: section.label })
       for (const post of section.posts) rows.push({ kind: "card", key: post.conversation.id, post })
     }
-    if (hasNextPage) rows.push({ kind: "load-more", key: "load-more" })
+    if (hasNextPage) rows.push({ kind: "older", key: "older" })
     return rows
   }, [showFeed, sections, hasNextPage])
 
@@ -555,19 +553,23 @@ export function BoardFeed({
             </h2>
           )
         }
-        if (row.kind === "load-more") {
+        if (row.kind === "older") {
           return (
-            <div key={row.key} className="mt-1 flex flex-col items-center gap-1 pb-3">
-              {isFetchNextPageError && <p className="text-xs text-destructive">Couldn't load more.</p>}
-              <Button
-                size="lg"
-                variant="ghost"
-                onClick={() => fetchNextPage()}
-                disabled={isFetchingNextPage}
-                className="px-6"
-              >
-                {loadMoreLabel}
-              </Button>
+            <div
+              key={row.key}
+              className="flex h-12 items-center justify-center gap-2 pb-3 text-xs text-muted-foreground"
+              role="status"
+            >
+              {isFetchNextPageError ? (
+                <>
+                  <span className="text-destructive">Couldn't load more.</span>
+                  <Button size="sm" variant="ghost" onClick={() => fetchNextPage()}>
+                    Retry
+                  </Button>
+                </>
+              ) : (
+                "Loading older conversations…"
+              )}
             </div>
           )
         }
@@ -615,9 +617,7 @@ export function BoardFeed({
       removedSuccessorById,
       draftResolvedIds,
       isFetchNextPageError,
-      isFetchingNextPage,
       fetchNextPage,
-      loadMoreLabel,
       workspaceId,
       unreadOnly,
       clearUnreadCard,
@@ -647,6 +647,22 @@ export function BoardFeed({
     active: showFeed && pendingLanding === null,
     scrollerRef,
     readCardsOnScreen: readOnScreen,
+  })
+
+  const readAheadMs = useCallback(
+    () =>
+      rowShown && !pendingLanding
+        ? readActivityAhead(listRef.current, scrollerRef.current, rowPlaces, activityById)
+        : Infinity,
+    [rowShown, pendingLanding, rowPlaces, activityById]
+  )
+  useBoardPaging({
+    pages: conversations,
+    cachedIds: rawIds,
+    view: viewKey,
+    placeMs: leftAt ? Math.min(...leftAt.cards.map(({ placedMs }) => placedMs)) : Infinity,
+    scrollerRef,
+    readAheadMs,
   })
 
   const readPlace = useCallback((): BoardPlace | null => {

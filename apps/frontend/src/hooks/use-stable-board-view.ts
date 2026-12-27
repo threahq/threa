@@ -322,7 +322,7 @@ export interface StableBoardView {
   see: (ids: Iterable<string>) => void
   dismissUnseen: () => void
   isLoading: boolean
-  hasRawPosts: boolean
+  rawIds: ReadonlySet<string>
   removedIds: ReadonlySet<string>
   removedSuccessorById: ReadonlyMap<string, RemovedSuccessor | null>
   draftResolvedIds: ReadonlySet<string>
@@ -490,9 +490,9 @@ export function useStableBoardView(
 
   const settledMs = useMemo(() => Math.max(newestMs, ...settledById.values()), [newestMs, settledById])
 
+  const rawIds = useMemo<ReadonlySet<string>>(() => new Set(rawLive?.map(postId)), [rawLive])
   const { posts, removedIds, removedSuccessorById, draftResolvedIds } = useMemo(() => {
     const liveById = new Map((live ?? []).map((post) => [postId(post), post]))
-    const rawIds = rawLive ? new Set(rawLive.map(postId)) : null
     const out: CachedBoardPost[] = []
     const removed = new Set<string>()
     const gone = new Set<string>()
@@ -506,7 +506,7 @@ export function useStableBoardView(
         draftResolved.add(id)
         removed.add(id)
       }
-      if (rawIds !== null && !rawIds.has(id)) {
+      if (rawLive && !rawIds.has(id)) {
         gone.add(id)
         removed.add(id)
       }
@@ -538,7 +538,7 @@ export function useStableBoardView(
       removedSuccessorById: successorById as ReadonlyMap<string, RemovedSuccessor | null>,
       draftResolvedIds: draftResolved as ReadonlySet<string>,
     }
-  }, [order, live, rawLive, unread, drafts, isExcluded])
+  }, [order, live, rawLive, rawIds, unread, drafts, isExcluded])
 
   return {
     posts,
@@ -555,7 +555,7 @@ export function useStableBoardView(
     see,
     dismissUnseen,
     isLoading: live === undefined || holding,
-    hasRawPosts: (rawLive?.length ?? 0) > 0,
+    rawIds,
     removedIds,
     removedSuccessorById,
     draftResolvedIds,

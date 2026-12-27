@@ -25,6 +25,7 @@ export interface BoardFeedListProps {
 export const BUFFER_SIZE_PX = 800
 const CARD_GAP_PX = 12
 const LANDING_LIMIT_FRAMES = 120
+const SCREENS_AHEAD = 2
 
 const RowShownContext = createContext<(() => void) | undefined>(undefined)
 
@@ -75,6 +76,22 @@ export function readBoardPlace(
       : []
   )
   return [...cards.filter(({ offsetPx }) => offsetPx > -1), ...cards.filter(({ offsetPx }) => offsetPx <= -1)]
+}
+
+export function readActivityAhead(
+  list: VirtualizerHandle | null,
+  scroller: HTMLElement | null,
+  rows: readonly FeedRowPlace[],
+  activityById: ReadonlyMap<string, number>
+): number {
+  if (!list || !scroller || rows.length === 0) return Infinity
+  const ahead = scroller.scrollTop + (1 + SCREENS_AHEAD) * scroller.clientHeight
+  if (ahead >= list.scrollSize) return -Infinity
+  return (
+    rows
+      .slice(list.findItemIndex(ahead))
+      .reduce<number | undefined>((ms, { key }) => ms ?? activityById.get(key), undefined) ?? -Infinity
+  )
 }
 
 function landOn(list: VirtualizerHandle, scroller: HTMLElement, index: number, offsetPx: number): boolean {

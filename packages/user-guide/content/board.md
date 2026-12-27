@@ -20,7 +20,13 @@ Cards are grouped under Today, Yesterday, Earlier this week, This month and Olde
 - The **Conversation actions** menu has **Rename topic…** (a scratchpad's own conversation shows **Rename scratchpad…**), **Regenerate title** when the title was set by hand or predates automatic titles, **Mark resolved** or **Reopen**, **Copy link**, **Split with AI…**, **Open an aside** where the stream allows one, and **Hide from board**. Split is not offered for scratchpads.
 - The reply box ("Write a reply…") files your message into that conversation.
 
-When new activity arrives while you are reading, a floating pill such as "3 updates" appears at the top. Click it to bring the new activity in. The round **New post** button at the bottom right opens a composer where you pick the stream to post in, or start a new scratchpad.
+New activity joins above the card you are reading, and that card stays where it is on your screen. A button such as "3 new" appears at the top while there is something new further up. Click it to go there, or scroll up yourself; the number goes down as the cards come into view. A card that gets a new message while it is on your screen stays put and shows the message.
+
+The board remembers your place. When you open a stream, switch to **Timeline** or restart Threa and then come back, you land on the card you were reading, with everything that arrived meanwhile above it. Each lens, view and set of filters has its own place, and so does each stream's Board view. If the card has moved up because of new activity, or is gone, you land on the one next to it.
+
+Older conversations load by themselves as you scroll down. If they can't be loaded, choose **Retry** at the end of the feed.
+
+The round **New post** button at the bottom right opens a composer where you pick the stream to post in, or start a new scratchpad.
 
 ## Lenses
 

@@ -346,6 +346,34 @@ describe("BoardPage", () => {
     expect(screen.queryByText("Nothing on the board yet")).toBeNull()
   })
 
+  it("should load older cards by itself, and after a failure only when asked to", async () => {
+    const user = userEvent.setup()
+    vi.mocked(boardFeedListModule.BoardFeedList).mockImplementation(({ listRef, onRowShown, children }) => {
+      useLayoutEffect(() => {
+        listRef.current = {
+          scrollSize: 0,
+          findItemIndex: () => 0,
+          getItemOffset: () => 0,
+          getItemSize: () => 0,
+        } as unknown as VirtualizerHandle
+        onRowShown?.()
+      }, [listRef, onRowShown])
+      return createElement(Fragment, null, children)
+    })
+    const { listByWorkspace } = mountBoard([makePost()], { nextCursor: "older" })
+    listByWorkspace.mockRejectedValueOnce(new Error("boom"))
+
+    expect(await screen.findByText("Couldn't load more.")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull()
+    expect(listByWorkspace).toHaveBeenCalledTimes(2)
+
+    listByWorkspace.mockResolvedValueOnce({ posts: [], nextCursor: null })
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(screen.queryByText("Couldn't load more.")).toBeNull())
+    expect(screen.queryByText("Loading older conversations…")).toBeNull()
+    expect(listByWorkspace).toHaveBeenCalledTimes(3)
+  })
+
   describe("when a reply lands on the second of two cards", () => {
     const ROW_PX = 300
 

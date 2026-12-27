@@ -465,7 +465,7 @@ describe("useStableBoardView — negative & label filters", () => {
     mockLive(feed(post("a", 300)))
     const { result } = renderHook(() => useStableBoardView("ws_1", labelsFilter("label_x", []), undefined, undefined))
     expect(result.current.posts).toEqual([])
-    expect(result.current.hasRawPosts).toBe(true)
+    expect(result.current.rawIds.size).toBeGreaterThan(0)
   })
 
   it("a label re-resolution (same selection) never resets the frozen view — the placed card is retained", () => {
@@ -648,7 +648,8 @@ describe("useStableBoardView seed gate", () => {
     const { result, rerender } = renderHook(({ seed }) => useStableBoardView("ws_1", ALL, undefined, seed), {
       initialProps: { seed: { settled: false, newest: { id: "conv_fresh", activityMs: 900 } } },
     })
-    expect(result.current).toMatchObject({ posts: [], isLoading: true, arrivals: [], hasRawPosts: true })
+    expect(result.current).toMatchObject({ posts: [], isLoading: true, arrivals: [] })
+    expect(result.current.rawIds.size).toBeGreaterThan(0)
 
     rerender({ seed: { settled: true, newest: { id: "conv_fresh", activityMs: 900 } } })
     expect(result.current.posts).toEqual([])
