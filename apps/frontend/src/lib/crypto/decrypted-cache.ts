@@ -73,9 +73,11 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
   function touch(key: string, entry: E): void {
     entries.delete(key)
     entries.set(key, entry)
-    if (lru !== undefined && entries.size > lru) {
-      const oldest = entries.keys().next().value
-      if (oldest !== undefined) entries.delete(oldest)
+    if (lru === undefined || entries.size <= lru) return
+    for (const candidate of entries.keys()) {
+      if (keyListeners?.has(candidate)) continue
+      entries.delete(candidate)
+      return
     }
   }
 

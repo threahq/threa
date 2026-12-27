@@ -54,6 +54,21 @@ describe("createDecryptedCache", () => {
   })
 })
 
+describe("lru eviction", () => {
+  it("should evict the oldest unsubscribed entry and keep rows on screen when the cache overflows", () => {
+    const cache = makeCache({ lru: 2 })
+    cache.prime("visible", { status: "decrypted", value: "on screen" })
+    cache.subscribe("visible", () => {})
+    cache.prime("scrolled-away", { status: "decrypted", value: "old" })
+
+    cache.prime("search-hit", { status: "decrypted", value: "new" })
+
+    expect(cache.peek("visible")).toEqual({ status: "decrypted", value: "on screen" })
+    expect(cache.peek("scrolled-away")).toBeUndefined()
+    expect(cache.peek("search-hit")).toEqual({ status: "decrypted", value: "new" })
+  })
+})
+
 describe("subscribeMany", () => {
   it("should notify once per microtask when several subscribed keys change together", async () => {
     const cache = makeCache()

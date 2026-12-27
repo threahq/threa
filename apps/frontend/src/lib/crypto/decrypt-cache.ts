@@ -16,7 +16,7 @@ export interface DecryptCacheEntry {
 
 const cache = createDecryptedCache<DecryptCacheEntry>({
   subscription: "per-key",
-  lru: 500,
+  lru: 5_000,
   retryFailed: false,
   pending: () => ({ status: "pending", value: null }),
   skipPrime: (existing) => existing?.status === "decrypted",

@@ -67,10 +67,10 @@ describe("decrypt-cache", () => {
       contentMarkdown: `m${counter++}`,
       contentJson: { type: "doc", content: [] },
     }))
-    for (let i = 0; i < 501; i++) {
+    for (let i = 0; i < 5_001; i++) {
       await requestDecryption(`evt_${i}`, { contentMarkdown: "ph", envelope: {}, sealedFor: null }, STUB_OPTS)
     }
     expect(getCachedDecryption("evt_0")).toBeUndefined()
-    expect(getCachedDecryption("evt_500")?.status).toBe("decrypted")
+    expect(getCachedDecryption("evt_5000")?.status).toBe("decrypted")
   })
 })
