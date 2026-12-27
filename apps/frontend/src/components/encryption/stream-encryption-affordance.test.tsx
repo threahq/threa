@@ -44,11 +44,12 @@ afterEach(() => {
 
 function renderWithProvider(workspaceId: string, ui: React.ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const rendered = render(
     <QueryClientProvider client={queryClient}>
       <E2eUnlockProvider workspaceId={workspaceId}>{ui}</E2eUnlockProvider>
     </QueryClientProvider>
   )
+  return { ...rendered, queryClient }
 }
 
 const STREAM_ID = "stream_test"
@@ -241,6 +242,55 @@ describe("actor wrap revive (live actor key missing its wrap)", () => {
     const [, reviveStreamId, input] = reviveSpy.mock.calls[0]!
     expect(reviveStreamId).toBe(ROOT_ID)
     expect(input.wraps.map((w) => w.recipientKeyId)).toEqual(["eik_fresh"])
+  })
+
+  it("should re-wrap to an actor key that rotated while the tab was open when the wraps query refetches", async () => {
+    const ws = freshWorkspaceId()
+    await setupNewKey(ws, USER_ID, { passphrase: "pp-correct-horse", stayUnlocked: false, kdfParams: FAST_KDF_PARAMS })
+    await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
+    const session = getE2eSessionState(ws, USER_ID)
+
+    const ssk = generateStreamKey()
+    const eik = await generateUIK()
+    const ownerWrap = await wrapStreamKey({
+      key: ssk,
+      recipientPublicKey: session.publicKey!,
+      aad: buildWrapAad({ streamId: STREAM_ID, keyGeneration: 0, recipientKeyId: session.keyId! }),
+    })
+    const base = {
+      currentKeyGeneration: 0,
+      wraps: [
+        {
+          keyGeneration: 0,
+          recipientKeyId: session.keyId!,
+          recipientKind: "user" as const,
+          wrapEnc: bytesToBase64(ownerWrap.enc),
+          wrapCt: bytesToBase64(ownerWrap.ct),
+        },
+      ],
+      ownerUserId: USER_ID,
+    }
+    const getSpy = vi
+      .spyOn(e2eKeyWrapsApi, "get")
+      .mockResolvedValueOnce({ ...base, liveActorRecipients: [] })
+      .mockResolvedValue({
+        ...base,
+        liveActorRecipients: [
+          { recipientKeyId: "eik_rotated", recipientKind: "enclave", publicKey: bytesToBase64(eik.publicKey) },
+        ],
+      })
+    const reviveSpy = vi.spyOn(e2eKeyWrapsApi, "reviveActorWraps").mockResolvedValue(undefined)
+
+    const { queryClient } = renderWithProvider(
+      ws,
+      <StreamHeaderEncryptionAction workspaceId={ws} encrypted streamId={STREAM_ID} />
+    )
+    await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(1))
+    await queryClient.refetchQueries()
+
+    await waitFor(() => expect(reviveSpy).toHaveBeenCalledTimes(1))
+    const [, , input] = reviveSpy.mock.calls[0]!
+    expect(input.wraps.map((w) => w.recipientKeyId)).toEqual(["eik_rotated"])
   })
 
   it("does not revive for a non-owner viewer", async () => {

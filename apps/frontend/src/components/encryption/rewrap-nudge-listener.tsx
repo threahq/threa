@@ -30,6 +30,7 @@ export function RewrapNudgeListener({ workspaceId }: { workspaceId: string }): n
         userId,
         ownerKeyId: session.keyId,
         ownerPrivateKey: session.privateKey,
+        refresh: true,
       })
         .then((result) => {
           if (result === "revived") {

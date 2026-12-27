@@ -66,6 +66,7 @@ describe("RewrapNudgeListener", () => {
       userId: OWNER_ID,
       ownerKeyId: "e2ek_owner",
       ownerPrivateKey: UNLOCKED_OWNER.privateKey,
+      refresh: true,
     })
   })
 
