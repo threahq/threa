@@ -19,13 +19,13 @@ function Pane() {
   )
 }
 
-function setup(paneBottom = LAYOUT_HEIGHT) {
+function setup({ paneTop = 0, paneBottom = LAYOUT_HEIGHT } = {}) {
   const viewport = Object.assign(new EventTarget(), { height: LAYOUT_HEIGHT, offsetTop: 0 })
   Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true })
   Object.defineProperty(window, "innerHeight", { value: LAYOUT_HEIGHT, configurable: true })
   render(<Pane />)
   const pane = screen.getByTestId("pane")
-  vi.spyOn(pane, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 390, paneBottom))
+  vi.spyOn(pane, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, paneTop, 390, paneBottom - paneTop))
   return {
     lift: () => pane.style.paddingBottom,
     keyboard: (height: number, offsetTop = 0) =>
@@ -56,10 +56,19 @@ describe("useKeyboardLift", () => {
   })
 
   it("should not lift where the app already shrank above the keyboard", () => {
-    const { lift, keyboard } = setup(500)
+    const { lift, keyboard } = setup({ paneBottom: 500 })
     act(() => screen.getByLabelText("inside").focus())
     keyboard(500)
     expect(lift()).toBe("")
+  })
+
+  it("should wait for iOS to pan a pane that sits wholly behind the keyboard into view", () => {
+    const { lift, keyboard } = setup({ paneTop: 450 })
+    act(() => screen.getByLabelText("inside").focus())
+    keyboard(400)
+    const behind = lift()
+    keyboard(400, 200)
+    expect({ behind, panned: lift() }).toEqual({ behind: "", panned: "200px" })
   })
 
   it("should not lift for a field outside the pane, or once focus leaves", () => {

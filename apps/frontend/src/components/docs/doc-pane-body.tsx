@@ -270,8 +270,8 @@ function DocEditor({
     editable: canWrite,
     onBlur,
     editorProps: {
-      scrollMargin: toolbarAtBottom ? SCROLL_FADE_PX : undefined,
-      scrollThreshold: toolbarAtBottom ? SCROLL_FADE_PX : undefined,
+      scrollMargin: toolbarAtBottom ? { top: 5, right: 5, bottom: SCROLL_FADE_PX, left: 5 } : undefined,
+      scrollThreshold: toolbarAtBottom ? { top: 0, right: 0, bottom: SCROLL_FADE_PX, left: 0 } : undefined,
       attributes: { class: EDITOR_SURFACE_CLASS, "aria-label": "Doc" },
       clipboardTextSerializer: serializeClipboardSlice,
       handlePaste: (view, event) => {
@@ -379,7 +379,7 @@ function DocEditor({
   const toolbar = canWrite && (
     <div
       className={cn(COLUMN_CLASS, "shrink-0", toolbarAtBottom && "relative py-1.5")}
-      {...keepEditorFocusProps(toolbarAtBottom)}
+      onMouseDown={keepEditorFocusProps(toolbarAtBottom).onMouseDown}
     >
       {toolbarAtBottom && (
         <div

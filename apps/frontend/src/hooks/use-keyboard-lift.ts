@@ -9,10 +9,9 @@ export function useKeyboardLift(ref: RefObject<HTMLElement | null>, enabled: boo
     let lifted = 0
     const measure = () => {
       const visibleBottom = (vv?.offsetTop ?? 0) + effectiveViewportHeight()
-      const covered =
-        isEditableFocused() && el.contains(document.activeElement)
-          ? Math.max(0, Math.round(el.getBoundingClientRect().bottom - visibleBottom))
-          : 0
+      const box = el.getBoundingClientRect()
+      const writingInView = isEditableFocused() && el.contains(document.activeElement) && box.top < visibleBottom
+      const covered = writingInView ? Math.max(0, Math.round(box.bottom - visibleBottom)) : 0
       if (covered === lifted) return
       lifted = covered
       el.style.paddingBottom = covered > 0 ? `${covered}px` : ""

@@ -510,7 +510,7 @@ test.describe("Doc pane", () => {
         await expect.poll(() => nearEdge(full.height)).toBe(true)
 
         await editor.tap()
-        for (let line = 1; line <= 14; line++) {
+        for (let line = 1; line <= 24; line++) {
           await page.keyboard.type(`Line ${line}`)
           await page.keyboard.press("Enter")
         }

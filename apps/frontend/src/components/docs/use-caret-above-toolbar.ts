@@ -20,7 +20,7 @@ export function useCaretAboveToolbar(
       const top = scroller.getBoundingClientRect().top
       const caret = editor.view.coordsAtPos(editor.state.selection.head)
       const wasVisible = caret.bottom > top && caret.top < top + shrunkFrom
-      const hidden = caret.bottom + SCROLL_FADE_PX - (top + height)
+      const hidden = Math.min(caret.bottom + SCROLL_FADE_PX - (top + height), caret.top - top)
       if (wasVisible && hidden > 0) scroller.scrollTop += hidden
     })
     observer.observe(scroller)
