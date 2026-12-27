@@ -77,9 +77,7 @@ class EnclaveSealingSink implements TraceStepSink<EnclaveOpenStep> {
     })
   }
 
-  async verify(): Promise<void> {
-    throw new Error("EnclaveSealingSink cannot record a guardian verdict; guarded tools must not run on this surface")
-  }
+  async verify(): Promise<void> {}
 
   async effects(): Promise<void> {
     throw new Error("EnclaveSealingSink cannot record tool effects; mutating tools must not run on this surface")

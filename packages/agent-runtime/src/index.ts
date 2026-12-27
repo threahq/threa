@@ -224,7 +224,9 @@ export { MAX_MESSAGE_CHARS, messageChars, truncateMessages } from "./runtime/tru
 
 export {
   protectToolOutputText,
+  renderToolOutput,
   screenWebToolOutput,
   untrustedToolOutputBody,
   type ToolOutputScreen,
 } from "./runtime/tool-trust-boundary"
+export { urlHasProvenance, type UrlProvenanceSources } from "./runtime/url-provenance"

@@ -1,3 +1,4 @@
+import type { ToolResultPart } from "ai"
 import type { AgentTool, InjectionScreenVerdict } from "./agent-tool"
 
 const SENSITIVE_PATTERNS: RegExp[] = [
@@ -37,6 +38,19 @@ export function protectToolOutputText(
   if (opts.injectionScreen === "unjudged") boundary.push(UNJUDGED_NOTE)
 
   return `${UNTRUSTED_OUTPUT_TITLE}\n${boundary.join("\n")}\n\n${redactSensitiveData(rawText)}`
+}
+
+export function renderToolOutput(output: ToolResultPart["output"]): string {
+  switch (output.type) {
+    case "text":
+    case "error-text":
+      return output.value
+    case "json":
+    case "error-json":
+      return JSON.stringify(output.value)
+    default:
+      return `[${output.type}]`
+  }
 }
 
 export function untrustedToolOutputBody(text: string): string {

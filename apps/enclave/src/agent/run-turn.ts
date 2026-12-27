@@ -54,7 +54,7 @@ import type { RawChatFn } from "../llm"
 import { mintMessageId } from "../ids"
 import { createEnclaveAI, type UsageAccumulator } from "./enclave-ai"
 import { EnclaveTraceObserver } from "./trace-observer"
-import { buildEnclaveTools } from "./tools"
+import { buildEnclaveTools, encryptedChatGuardian } from "./tools"
 import { decodeUtf8 } from "./attachment-tool"
 import { advanceNamingInstruction, evaluateNaming } from "./naming-evaluator"
 
@@ -232,6 +232,8 @@ export async function runEnclaveTurn(
 
   const digestCollector = new TurnDigestCollector()
 
+  const conversationMessages = messages.filter((message) => message.role === "user")
+
   const turnTools = buildEnclaveTools({
     ai,
     model,
@@ -242,6 +244,7 @@ export async function runEnclaveTurn(
     timezone: tools?.timezone,
     allowedCategories: request.allowedToolCategories,
     attachments: { refsById, ciphertextById },
+    conversationMessages,
   })
 
   const toolSections = buildToolPromptSections(turnTools)
@@ -261,6 +264,7 @@ export async function runEnclaveTurn(
     volatileSystemPrompt: volatileSystem,
     messages,
     tools: turnTools,
+    toolGuardian: encryptedChatGuardian,
     maxTokens: request.maxTokens,
     temperature: request.temperature,
     telemetry: { functionId: "enclave-turn" },
@@ -307,6 +311,7 @@ export async function runEnclaveTurn(
           pollNewMessages,
           onOpened: (message) => {
             namingInterjections.set(message.messageId, message.content)
+            conversationMessages.push({ role: "user", content: message.content })
             messageRefsById.set(message.messageId, { messageId: message.messageId, streamId: request.streamId })
           },
         })

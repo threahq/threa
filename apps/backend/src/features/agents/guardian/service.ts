@@ -1,7 +1,8 @@
-import type { ModelMessage, ToolResultPart } from "ai"
+import type { ModelMessage } from "ai"
 import {
   AISpendDeniedError,
   noulAnswer,
+  renderToolOutput,
   type AI,
   type CostContext,
   type DecisionsAvailability,
@@ -129,19 +130,6 @@ function renderMessage(message: ModelMessage): GuardianConversationEntry | null 
     role,
     ...(author ? { author: author.groups?.authorId } : {}),
     text: truncate(body, TOOL_GUARDIAN_MESSAGE_CHARS),
-  }
-}
-
-export function renderToolOutput(output: ToolResultPart["output"]): string {
-  switch (output.type) {
-    case "text":
-    case "error-text":
-      return output.value
-    case "json":
-    case "error-json":
-      return JSON.stringify(output.value)
-    default:
-      return `[${output.type}]`
   }
 }
 
