@@ -151,7 +151,7 @@ export async function unlockE2eKey(params: {
 }): Promise<UnlockResult> {
   if (!params.passphrase) throw new Error("threa: no passphrase given")
   const account = await accountForKey(params.client, params.workspaceId)
-  const key = (await params.client.get<{ data: ServerUserKey }>("/me/e2e-key")).data
+  const key = (await params.client.get<{ data: ServerUserKey }>("/me/e2e-key").catch(explainMissingPassphrase)).data
 
   const privateKey = await unlockUserKey({
     passphrase: params.passphrase,
@@ -184,6 +184,15 @@ export async function unlockE2eKey(params: {
   }
 }
 
+function explainMissingPassphrase(error: unknown): never {
+  if (error instanceof ThreaApiError && error.code === "E2E_PASSPHRASE_NOT_SET") {
+    throw new Error(
+      "threa: This workspace's encryption has no passphrase. Add one in Settings → Privacy & security to use the CLI."
+    )
+  }
+  throw error
+}
+
 export interface E2eKeyStatus {
   held: boolean
   /** The key this machine holds, when it holds one. */
@@ -207,6 +216,7 @@ export async function e2eKeyStatus(params: {
   const held = store.read(account)
   const serverKeyId = await params.client
     .get<{ data: ServerUserKey }>("/me/e2e-key")
+    .catch(explainMissingPassphrase)
     .then((response) => response.data.keyId)
     .catch((error: unknown) => {
       if (error instanceof ThreaApiError && error.status === 404) return undefined

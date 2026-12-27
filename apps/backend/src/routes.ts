@@ -933,6 +933,18 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("user_e2e_keys.revoke", "write"),
     userE2eKeys.revoke
   )
+  app.post(
+    "/api/workspaces/:workspaceId/users/me/e2e-key/slots",
+    ...authed,
+    audit("user_e2e_keys.add_slot", "write"),
+    userE2eKeys.addSlot
+  )
+  app.delete(
+    "/api/workspaces/:workspaceId/users/me/e2e-key/slots/:slotId",
+    ...authed,
+    audit("user_e2e_keys.remove_slot", "write"),
+    userE2eKeys.removeSlot
+  )
 
   app.get(
     "/api/workspaces/:workspaceId/enclave/active-keys",
@@ -2231,6 +2243,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     labelService,
     labelAssignmentService,
     accessLogService,
+    userE2eKeysService,
     pool,
     io: deps.io,
   })

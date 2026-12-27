@@ -84,9 +84,19 @@ async function setupSealedScratchpad(label: string) {
   const ownerPublicKeyB64 = bytesToBase64(await exportPublicKey(ownerKeyPair.publicKey))
   const setKey = await client.post<{ key: { keyId: string } }>(`/api/workspaces/${workspace.id}/users/me/e2e-key`, {
     publicKey: ownerPublicKeyB64,
-    encryptedPrivateBundle: bytesToBase64(new TextEncoder().encode("test-bundle")),
-    kdfSalt: bytesToBase64(crypto.getRandomValues(new Uint8Array(16))),
-    kdfParams: { algorithm: "argon2id", m: 65536, t: 3, p: 1, version: 19 },
+    slots: [
+      {
+        kind: "passphrase",
+        wrappedPrivate: bytesToBase64(new TextEncoder().encode("test-bundle")),
+        kdfSalt: bytesToBase64(crypto.getRandomValues(new Uint8Array(16))),
+        kdfParams: { algorithm: "argon2id", m: 65536, t: 3, p: 1, version: 19 },
+      },
+      {
+        kind: "recovery",
+        wrappedPrivate: bytesToBase64(new TextEncoder().encode("test-recovery")),
+        kdfSalt: bytesToBase64(crypto.getRandomValues(new Uint8Array(16))),
+      },
+    ],
   })
   expect(setKey.status).toBe(201)
   const ownerKeyId = setKey.data.key.keyId
@@ -454,9 +464,10 @@ describe("public API my encryption key", () => {
     const kdfParams = { algorithm: "argon2id", m: 65536, t: 3, p: 1, version: 19 }
     const setKey = await client.post<{ key: { keyId: string } }>(`/api/workspaces/${workspace.id}/users/me/e2e-key`, {
       publicKey,
-      encryptedPrivateBundle: bundle,
-      kdfSalt: salt,
-      kdfParams,
+      slots: [
+        { kind: "passphrase", wrappedPrivate: bundle, kdfSalt: salt, kdfParams },
+        { kind: "recovery", wrappedPrivate: bundle, kdfSalt: salt },
+      ],
     })
     expect(setKey.status).toBe(201)
 
