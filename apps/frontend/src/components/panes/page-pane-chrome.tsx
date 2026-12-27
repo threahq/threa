@@ -48,11 +48,12 @@ function useKeepsBack(): boolean {
 
 export function usePageHeaderFit(
   controlsWidth: number,
-  titleWidth = PANE_TITLE_MIN_WIDTH
+  titleWidth = PANE_TITLE_MIN_WIDTH,
+  hasBack = true
 ): { fits: boolean; tabbed: boolean; measureRefs: MeasureRefs } {
   const { section, splits } = usePanel()
   const tabbed = useHeaderTabbed()
-  const keepsBack = useKeepsBack()
+  const keepsBack = useKeepsBack() && hasBack
   const headerRef = useRef<HTMLElement>(null)
   const headerWidth = useElementWidth(headerRef)
   const leadingRef = useRef<HTMLDivElement>(null)
@@ -117,7 +118,9 @@ export function PagePaneHeader({
           <>
             {backLink}
             {icon}
-            {title !== undefined && <h1 className="truncate font-semibold">{title}</h1>}
+            {title !== undefined && (
+              <h1 className={cn("truncate font-semibold", titleAccessory && "shrink-0")}>{title}</h1>
+            )}
             {titleAccessory}
           </>
         ) : undefined

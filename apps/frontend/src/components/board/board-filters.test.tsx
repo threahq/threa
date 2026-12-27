@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { MemoryRouter, useLocation } from "react-router-dom"
+import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom"
 import { fireEvent, render, screen, userEvent, waitFor, within } from "@/test"
 import * as ConversationsHooks from "@/hooks/use-conversations"
 import * as WorkspaceStore from "@/stores/workspace-store"
 import * as BoardExclusions from "@/stores/board-exclusions-store"
 import * as InputMode from "@/hooks/use-input-mode"
-import { BoardFilterRow } from "./board-filter-row"
+import { BoardFilterControls, BoardFilterLine } from "./board-filters"
 
 const WS = "workspace_1"
 
@@ -58,14 +58,21 @@ function stub(opts: { inputMode?: "mouse" | "touch" } = {}) {
 
 function LocationProbe() {
   const loc = useLocation()
-  return <div data-testid="loc">{`${loc.pathname}${loc.search}`}</div>
+  const navigationType = useNavigationType()
+  return (
+    <>
+      <div data-testid="loc">{`${loc.pathname}${loc.search}`}</div>
+      <div data-testid="navigation">{navigationType}</div>
+    </>
+  )
 }
 
 function mountAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LocationProbe />
-      <BoardFilterRow workspaceId={WS} />
+      <BoardFilterControls workspaceId={WS} />
+      <BoardFilterLine workspaceId={WS} />
     </MemoryRouter>
   )
 }
@@ -82,38 +89,23 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-describe("BoardFilterRow", () => {
-  it("should switch between all and unread posts with the sidebar's unread-stream count", async () => {
-    const user = userEvent.setup()
-    stub()
-    mountAt(`/w/${WS}/board?lens=all`)
-
-    await user.click(screen.getByRole("button", { name: "all posts" }))
-    const unread = await screen.findByRole("menuitem", { name: /Unread/ })
-    expect(unread).toHaveTextContent("Unread2")
-    expect(unread).toHaveAttribute("href", `/w/${WS}/board?lens=all&unread=true`)
-
-    await user.click(unread)
-    expect(params().get("unread")).toBe("true")
-
-    await user.click(screen.getByRole("button", { name: "unread" }))
-    expect(await screen.findByRole("menuitem", { name: /Unread/ })).toHaveAttribute("aria-current", "true")
-    await user.click(screen.getByRole("menuitem", { name: "All posts" }))
-    expect(screen.getByTestId("loc")).toHaveTextContent(`/w/${WS}/board?lens=all`)
-  })
-
-  it("should switch to your conversations and back while keeping the filters", async () => {
+describe("Board filters", () => {
+  it("should toggle unread in the URL and carry the sidebar's unread-stream count", async () => {
     const user = userEvent.setup()
     stub()
     mountAt(`/w/${WS}/board?lens=all&in=stream_1`)
 
-    await user.click(screen.getByRole("button", { name: "all conversations" }))
-    await user.click(await screen.findByRole("menuitem", { name: "Your conversations" }))
-    expect(screen.getByTestId("loc")).toHaveTextContent(`/w/${WS}/board?lens=mine&in=stream_1`)
+    const unread = screen.getByRole("button", { name: "Unread 2" })
+    expect(unread).toHaveAttribute("aria-pressed", "false")
 
-    await user.click(screen.getByRole("button", { name: "your conversations" }))
-    await user.click(await screen.findByRole("menuitem", { name: "All conversations" }))
-    expect(screen.getByTestId("loc")).toHaveTextContent(`/w/${WS}/board?lens=all&in=stream_1`)
+    await user.click(unread)
+    expect(Object.fromEntries(params())).toEqual({ lens: "all", in: "stream_1", unread: "true" })
+    expect(screen.getByTestId("navigation")).toHaveTextContent("REPLACE")
+    expect(unread).toHaveAttribute("aria-pressed", "true")
+
+    await user.click(unread)
+    expect(Object.fromEntries(params())).toEqual({ lens: "all", in: "stream_1" })
+    expect(unread).toHaveAttribute("aria-pressed", "false")
   })
 
   it("should write every Filter menu choice to its board URL param", async () => {
@@ -121,7 +113,7 @@ describe("BoardFilterRow", () => {
     const { mute, unmute } = stub()
     mountAt(`/w/${WS}/board?lens=all`)
 
-    await user.click(screen.getByRole("button", { name: "Filter: all streams" }))
+    await user.click(screen.getByRole("button", { name: "Filter" }))
     const menu = await screen.findByRole("dialog")
     expect(within(menu).getByRole("textbox", { name: "Find a stream to filter the board by" })).toHaveFocus()
     const streams = within(menu).getByRole("region", { name: "Streams" })
@@ -158,6 +150,20 @@ describe("BoardFilterRow", () => {
     expect(params().get("archived")).toBeNull()
   })
 
+  it("should keep keyboard focus in the open menu after Clear", async () => {
+    const user = userEvent.setup()
+    stub()
+    mountAt(`/w/${WS}/board?lens=all&in=stream_1`)
+
+    await user.click(screen.getByRole("button", { name: "Filter, 1 on" }))
+    const menu = await screen.findByRole("dialog")
+    within(menu).getByRole("link", { name: "Clear" }).focus()
+    await user.keyboard("{Enter}")
+
+    expect(Object.fromEntries(params())).toEqual({ lens: "all" })
+    expect(menu).toHaveFocus()
+  })
+
   it("should remove just one filter when its chip is removed", async () => {
     const user = userEvent.setup()
     stub()
@@ -167,28 +173,34 @@ describe("BoardFilterRow", () => {
     expect(screen.getByTestId("loc")).toHaveTextContent(`/w/${WS}/board?lens=all&label=label_a`)
   })
 
-  it("should clear every filter and only offer Clear when something is filtered", async () => {
+  it("should clear every filter from the line, back to everything", async () => {
     const user = userEvent.setup()
     stub()
-    const { unmount } = mountAt(`/w/${WS}/board?lens=all`)
-    expect(screen.queryByRole("link", { name: "Clear" })).toBeNull()
-    unmount()
-
     mountAt(`/w/${WS}/board?lens=mine&in=stream_1&not-label=label_b&unread=true&drafts=true&archived=true`)
-    await user.click(screen.getByRole("link", { name: "Clear" }))
+
+    const line = screen.getByRole("group", { name: "Board filters" })
+    await user.click(within(line).getByRole("link", { name: "Clear" }))
     expect(screen.getByTestId("loc")).toHaveTextContent(`/w/${WS}/board?lens=all`)
-    expect(screen.queryByRole("link", { name: "Clear" })).toBeNull()
   })
 
-  it("should open the Filter menu as a sheet with Done on touch", async () => {
+  it("should keep the touch sheet open through choices and Clear until Done", async () => {
     const user = userEvent.setup()
     stub({ inputMode: "touch" })
     mountAt(`/w/${WS}/board?lens=all`)
 
-    await user.click(screen.getByRole("button", { name: "Filter: all streams" }))
+    await user.click(screen.getByRole("button", { name: "Filter" }))
     const sheet = await screen.findByRole("dialog", { name: "Filter" })
+    expect(within(sheet).queryByRole("link", { name: "Clear" })).toBeNull()
     fireEvent.click(within(sheet).getByRole("button", { name: "#design" }))
-    expect(params().get("in")).toBe("stream_1")
+    fireEvent.click(within(sheet).getByRole("button", { name: "Archived" }))
+    expect(Object.fromEntries(params())).toEqual({ lens: "all", in: "stream_1", archived: "true" })
+    expect(screen.getByRole("button", { name: "Filter, 2 on", hidden: true })).toBeInTheDocument()
+
+    fireEvent.click(within(sheet).getByRole("link", { name: "Clear" }))
+    expect(Object.fromEntries(params())).toEqual({ lens: "all" })
+    expect(screen.getByTestId("navigation")).toHaveTextContent("REPLACE")
+    expect(within(sheet).queryByRole("link", { name: "Clear" })).toBeNull()
+    expect(sheet).toHaveAttribute("data-state", "open")
 
     fireEvent.click(within(sheet).getByRole("button", { name: "Done" }))
     await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"))

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import { Fragment, createElement } from "react"
 import * as boardFeedListModule from "@/components/board/board-feed-list"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
@@ -18,6 +18,7 @@ import * as userProfileModule from "@/components/user-profile"
 import * as contextsModule from "@/contexts"
 import * as queueDraftModule from "@/hooks/use-queue-draft-message"
 import * as boardViewsModule from "@/hooks/use-board-views"
+import * as elementWidthModule from "@/hooks/use-element-width"
 import * as boardExclusionsStoreModule from "@/stores/board-exclusions-store"
 import { notifyComposePosted } from "@/stores/board-flash-store"
 // eslint-disable-next-line no-restricted-imports -- test seeds IDB directly to drive the real rail read path
@@ -281,15 +282,53 @@ describe("BoardPage", () => {
     expect(screen.getByText("Older lead four.")).toBeTruthy()
   })
 
-  it("should offer the view switcher and filter row on the page itself", async () => {
+  it("should list hand-picked filters under the header", async () => {
     mountBoard([], { entry: `/w/${WORKSPACE_ID}/board?lens=mine&in=stream_9`, boardViews: [makeBoardView()] })
 
     expect(await screen.findByRole("button", { name: "Board view: Custom" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "all posts" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "your conversations" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Filter: 1 filter" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Remove Unknown stream from the board scope" })).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Clear" }).getAttribute("href")).toBe(`/w/${WORKSPACE_ID}/board?lens=all`)
+    const line = within(screen.getByRole("group", { name: "Board filters" }))
+    expect(line.getByRole("button", { name: "Remove Unknown stream from the board scope" })).toBeTruthy()
+    expect(line.getByRole("link", { name: "Clear" }).getAttribute("href")).toBe(`/w/${WORKSPACE_ID}/board?lens=all`)
+  })
+
+  it("should not repeat a saved view's filters under the header", async () => {
+    mountBoard([], { entry: `/w/${WORKSPACE_ID}/board?lens=mine&is=channel`, boardViews: [makeBoardView()] })
+
+    expect(await screen.findByRole("button", { name: "Board view: Channels, mine" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Filter, 1 on" })).toBeTruthy()
+    expect(screen.queryByRole("group", { name: "Board filters" })).toBeNull()
+  })
+
+  it("should hold the filter line back until the saved views have loaded", async () => {
+    vi.spyOn(boardViewsModule, "useBoardViews").mockReturnValue({
+      data: undefined,
+      isFetched: false,
+      isPaused: false,
+    } as never)
+    mountBoard([], { entry: `/w/${WORKSPACE_ID}/board?lens=mine&is=channel` })
+
+    expect(await screen.findByRole("button", { name: "Filter, 1 on" })).toBeTruthy()
+    expect(screen.queryByRole("group", { name: "Board filters" })).toBeNull()
+  })
+
+  it.each([
+    ["offline", { isFetched: false, isPaused: true }],
+    ["after a failed load", { isFetched: true, isPaused: false }],
+  ])("should list hand-picked filters when saved views are unavailable %s", async (_state, query) => {
+    vi.spyOn(boardViewsModule, "useBoardViews").mockReturnValue({ data: undefined, ...query } as never)
+    mountBoard([], { entry: `/w/${WORKSPACE_ID}/board?lens=all&in=stream_9` })
+
+    expect(await screen.findByRole("group", { name: "Board filters" })).toBeTruthy()
+  })
+
+  it("should move the view menu and filters out of a header too narrow for them", async () => {
+    vi.spyOn(elementWidthModule, "useElementWidth").mockReturnValue(340)
+    mountBoard([], { entry: `/w/${WORKSPACE_ID}/board?lens=all` })
+
+    const filter = await screen.findByRole("button", { name: "Filter" })
+    const header = screen.getByRole("heading", { name: "Board" }).closest("header")
+    expect(header).not.toContainElement(filter)
+    expect(header).not.toContainElement(screen.getByRole("button", { name: "Board view: All" }))
   })
 
   it("shows an error state with a retry, not the empty state, when the fetch fails", async () => {
