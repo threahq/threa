@@ -508,9 +508,9 @@ export function BoardFeed({
       rows.push({ kind: "header", key: `h:${section.label}`, label: section.label })
       for (const post of section.posts) rows.push({ kind: "card", key: post.conversation.id, post })
     }
-    if (hasNextPage) rows.push({ kind: "older", key: "older" })
+    if (showFeed) rows.push({ kind: "older", key: "older" })
     return rows
-  }, [showFeed, sections, hasNextPage])
+  }, [showFeed, sections])
 
   const offersStrip = renderStrip !== undefined
   const stripRows = useMemo<FeedStripRow[] | null>(() => {
@@ -563,6 +563,12 @@ export function BoardFeed({
     readAheadMs,
   })
 
+  let olderState: "none" | "loading" | "failed" | "stopped" = "none"
+  if (hasNextPage) {
+    olderState = "loading"
+    if (isFetchNextPageError && !isFetchingNextPage) olderState = "failed"
+    else if (pagingStopped) olderState = "stopped"
+  }
   const renderedRows = useMemo<ReactNode[]>(
     () =>
       feedRows.map((row) => {
@@ -584,7 +590,7 @@ export function BoardFeed({
               className="flex h-12 items-center justify-center gap-2 pb-3 text-xs text-muted-foreground"
               role="status"
             >
-              {isFetchNextPageError && (
+              {olderState === "failed" && (
                 <>
                   <span className="text-destructive">Couldn't load more.</span>
                   <Button size="sm" variant="ghost" onClick={() => fetchNextPage()}>
@@ -592,12 +598,12 @@ export function BoardFeed({
                   </Button>
                 </>
               )}
-              {pagingStopped && (
+              {olderState === "stopped" && (
                 <Button size="sm" variant="ghost" onClick={resumePaging}>
                   Load more
                 </Button>
               )}
-              {!isFetchNextPageError && !pagingStopped && "Loading older conversations…"}
+              {olderState === "loading" && "Loading older conversations…"}
             </div>
           )
         }
@@ -644,9 +650,8 @@ export function BoardFeed({
       removedIds,
       removedSuccessorById,
       draftResolvedIds,
-      isFetchNextPageError,
+      olderState,
       fetchNextPage,
-      pagingStopped,
       resumePaging,
       workspaceId,
       unreadOnly,

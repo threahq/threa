@@ -1,10 +1,10 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ComposeIcon } from "@/components/icons"
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { usePreferencesOptional } from "@/contexts"
 import { useNewMessage } from "@/components/composer/use-new-message"
 import { BoardFeed, type BoardFeedHandle } from "@/components/board/board-feed"
-import { registerComposeOnPosted, setBoardFlash } from "@/stores/board-flash-store"
+import { registerComposeOnPosted, setBoardFlash, takePostedWhileAway } from "@/stores/board-flash-store"
 import { boardHomeHref } from "@/components/board/board-saved-views"
 import { BoardHeader } from "@/components/board/board-header"
 import { useBoardViews } from "@/hooks/use-board-views"
@@ -105,8 +105,13 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
     []
   )
 
+  const currentViewSurfacesOwnPost = !narrowsBoardFeed(selection)
+  useState(() => {
+    if (takePostedWhileAway() && currentViewSurfacesOwnPost) {
+      clearBoardPlace(workspaceId, boardViewKey("page", selection))
+    }
+  })
   const handlePosted = (conversationId?: string) => {
-    const currentViewSurfacesOwnPost = !narrowsBoardFeed(selection)
     if (currentViewSurfacesOwnPost) {
       feedRef.current?.scrollToTop()
     } else {
