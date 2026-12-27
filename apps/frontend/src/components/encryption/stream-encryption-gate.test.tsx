@@ -3,28 +3,15 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import * as useWorkspacesModule from "@/hooks/use-workspaces"
-import { e2eKeysApi } from "@/api/e2e-keys"
-import { DEFAULT_KDF_PARAMS } from "@/lib/crypto/passphrase"
+import { FAST_KDF_PARAMS, installFakeE2eKeyServer } from "@/test/fake-e2e-keys"
 import { lock, resetE2eSessionStoreCache, setupNewKey } from "@/stores/e2e-session-store"
 import { clearStreamKeyCache } from "@/lib/crypto/stream-key-cache"
 import { E2eUnlockProvider } from "./e2e-unlock-provider"
 import { StreamEncryptionGate } from "./stream-encryption-gate"
 
-const FAST_PARAMS = { ...DEFAULT_KDF_PARAMS, m: 8 * 1024, t: 1 }
 const USER_ID = "usr_test"
 const TIMELINE = "timeline-content"
 
-interface InMemoryServerKey {
-  keyId: string
-  publicKey: string
-  encryptedPrivateBundle: string
-  kdfSalt: string
-  kdfParams: typeof FAST_PARAMS
-  createdAt: string
-}
-
-let serverKey: InMemoryServerKey | null = null
-let keyCounter = 0
 let wsCounter = 0
 
 function freshWorkspaceId(): string {
@@ -32,21 +19,7 @@ function freshWorkspaceId(): string {
 }
 
 beforeEach(() => {
-  serverKey = null
-  keyCounter = 0
-  vi.spyOn(e2eKeysApi, "get").mockImplementation(async () => serverKey)
-  vi.spyOn(e2eKeysApi, "set").mockImplementation(async (_ws, input) => {
-    const rotated = serverKey !== null
-    serverKey = {
-      keyId: `e2ek_test_${++keyCounter}`,
-      publicKey: input.publicKey,
-      encryptedPrivateBundle: input.encryptedPrivateBundle,
-      kdfSalt: input.kdfSalt,
-      kdfParams: input.kdfParams as typeof FAST_PARAMS,
-      createdAt: new Date().toISOString(),
-    }
-    return { key: serverKey, rotated }
-  })
+  installFakeE2eKeyServer()
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue(USER_ID)
 })
 
@@ -72,7 +45,11 @@ function renderGate(workspaceId: string, encrypted: boolean) {
 describe("StreamEncryptionGate", () => {
   it("hides the timeline and shows an unlock page for a locked stream", async () => {
     const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "correct-horse-battery-staple", { params: FAST_PARAMS })
+    await setupNewKey(ws, USER_ID, {
+      passphrase: "correct-horse-battery-staple",
+      stayUnlocked: false,
+      kdfParams: FAST_KDF_PARAMS,
+    })
     await lock(ws, USER_ID)
 
     renderGate(ws, true)
@@ -93,7 +70,11 @@ describe("StreamEncryptionGate", () => {
 
   it("opens the unlock modal from the gate's Unlock button", async () => {
     const ws = freshWorkspaceId()
-    await setupNewKey(ws, USER_ID, "correct-horse-battery-staple", { params: FAST_PARAMS })
+    await setupNewKey(ws, USER_ID, {
+      passphrase: "correct-horse-battery-staple",
+      stayUnlocked: false,
+      kdfParams: FAST_KDF_PARAMS,
+    })
     await lock(ws, USER_ID)
 
     renderGate(ws, true)

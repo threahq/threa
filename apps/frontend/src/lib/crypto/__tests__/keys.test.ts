@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { generateUIK, unwrapPrivate, wrapPrivate } from "../keys"
+import { generateUIK, unwrapPrivate, wrapPrivate, WRONG_IDENTITY_KEY_MESSAGE } from "../keys"
 import { deriveKEK, generateSalt, DEFAULT_KDF_PARAMS } from "../passphrase"
 import { encryptPayload, decryptPayloadAsString } from "@threahq/crypto"
 
@@ -16,7 +16,7 @@ describe("UIK lifecycle", () => {
     expect(wrapped[0]).toBe(1)
 
     const kekAgain = await deriveKEK("correct-horse-battery-staple", salt, FAST_PARAMS)
-    const unwrapped = await unwrapPrivate(wrapped, kekAgain)
+    const unwrapped = await unwrapPrivate(wrapped, kekAgain, uik.publicKey)
 
     const { envelope } = await encryptPayload({
       payload: "secret",
@@ -37,7 +37,7 @@ describe("UIK lifecycle", () => {
     const wrapped = await wrapPrivate(uik.privateKey, kek)
 
     const wrongKek = await deriveKEK("wrong-passphrase", salt, FAST_PARAMS)
-    await expect(unwrapPrivate(wrapped, wrongKek)).rejects.toThrow()
+    await expect(unwrapPrivate(wrapped, wrongKek, uik.publicKey)).rejects.toThrow()
   })
 
   it("rejects a bundle with an unsupported version byte", async () => {
@@ -47,6 +47,14 @@ describe("UIK lifecycle", () => {
     const wrapped = await wrapPrivate(uik.privateKey, kek)
     const tampered = new Uint8Array(wrapped)
     tampered[0] = 99
-    await expect(unwrapPrivate(tampered, kek)).rejects.toThrow(/Unsupported private bundle version/)
+    await expect(unwrapPrivate(tampered, kek, uik.publicKey)).rejects.toThrow(/Unsupported private bundle version/)
+  })
+
+  it("should refuse a slot that unwraps a different identity key than the ring's public key", async () => {
+    const uik = await generateUIK()
+    const other = await generateUIK()
+    const kek = await deriveKEK("p", generateSalt(), FAST_PARAMS)
+    const wrapped = await wrapPrivate(other.privateKey, kek)
+    await expect(unwrapPrivate(wrapped, kek, uik.publicKey)).rejects.toThrow(WRONG_IDENTITY_KEY_MESSAGE)
   })
 })

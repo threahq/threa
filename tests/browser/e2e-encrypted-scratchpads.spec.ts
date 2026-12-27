@@ -1,7 +1,23 @@
-import { test, expect } from "@playwright/test"
+import { test, expect, type Page } from "@playwright/test"
 import { loginAndCreateWorkspace } from "./helpers"
 
 const PASSPHRASE = "correct horse battery staple"
+
+async function setUpWithPassphrase(page: Page): Promise<void> {
+  const setup = page.getByRole("dialog")
+  await expect(setup.getByText("Set up encrypted scratchpads")).toBeVisible({ timeout: 10_000 })
+  await setup.getByRole("button", { name: "Use a passphrase instead" }).click()
+  await setup.locator("#e2e-passphrase").fill(PASSPHRASE)
+  await setup.locator("#e2e-passphrase-confirm").fill(PASSPHRASE)
+  const trustDevice = setup.locator("#e2e-setup-trust-device")
+  if (await trustDevice.isChecked()) await trustDevice.uncheck()
+  await setup.getByRole("button", { name: "Continue" }).click()
+
+  await expect(setup.getByText("Save your recovery code")).toBeVisible({ timeout: 15_000 })
+  await setup.locator("#e2e-recovery-saved").check()
+  await setup.getByRole("button", { name: "Continue" }).click()
+  await expect(setup).toHaveCount(0)
+}
 
 test.describe("E2E encrypted scratchpads", () => {
   test("unlock gate, Encrypted pill, and encrypted rename", async ({ page }) => {
@@ -9,15 +25,7 @@ test.describe("E2E encrypted scratchpads", () => {
 
     await page.getByRole("button", { name: "New", exact: true }).click()
     await page.getByRole("menuitem", { name: /New Encrypted Scratchpad/i }).click()
-
-    const setup = page.getByRole("dialog")
-    await expect(setup.getByText("Set up encrypted scratchpads")).toBeVisible({ timeout: 10_000 })
-    await setup.locator("#e2e-passphrase").fill(PASSPHRASE)
-    await setup.locator("#e2e-passphrase-confirm").fill(PASSPHRASE)
-    await setup.locator("#e2e-acknowledged").check()
-    const trustDevice = setup.locator("#e2e-setup-trust-device")
-    if (await trustDevice.isChecked()) await trustDevice.uncheck()
-    await setup.getByRole("button", { name: "Enable encryption" }).click()
+    await setUpWithPassphrase(page)
 
     await expect(page.getByText("This scratchpad is encrypted")).toHaveCount(0)
     await expect(page.getByRole("button", { name: /End-to-end encrypted/i })).toBeVisible({ timeout: 15_000 })
@@ -39,7 +47,7 @@ test.describe("E2E encrypted scratchpads", () => {
       .click()
     const unlock = page.getByRole("dialog")
     await expect(unlock.getByText("Unlock encrypted scratchpads")).toBeVisible({ timeout: 10_000 })
-    await unlock.locator("input[type='password'], input[type='text']").first().fill(PASSPHRASE)
+    await unlock.locator("#e2e-unlock-passphrase").fill(PASSPHRASE)
     await unlock.getByRole("button", { name: /^Unlock$/ }).click()
     await expect(page.getByText("This scratchpad is encrypted")).toHaveCount(0, { timeout: 15_000 })
   })
@@ -49,14 +57,7 @@ test.describe("E2E encrypted scratchpads", () => {
 
     await page.getByRole("button", { name: "New", exact: true }).click()
     await page.getByRole("menuitem", { name: /New Encrypted Scratchpad/i }).click()
-    const setup = page.getByRole("dialog")
-    await expect(setup.getByText("Set up encrypted scratchpads")).toBeVisible({ timeout: 10_000 })
-    await setup.locator("#e2e-passphrase").fill(PASSPHRASE)
-    await setup.locator("#e2e-passphrase-confirm").fill(PASSPHRASE)
-    await setup.locator("#e2e-acknowledged").check()
-    const trustDevice = setup.locator("#e2e-setup-trust-device")
-    if (await trustDevice.isChecked()) await trustDevice.uncheck()
-    await setup.getByRole("button", { name: "Enable encryption" }).click()
+    await setUpWithPassphrase(page)
     await expect(page.getByRole("button", { name: /End-to-end encrypted/i })).toBeVisible({ timeout: 15_000 })
 
     const editor = page.locator("[contenteditable='true']")
@@ -90,14 +91,7 @@ test.describe("E2E encrypted scratchpads", () => {
 
     await page.getByRole("button", { name: "New", exact: true }).click()
     await page.getByRole("menuitem", { name: /New Encrypted Scratchpad/i }).click()
-    const setup = page.getByRole("dialog")
-    await expect(setup.getByText("Set up encrypted scratchpads")).toBeVisible({ timeout: 10_000 })
-    await setup.locator("#e2e-passphrase").fill(PASSPHRASE)
-    await setup.locator("#e2e-passphrase-confirm").fill(PASSPHRASE)
-    await setup.locator("#e2e-acknowledged").check()
-    const trustDevice = setup.locator("#e2e-setup-trust-device")
-    if (await trustDevice.isChecked()) await trustDevice.uncheck()
-    await setup.getByRole("button", { name: "Enable encryption" }).click()
+    await setUpWithPassphrase(page)
     await expect(page.getByRole("button", { name: /End-to-end encrypted/i })).toBeVisible({ timeout: 15_000 })
 
     const token = "VELVET-OTTER-SEARCHME"

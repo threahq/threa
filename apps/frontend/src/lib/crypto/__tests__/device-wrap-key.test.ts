@@ -9,7 +9,7 @@ describe("wrapPrivateKeyForDevice / unwrapPrivateKeyFromDevice", () => {
     const wrapped = await wrapPrivateKeyForDevice(uik.privateKey)
     expect(wrapped.deviceWrappedPrivate.length).toBeGreaterThan(0)
 
-    const recovered = await unwrapPrivateKeyFromDevice(wrapped)
+    const recovered = await unwrapPrivateKeyFromDevice(wrapped, uik.publicKey)
     const { envelope } = await encryptPayload({
       payload: "secret",
       recipients: [{ recipientKeyId: "e2ek_self", publicKey: uik.publicKey }],
@@ -31,6 +31,6 @@ describe("wrapPrivateKeyForDevice / unwrapPrivateKeyFromDevice", () => {
     const uik = await generateUIK()
     const wrapped = await wrapPrivateKeyForDevice(uik.privateKey)
     const tampered = { ...wrapped, deviceWrappedPrivate: "AAAA" + wrapped.deviceWrappedPrivate.slice(4) }
-    await expect(unwrapPrivateKeyFromDevice(tampered)).rejects.toThrow()
+    await expect(unwrapPrivateKeyFromDevice(tampered, uik.publicKey)).rejects.toThrow()
   })
 })
