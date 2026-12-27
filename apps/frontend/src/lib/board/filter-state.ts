@@ -35,6 +35,19 @@ export interface BoardFeedSelection extends BoardViewSelection {
   draftsOnly: boolean
 }
 
+export const UNFILTERED_BOARD: BoardFeedSelection = {
+  lens: DEFAULT_BOARD_LENS,
+  scopeStreamIds: [],
+  scopeStreamTypes: [],
+  scopeLabelIds: [],
+  excludeStreamIds: [],
+  excludeStreamTypes: [],
+  excludeLabelIds: [],
+  showArchived: false,
+  unreadOnly: false,
+  draftsOnly: false,
+}
+
 export function narrowsBoardFeed(selection: BoardFeedSelection): boolean {
   return hasBoardAxisFilters(selection) || selection.unreadOnly || selection.draftsOnly
 }

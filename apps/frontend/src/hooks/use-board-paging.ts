@@ -29,7 +29,10 @@ export function useBoardPaging({
   const lastPage = data?.pages.at(-1)?.posts ?? []
   const inCache = lastPage.length === 0 || lastPage.some((post) => cachedIds.has(post.conversation.id))
   useEffect(() => {
-    if (fetchedRef.current.view !== view) fetchedRef.current = { view, pages: 0 }
+    if (fetchedRef.current.view !== view) {
+      fetchedRef.current = { view, pages: 0 }
+      setStoppedView(null)
+    }
     const oldest = data?.pages.flatMap((page) => page.posts).at(-1)
     if (!oldest || !inCache || !hasNextPage || isFetching || isFetchNextPageError) return
     const oldestMs = Date.parse(oldest.conversation.lastActivityAt)

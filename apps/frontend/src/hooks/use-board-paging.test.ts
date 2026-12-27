@@ -36,21 +36,23 @@ function setup({ placeHours = -Infinity, aheadHours = 0 } = {}) {
     }) as unknown as Pages
   const placeMs = NEWEST - placeHours * HOUR
   const { rerender, result } = renderHook(
-    ({ pages, cached }) =>
+    ({ pages, cached, view }) =>
       useBoardPaging({
         pages,
         cachedIds: new Set(Array.from({ length: cached }, (_, page) => `page-${page + 1}`)),
-        view: "all",
+        view,
         placeMs,
         scrollerRef,
         readAheadMs,
       }),
-    { initialProps: { pages: pagesOf(1), cached: 1 } }
+    { initialProps: { pages: pagesOf(1), cached: 1, view: "all" } }
   )
   return {
     fetchNextPage,
     paging: () => result.current,
-    load: (count: number, state?: Partial<Pages>, cached = count) => rerender({ pages: pagesOf(count, state), cached }),
+    load: (count: number, state?: Partial<Pages>, cached = count) =>
+      rerender({ pages: pagesOf(count, state), cached, view: "all" }),
+    show: (view: string, count: number) => rerender({ pages: pagesOf(count), cached: count, view }),
     scrollTo: (hours: number) => {
       ahead.hours = hours
       act(() => void scroller.dispatchEvent(new Event("scroll")))
@@ -112,5 +114,14 @@ it("should stop after 20 pages, and say so, until the feed is used or asked to g
   expect(paging().stopped).toBe(true)
   act(() => paging().resume())
   expect(fetchNextPage).toHaveBeenCalledTimes(41)
+  expect(paging().stopped).toBe(false)
+})
+
+it("should go on by itself in a view opened again after it had stopped there", () => {
+  const { paging, show, load } = setup({ placeHours: 100 })
+  for (let count = 2; count <= 22; count++) load(count)
+  expect(paging().stopped).toBe(true)
+  show("mine", 1)
+  show("all", 22)
   expect(paging().stopped).toBe(false)
 })

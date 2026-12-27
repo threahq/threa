@@ -29,24 +29,11 @@ import { notifyComposePosted } from "@/stores/board-flash-store"
 import { db } from "@/db"
 import { resetConversationMessageSnapshots, seedConversationMessages } from "@/stores/conversation-messages-store"
 import { __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
-import { boardViewKey, type BoardFeedSelection } from "@/lib/board/filter-state"
+import { UNFILTERED_BOARD, boardViewKey } from "@/lib/board/filter-state"
 import { saveBoardPlace } from "@/lib/board/place-storage"
 import { boardReplyDraftKey, boardBranchReplyDraftKey, boardSubtopicDraftKey } from "@/lib/board/draft-keys"
 
 const WORKSPACE_ID = "ws_1"
-
-const EMPTY_SELECTION: BoardFeedSelection = {
-  lens: "all",
-  scopeStreamIds: [],
-  excludeStreamIds: [],
-  scopeStreamTypes: [],
-  excludeStreamTypes: [],
-  scopeLabelIds: [],
-  excludeLabelIds: [],
-  showArchived: false,
-  unreadOnly: false,
-  draftsOnly: false,
-}
 
 function makeConversation(overrides: Partial<ConversationWithStaleness> = {}): ConversationWithStaleness {
   const now = "2026-06-22T12:00:00.000Z"
@@ -360,6 +347,14 @@ describe("BoardPage", () => {
     expect(screen.queryByText("Nothing on the board yet")).toBeNull()
   })
 
+  it("should say it is empty when opened again after every conversation it had fetched is gone", async () => {
+    const { rerender, rerenderWith } = mountBoard([makePost({}, { contentMarkdown: "Last one." })])
+    await screen.findByText("Last one.")
+    rerender(<Fragment />)
+    rerenderWith([])
+    expect(await screen.findByText("Nothing on the board yet")).toBeInTheDocument()
+  })
+
   it("should load older cards by itself, and after a failure only when asked to", async () => {
     const user = userEvent.setup()
     vi.mocked(boardFeedListModule.BoardFeedList).mockImplementation(({ listRef, onRowShown, children }) => {
@@ -381,10 +376,14 @@ describe("BoardPage", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull()
     expect(listByWorkspace).toHaveBeenCalledTimes(2)
 
-    listByWorkspace.mockResolvedValueOnce({ posts: [], nextCursor: null })
+    let finishRetry!: (page: { posts: BoardPost[]; nextCursor: string | null }) => void
+    listByWorkspace.mockReturnValueOnce(new Promise((resolve) => (finishRetry = resolve)))
     await user.click(screen.getByRole("button", { name: "Retry" }))
-    await waitFor(() => expect(screen.queryByText("Couldn't load more.")).toBeNull())
-    expect(screen.queryByText("Loading older conversations…")).toBeNull()
+    expect(await screen.findByText("Loading older conversations…")).toBeInTheDocument()
+    expect(screen.queryByText("Couldn't load more.")).toBeNull()
+
+    act(() => finishRetry({ posts: [], nextCursor: null }))
+    await waitFor(() => expect(screen.queryByText("Loading older conversations…")).toBeNull())
     expect(listByWorkspace).toHaveBeenCalledTimes(3)
   })
 
@@ -466,7 +465,7 @@ describe("BoardPage", () => {
 describe("BoardFeed coming back to a remembered card", () => {
   it("should show an asked-for card instead of the remembered one while still landing", async () => {
     const activity = { asked: "2026-06-22T12:00:00.000Z", left: "2026-06-22T11:00:00.000Z" }
-    saveBoardPlace(WORKSPACE_ID, boardViewKey("page", EMPTY_SELECTION), {
+    saveBoardPlace(WORKSPACE_ID, boardViewKey("page", UNFILTERED_BOARD), {
       cards: [{ id: "conv_left", placedMs: Date.parse(activity.left), offsetPx: 40 }],
       settledMs: Date.parse(activity.asked),
       unseen: [],
@@ -501,7 +500,7 @@ describe("BoardFeed coming back to a remembered card", () => {
           { id: "m_left", contentMarkdown: "Remembered card." }
         ),
       ],
-      { page: <BoardFeed ref={feed} workspaceId={WORKSPACE_ID} selection={EMPTY_SELECTION} /> }
+      { page: <BoardFeed ref={feed} workspaceId={WORKSPACE_ID} selection={UNFILTERED_BOARD} /> }
     )
     await screen.findByText("Landing on conv_left of 4")
 
@@ -571,32 +570,19 @@ describe("BoardPage view rules", () => {
   })
 
   describe("when coming back to a remembered place", () => {
-    const comeBack = async (search: string, view: BoardFeedSelection) => {
+    it("should land there", async () => {
       const placedMs = Date.parse(makePost().conversation.lastActivityAt)
-      saveBoardPlace(WORKSPACE_ID, boardViewKey("page", view), {
+      saveBoardPlace(WORKSPACE_ID, boardViewKey("page", UNFILTERED_BOARD), {
         cards: [{ id: "conv_1", placedMs, offsetPx: 40 }],
         settledMs: placedMs,
         unseen: [],
         unseenDismissed: false,
       })
-      mountBoard([makePost({}, { contentMarkdown: "Left here." })], { entry: `/w/${WORKSPACE_ID}/board?${search}` })
+      mountBoard([makePost({}, { contentMarkdown: "Left here." })], {
+        entry: `/w/${WORKSPACE_ID}/board?lens=all`,
+      })
       await screen.findByText("Left here.")
-      return vi.mocked(boardFeedListModule.BoardFeedList).mock.lastCall?.[0].landing ?? null
-    }
-
-    it("should land there", async () => {
-      expect(await comeBack("lens=all", EMPTY_SELECTION)).toMatchObject({ id: "conv_1" })
-    })
-
-    it("should open at the top after a post of one's own was sent from elsewhere", async () => {
-      notifyComposePosted()
-      expect(await comeBack("lens=all", EMPTY_SELECTION)).toBeNull()
-    })
-
-    it("should still land there in a view that may leave the post out", async () => {
-      notifyComposePosted()
-      const scoped = { ...EMPTY_SELECTION, scopeStreamIds: ["stream_1"] }
-      expect(await comeBack("lens=all&in=stream_1", scoped)).toMatchObject({ id: "conv_1" })
+      expect(vi.mocked(boardFeedListModule.BoardFeedList).mock.lastCall?.[0].landing).toMatchObject({ id: "conv_1" })
     })
   })
 

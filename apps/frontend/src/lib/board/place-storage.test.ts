@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { accountStorageKey } from "@/lib/account-storage"
-import { clearBoardPlace, loadBoardPlace, saveBoardPlace, type BoardPlace } from "./place-storage"
+import { UNFILTERED_BOARD, boardViewKey } from "./filter-state"
+import { clearUnfilteredBoardPlaces, loadBoardPlace, saveBoardPlace, type BoardPlace } from "./place-storage"
 
 const place: BoardPlace = {
   cards: [{ id: "conv_1", placedMs: 500, offsetPx: 42 }],
@@ -18,10 +19,21 @@ describe("board place storage", () => {
     expect(loadBoardPlace("ws_1", "page|all")).toEqual(place)
     expect(loadBoardPlace("ws_1", "stream|all")).toEqual({ ...place, settledMs: 1 })
     expect(loadBoardPlace("ws_2", "page|all")).toBeNull()
+  })
 
-    clearBoardPlace("ws_1", "page|all")
-    expect(loadBoardPlace("ws_1", "page|all")).toBeNull()
-    expect(loadBoardPlace("ws_1", "stream|all")).not.toBeNull()
+  it("forgets the place in every unfiltered page view of one workspace, and no other", () => {
+    const all = boardViewKey("page", UNFILTERED_BOARD)
+    const mineArchived = boardViewKey("page", { ...UNFILTERED_BOARD, lens: "mine", showArchived: true })
+    const scoped = boardViewKey("page", { ...UNFILTERED_BOARD, scopeStreamIds: ["stream_1"] })
+    const stream = boardViewKey("stream", UNFILTERED_BOARD)
+    for (const view of [all, mineArchived, scoped, stream]) saveBoardPlace("ws_1", view, place)
+    saveBoardPlace("ws_2", all, place)
+
+    clearUnfilteredBoardPlaces("ws_1")
+
+    expect([all, mineArchived].map((view) => loadBoardPlace("ws_1", view))).toEqual([null, null])
+    expect([scoped, stream].map((view) => loadBoardPlace("ws_1", view))).toEqual([place, place])
+    expect(loadBoardPlace("ws_2", all)).toEqual(place)
   })
 
   it("bounds what one view may store", () => {

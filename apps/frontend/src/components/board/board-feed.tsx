@@ -331,8 +331,17 @@ export function BoardFeed({
     showArchived,
     limit: 50,
   })
-  const { data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } =
-    conversations
+  const {
+    data,
+    isLoading,
+    isError,
+    isFetchedAfterMount,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = conversations
 
   useBoardExclusions(workspaceId)
   const hidden = useBoardHiddenConversations(workspaceId)
@@ -355,7 +364,7 @@ export function BoardFeed({
     const timer = setTimeout(() => setSeedTimedOut(true), SEED_COMMIT_TIMEOUT_MS)
     return () => clearTimeout(timer)
   }, [workspaceId])
-  const newestSeedPost = data?.pages[0]?.posts[0]
+  const newestSeedPost = isFetchedAfterMount ? data?.pages[0]?.posts[0] : undefined
   const newestSeedId = newestSeedPost?.conversation.id ?? null
   const newestSeedActivityMs = newestSeedPost ? Date.parse(newestSeedPost.conversation.lastActivityAt) : null
   const seedSettled = !isLoading || timedOut
@@ -395,7 +404,10 @@ export function BoardFeed({
     draftResolvedIds,
   } = useStableBoardView(workspaceId, filter, exclusions, seed, { place: leftAt, viewerId, membersKnown })
   const seedPending =
-    rawIds.size === 0 && (data?.pages.some((page) => page.posts.length > 0) ?? false) && posts.length === 0
+    isFetchedAfterMount &&
+    rawIds.size === 0 &&
+    (data?.pages.some((page) => page.posts.length > 0) ?? false) &&
+    posts.length === 0
   const waitingPosts = useMemo(() => arrivals.map((arrival) => arrival.post), [arrivals])
   useBoardStreamSubscriptions(useMemo(() => [...posts, ...waitingPosts], [posts, waitingPosts]))
   const firstPosts = useMemo(() => {

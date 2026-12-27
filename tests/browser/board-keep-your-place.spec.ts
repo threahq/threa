@@ -149,12 +149,16 @@ for (const device of [
       await send(mate.page, workspaceId, streamId, "Newcomer two.")
       await send(mate.page, workspaceId, streamId, "A late reply.", oldest)
       await expect(count(2)).toBeVisible({ timeout: 20_000 })
+      for (let n = 3; n <= 8; n++) {
+        await send(mate.page, workspaceId, streamId, `Newcomer ${n}.`)
+        await expect(count(n)).toBeVisible({ timeout: 20_000 })
+      }
       expect(await topCardMoved(page)).toBeLessThanOrEqual(1)
 
-      await count(2).click()
-      await expect(count(2)).toBeHidden()
+      await count(8).click()
+      await expect(count(8)).toBeHidden()
       await expect.poll(() => scrollTop(page)).toBe(0)
-      await expect(board.getByText("A late reply.")).toBeInViewport()
+      await expect(board.getByText("Newcomer 8.")).toBeInViewport()
     })
 
     test("should come back to the card being read, with what arrived meanwhile above it", async ({ page, browser }) => {

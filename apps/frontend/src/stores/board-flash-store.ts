@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react"
 
 let flashConversationId: string | null = null
 let onPostedRef: ((conversationId?: string) => void) | undefined
-let postedWhileAway = false
 const listeners = new Set<() => void>()
 
 function emit(): void {
@@ -23,19 +22,11 @@ export function registerComposeOnPosted(onPosted: (conversationId?: string) => v
 }
 
 export function notifyComposePosted(conversationId?: string): void {
-  if (onPostedRef) onPostedRef(conversationId)
-  else postedWhileAway = true
-}
-
-export function takePostedWhileAway(): boolean {
-  const posted = postedWhileAway
-  postedWhileAway = false
-  return posted
+  onPostedRef?.(conversationId)
 }
 
 export function resetBoardFlashStoreCache(): void {
   onPostedRef = undefined
-  postedWhileAway = false
   if (flashConversationId === null) return
   flashConversationId = null
   emit()

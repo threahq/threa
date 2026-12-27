@@ -1,3 +1,5 @@
+import { BOARD_LENSES } from "@threahq/types"
+import { UNFILTERED_BOARD, boardViewKey } from "@/lib/board/filter-state"
 import { createPlaceStore } from "@/lib/place-storage"
 
 const MAX_CARDS = 10
@@ -46,4 +48,11 @@ export function saveBoardPlace(workspaceId: string, view: string, place: BoardPl
 }
 
 export const loadBoardPlace = places.load
-export const clearBoardPlace = places.clear
+
+export function clearUnfilteredBoardPlaces(workspaceId: string): void {
+  for (const lens of BOARD_LENSES) {
+    for (const showArchived of [false, true]) {
+      places.clear(workspaceId, boardViewKey("page", { ...UNFILTERED_BOARD, lens, showArchived }))
+    }
+  }
+}
