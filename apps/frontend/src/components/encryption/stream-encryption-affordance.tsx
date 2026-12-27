@@ -183,6 +183,9 @@ function StreamHeaderRepairAction({ workspaceId, streamId }: { workspaceId: stri
   )
 }
 
+export const ENCRYPTED_DICTATION_BLOCKED_REASON =
+  "Dictation is off in encrypted chats, because transcribing would send your voice to the server."
+
 export function ComposerEncryptionNotice({
   workspaceId,
   encrypted,

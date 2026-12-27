@@ -59,7 +59,10 @@ import { useComposerHandoffDrain } from "@/components/composer/use-composer-hand
 import { StreamTypes, type JSONContent } from "@threahq/types"
 import { useStreamFromStore } from "@/stores/stream-store"
 import type { PendingAttachment } from "@/hooks/use-attachments"
-import { ComposerEncryptionNotice } from "@/components/encryption/stream-encryption-affordance"
+import {
+  ComposerEncryptionNotice,
+  ENCRYPTED_DICTATION_BLOCKED_REASON,
+} from "@/components/encryption/stream-encryption-affordance"
 
 interface MessageInputProps {
   workspaceId: string
@@ -343,7 +346,7 @@ function MessageInputComponent({
   })
   const quoteReplyCtx = useQuoteReply()
   const isAsideComposer = useStreamFromStore(workspaceId, streamId)?.type === StreamTypes.ASIDE
-  const schedulingHidden = isAsideComposer || sharedCopy
+  const schedulingHidden = isAsideComposer || sharedCopy || e2eEnabled
 
   const stash = useStashComposer(composer, workspaceId, draftKey, { targetHost: hostScope, disarmTarget })
   const stashParamRow = useStashParamDraftRow(workspaceId)
@@ -791,6 +794,7 @@ function MessageInputComponent({
   const composerProps = {
     content: composer.content,
     jumboEmojiPreview: true,
+    dictationBlockedReason: e2eEnabled ? ENCRYPTED_DICTATION_BLOCKED_REASON : undefined,
     sendWarning,
     audienceByStreamId,
     awaitSendWarning,
