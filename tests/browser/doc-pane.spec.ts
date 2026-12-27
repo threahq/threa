@@ -529,18 +529,21 @@ test.describe("Doc pane", () => {
           await page.setViewportSize({ width: full.width, height: visibleBottom })
         }
         await expect.poll(() => nearEdge(visibleBottom)).toBe(true)
-        const toolbarTop = (await undo.boundingBox())!.y
-        expect(await bottomOf(editor.getByText("Last line"))).toBeLessThanOrEqual(toolbarTop)
+        const lastLineShowsAbove = async (bar: Locator) => {
+          const [line, below, above] = await Promise.all([
+            editor.getByText("Last line").boundingBox(),
+            bar.boundingBox(),
+            pane(page, docId).boundingBox(),
+          ])
+          return !!line && !!below && !!above && line.y > above.y && line.y + line.height <= below.y
+        }
+        await expect.poll(() => lastLineShowsAbove(undo)).toBe(true)
         await expect(editor).toBeFocused()
 
         await pane(page, docId).getByRole("button", { name: "Link", exact: true }).tap()
         const linkField = pane(page, docId).getByPlaceholder("https://example.com")
         await expect(linkField).toBeFocused()
-        const linkFieldTop = (await linkField.boundingBox())!.y
-        const lastLine = (await editor.getByText("Last line").boundingBox())!
-        const paneTop = (await pane(page, docId).boundingBox())!.y
-        expect(lastLine.y).toBeGreaterThan(paneTop)
-        expect(lastLine.y + lastLine.height).toBeLessThanOrEqual(linkFieldTop)
+        await expect.poll(() => lastLineShowsAbove(linkField)).toBe(true)
       })
     }
 
