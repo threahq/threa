@@ -1,7 +1,7 @@
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { describe, expect, it, vi, beforeEach } from "vitest"
-import { render, screen } from "@/test"
+import { render, screen, within } from "@/test"
 import { LabelDetailPage } from "./label-detail"
 import { ServicesProvider, SidebarProvider, type LabelService, PanelProvider } from "@/contexts"
 import * as contextsModule from "@/contexts"
@@ -112,6 +112,40 @@ describe("LabelDetailPage", () => {
     const links = screen.getAllByRole("link", { name: /note/ })
     expect(links.map((l) => l.getAttribute("href"))).toEqual([`/w/${WS}/s/stream_new`, `/w/${WS}/s/stream_old`])
     expect(screen.getByText("2 streams")).toBeInTheDocument()
+  })
+
+  it("lists docs in their own section with their own count", () => {
+    vi.spyOn(hooksModule, "useLabelStreams").mockReturnValue([
+      stream("stream_doc", "Launch plan", "2026-03-01T00:00:00.000Z", { type: "doc" }),
+      stream("stream_pad", "Launch chat", "2026-01-01T00:00:00.000Z"),
+    ])
+
+    renderPage()
+
+    const linksUnder = (heading: string) => {
+      const section = screen.getByRole("heading", { name: heading }).closest("section")!
+      return within(section)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href"))
+    }
+    expect({ streams: linksUnder("Streams"), docs: linksUnder("Docs") }).toEqual({
+      streams: [`/w/${WS}/s/stream_pad`],
+      docs: [`/w/${WS}/s/stream_doc`],
+    })
+    expect(screen.getByText("1 stream")).toBeInTheDocument()
+    expect(screen.getByText("1 doc")).toBeInTheDocument()
+  })
+
+  it("omits the streams section when the label only holds docs", () => {
+    vi.spyOn(hooksModule, "useLabelStreams").mockReturnValue([
+      stream("stream_doc", "Launch plan", "2026-03-01T00:00:00.000Z", { type: "doc" }),
+    ])
+
+    renderPage()
+
+    expect(screen.getByRole("link", { name: /Launch plan/ })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Streams" })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Nothing here yet/)).not.toBeInTheDocument()
   })
 
   it("shows a not-found state when the label is unknown or archived and the fetch has settled", () => {

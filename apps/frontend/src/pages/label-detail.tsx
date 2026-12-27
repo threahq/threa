@@ -36,7 +36,7 @@ import {
   useWorkspaceUsers,
   type CachedStream,
 } from "@/stores/workspace-store"
-import type { LabeledMessage, StreamType } from "@threahq/types"
+import { StreamTypes, type LabeledMessage, type StreamType } from "@threahq/types"
 import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function LabelDetailPage() {
@@ -66,6 +66,8 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
     () => streams.map((stream) => ({ stream, name: resolveStreamName(stream.id, { streams, users, dmPeers }) })),
     [streams, users, dmPeers]
   )
+  const docs = namedStreams.filter(({ stream }) => stream.type === StreamTypes.DOC)
+  const messageStreams = namedStreams.filter(({ stream }) => stream.type !== StreamTypes.DOC)
 
   const resolveMessageStream = useCallback(
     (messageStreamId: string): { name: string; type: StreamType } => {
@@ -89,7 +91,8 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
       <>
         <LabelHero
           label={label}
-          streamCount={namedStreams.length}
+          streamCount={messageStreams.length}
+          docCount={docs.length}
           messageCount={messagesQuery.isFetched ? messages.length : null}
           canEdit={canEdit}
           onEdit={() => setEditOpen(true)}
@@ -118,20 +121,24 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
           </ResponsiveDialog>
         )}
         <div className="mt-8 grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(22rem,calc((100%_-_1.5rem)/2))),1fr))] gap-6">
-          <section>
-            <SectionHeading>Streams</SectionHeading>
-            {namedStreams.length === 0 ? (
-              <EmptyStreams />
-            ) : (
-              <ul className={RULED_ROWS}>
-                {namedStreams.map(({ stream, name }, i) => (
-                  <li key={stream.id} className="py-1">
-                    <StreamRow workspaceId={workspaceId} stream={stream} name={name} index={i} />
-                  </li>
-                ))}
-              </ul>
+          <div className="space-y-6">
+            {(messageStreams.length > 0 || docs.length === 0) && (
+              <section>
+                <SectionHeading>Streams</SectionHeading>
+                {messageStreams.length === 0 ? (
+                  <EmptyStreams />
+                ) : (
+                  <StreamRows workspaceId={workspaceId} rows={messageStreams} />
+                )}
+              </section>
             )}
-          </section>
+            {docs.length > 0 && (
+              <section>
+                <SectionHeading>Docs</SectionHeading>
+                <StreamRows workspaceId={workspaceId} rows={docs} />
+              </section>
+            )}
+          </div>
           <section>
             <SectionHeading>Messages</SectionHeading>
             <MessagesSection
@@ -182,17 +189,21 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 function LabelHero({
   label,
   streamCount,
+  docCount,
   messageCount,
   canEdit,
   onEdit,
 }: {
   label: CachedLabel
   streamCount: number
+  docCount: number
   messageCount: number | null
   canEdit: boolean
   onEdit: () => void
 }) {
-  const counts = [countLabel(streamCount, "stream")]
+  const counts: string[] = []
+  if (streamCount > 0 || docCount === 0) counts.push(countLabel(streamCount, "stream"))
+  if (docCount > 0) counts.push(countLabel(docCount, "doc"))
   if (messageCount !== null) counts.push(countLabel(messageCount, "message"))
   return (
     <div className="flex items-start gap-4">
@@ -222,25 +233,31 @@ function LabelHero({
   )
 }
 
-function StreamRow({
-  workspaceId,
-  stream,
-  name,
-  index,
-}: {
-  workspaceId: string
+interface NamedStream {
   stream: CachedStream
   name: string | null
-  index: number
-}) {
+}
+
+function StreamRows({ workspaceId, rows }: { workspaceId: string; rows: NamedStream[] }) {
+  return (
+    <ul className={RULED_ROWS}>
+      {rows.map(({ stream, name }) => (
+        <li key={stream.id} className="py-1">
+          <StreamRow workspaceId={workspaceId} stream={stream} name={name} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function StreamRow({ workspaceId, stream, name }: NamedStream & { workspaceId: string }) {
   const Icon = STREAM_ICONS[stream.type] ?? Tag
   const preview = stream.lastMessagePreview
   const activityAt = preview?.createdAt ?? stream.createdAt
   return (
     <Link
       to={`/w/${workspaceId}/s/${stream.id}`}
-      className="group -mx-2 flex animate-in fade-in items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-row-hover"
-      style={{ animationDelay: `${Math.min(index, 8) * 25}ms`, animationFillMode: "both" }}
+      className="group -mx-2 flex items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-row-hover"
     >
       <span className="shrink-0 text-muted-foreground" aria-hidden>
         <Icon className="h-4 w-4" />
@@ -289,8 +306,8 @@ function LoadingState() {
 function EmptyStreams() {
   return (
     <p className="py-3 text-sm text-muted-foreground">
-      Nothing here yet. Apply this label to a scratchpad, channel, or thread from its “Labels…” menu and it will show up
-      here.
+      Nothing here yet. Apply this label to a scratchpad, channel, thread, or doc from its “Labels…” menu and it will
+      show up here.
     </p>
   )
 }
