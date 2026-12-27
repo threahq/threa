@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react"
 import { SidePanel, SidePanelTitle } from "@/components/ui/side-panel"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { PaneHeader, PanelTabTitle } from "@/components/panes"
+import { PaneHeader, PanelTabTitle, ScrollFade } from "@/components/panes"
 import { createAsidePanelId, usePanel, useRevealReady } from "@/contexts"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
 import { useAsideState } from "@/stores/aside-store"
@@ -138,13 +138,15 @@ function AsidePanelContent({
         <AsideAnchorLine workspaceId={workspaceId} hostStreamId={hostStreamId} anchorId={aside?.parentAnchorId} />
       )}
       <div ref={split.containerRef} className="flex min-h-0 flex-1 flex-col">
-        <AsideDrafts
-          workspaceId={workspaceId}
-          asideId={asideId}
-          surface={draftSurface}
-          className={cn("shrink-0", !draftSurface.openScope && "border-b")}
-          style={draftSurface.openScope ? { height: split.height } : undefined}
-        />
+        <div className="relative flex shrink-0 flex-col">
+          <AsideDrafts
+            workspaceId={workspaceId}
+            asideId={asideId}
+            surface={draftSurface}
+            style={draftSurface.openScope ? { height: split.height } : undefined}
+          />
+          {!draftSurface.openScope && <ScrollFade />}
+        </div>
         {draftSurface.openScope && <AsideSplitHandle split={split} />}
         <div className="relative min-h-0 flex-1">
           <AsideConversation

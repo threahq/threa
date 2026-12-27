@@ -49,7 +49,7 @@ export function ScrollFade() {
       ref={ref}
       aria-hidden
       data-scroll-fade=""
-      className="pointer-events-none absolute inset-x-0 top-full z-10 bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)/0))]"
+      className="pointer-events-none absolute inset-x-0 top-full z-10 bg-[linear-gradient(hsl(var(--fade-surface,var(--background))),hsl(var(--fade-surface,var(--background))/0))]"
       style={{ height: SCROLL_FADE_PX, opacity }}
     />
   )
