@@ -288,6 +288,31 @@ export function buildMessageAad(parts: {
   )
 }
 
+/** True when `aadBase64` binds this stream, this sender and one of `messageIds`; mirrors `isMessageAadFor` in `@threahq/crypto`. */
+export function isMessageAadFor(
+  aadBase64: string,
+  expected: { streamId: string; messageIds: readonly string[]; senderId: string }
+): boolean {
+  if (expected.streamId.length === 0 || expected.senderId.length === 0) return false
+  let aad: Uint8Array
+  try {
+    aad = base64ToBytes(aadBase64)
+  } catch {
+    return false
+  }
+  return expected.messageIds.some(
+    (messageId) =>
+      messageId.length > 0 &&
+      bytesEqual(aad, buildMessageAad({ streamId: expected.streamId, messageId, senderId: expected.senderId }))
+  )
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
 /** AAD for a sealed decision card or its answer note; mirrors `buildDecisionAad` / `buildDecisionNoteAad` in `@threahq/crypto`. Wire format. */
 export function buildDecisionAad(parts: {
   streamId: string

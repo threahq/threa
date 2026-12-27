@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useMemo } from "react"
 import { searchMessages, type SearchFilters, type SearchResultItem } from "@/api"
 import { db, type CachedEvent } from "@/db"
 import { requestDecryption } from "@/lib/crypto/decrypt-cache"
+import { readSealedMessageEvent } from "@/lib/crypto/message-envelope"
 import { pickDecryptStreamFields, resolveDecryptContext } from "@/lib/crypto/decrypt-context"
 import { useE2eSession } from "@/stores/e2e-session-store"
 import { useStreamFromStore } from "@/stores/stream-store"
@@ -14,19 +15,6 @@ interface UseStreamSearchOptions {
 }
 
 export type SearchContentResolver = (event: CachedEvent) => Promise<string | null>
-
-function readSealedEventPayload(
-  event: CachedEvent
-): { ciphertext: string; envelope: unknown; contentMarkdown?: string } | null {
-  if (event.eventType !== "message_created") return null
-  const payload = event.payload as Record<string, unknown> | undefined
-  if (!payload || typeof payload.ciphertext !== "string" || !payload.envelope) return null
-  return {
-    ciphertext: payload.ciphertext,
-    envelope: payload.envelope,
-    contentMarkdown: typeof payload.contentMarkdown === "string" ? payload.contentMarkdown : undefined,
-  }
-}
 
 export async function collectLocalMatches(
   events: CachedEvent[],
@@ -151,7 +139,7 @@ export function useStreamSearch({
 
   const resolveContent = useCallback<SearchContentResolver>(
     async (event) => {
-      const sealed = readSealedEventPayload(event)
+      const sealed = readSealedMessageEvent(event)
       if (!sealed) {
         const payload = event.payload as { contentMarkdown?: string }
         return typeof payload.contentMarkdown === "string" ? payload.contentMarkdown : null
@@ -160,7 +148,12 @@ export function useStreamSearch({
       if (!ctx.ready) return null
       const entry = await requestDecryption(
         event.id,
-        { contentMarkdown: sealed.contentMarkdown ?? "", envelope: sealed.envelope, ciphertext: sealed.ciphertext },
+        {
+          contentMarkdown: sealed.contentMarkdown ?? "",
+          envelope: sealed.envelope,
+          ciphertext: sealed.ciphertext,
+          sealedFor: sealed.sealedFor,
+        },
         ctx.opts
       )
       return entry.status === "decrypted" && entry.value ? entry.value.contentMarkdown : null

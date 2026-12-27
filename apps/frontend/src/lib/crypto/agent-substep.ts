@@ -13,7 +13,7 @@ export async function decryptAgentSubstepText(
   const ctx = resolveDecryptContext(context.workspaceId, payload.streamId, session, row ?? { rootStreamId: null })
   if (!ctx.ready) return null
   const decrypted = await tryDecryptMessagePayload(
-    { contentMarkdown: "", ciphertext: payload.ciphertext, envelope: payload.envelope },
+    { contentMarkdown: "", ciphertext: payload.ciphertext, envelope: payload.envelope, sealedFor: null },
     ctx.opts
   ).catch(() => null)
   return decrypted?.contentMarkdown || null

@@ -90,6 +90,7 @@ describe("E2E draft roam (seal → wire → apply → decrypt)", () => {
         ciphertext: stored!.ciphertext!,
         envelope: stored!.envelope,
         e2eVersion: stored!.e2eVersion,
+        sealedFor: null,
       },
       decryptOpts({
         privateKey: session.privateKey!,

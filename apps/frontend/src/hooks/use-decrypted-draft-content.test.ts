@@ -84,7 +84,7 @@ describe("useDecryptedDraftContent", () => {
     vi.spyOn(messageEnvelope, "tryDecryptMessagePayload").mockResolvedValue(null)
     await requestDecryption(
       "draft_e",
-      { contentMarkdown: "", ciphertext: "ct_sealed", envelope: { v: 2 } },
+      { contentMarkdown: "", ciphertext: "ct_sealed", envelope: { v: 2 }, sealedFor: null },
       decryptOpts({
         privateKey: {} as CryptoKey,
         recipientKeyId: "ek_1",

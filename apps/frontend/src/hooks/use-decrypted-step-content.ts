@@ -27,7 +27,8 @@ export function useDecryptedStepContent(
   step: AgentSessionStep,
   workspaceId: string,
   streamId: string,
-  userId: string | null
+  userId: string | null,
+  senderId: string | null
 ): DecryptedStepContent {
   const session = useE2eSession(workspaceId, userId ?? "")
   const cacheKey = step.id
@@ -42,18 +43,26 @@ export function useDecryptedStepContent(
   )
 
   const sealed = useMemo(() => readSealedStep(step), [step])
-  const needsDecrypt = !!sealed && opts !== null && (cached === undefined || cached.status === "pending")
+  const needsDecrypt =
+    !!sealed && opts !== null && senderId !== null && (cached === undefined || cached.status === "pending")
 
   useEffect(() => {
-    if (!needsDecrypt || !sealed || !opts) return
+    if (!needsDecrypt || !sealed || !opts || senderId === null) return
     void requestDecryption(
       cacheKey,
-      { contentMarkdown: "", envelope: sealed.envelope, ciphertext: sealed.ciphertext },
+      {
+        contentMarkdown: "",
+        envelope: sealed.envelope,
+        ciphertext: sealed.ciphertext,
+        sealedFor: { messageIds: [step.id], senderId },
+      },
       opts
     )
   }, [
     needsDecrypt,
     sealed,
+    senderId,
+    step.id,
     opts?.privateKey,
     opts?.recipientKeyId,
     opts?.workspaceId,

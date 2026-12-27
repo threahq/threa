@@ -9,6 +9,7 @@ import { useDecryptedStepContent } from "./use-decrypted-step-content"
 const WORKSPACE_ID = "ws_1"
 const STREAM_ID = "stream_1"
 const USER_ID = "member_1"
+const PERSONA_ID = "persona_ariadne"
 
 function mockStreamRow(row: { rootStreamId: string | null } | undefined): void {
   vi.spyOn(streamStoreModule, "useStreamFromStore").mockReturnValue(
@@ -51,7 +52,8 @@ describe("useDecryptedStepContent", () => {
         makeStep({ contentCiphertext: "abc", contentEnvelope: { v: 2 } }),
         WORKSPACE_ID,
         STREAM_ID,
-        USER_ID
+        USER_ID,
+        PERSONA_ID
       )
     )
 
@@ -77,7 +79,8 @@ describe("useDecryptedStepContent", () => {
         makeStep({ contentCiphertext: "abc", contentEnvelope: { v: 2, keyGeneration: 0, iv: "x", aad: "y" } }),
         WORKSPACE_ID,
         STREAM_ID,
-        USER_ID
+        USER_ID,
+        PERSONA_ID
       )
     )
 
@@ -108,13 +111,35 @@ describe("useDecryptedStepContent", () => {
         makeStep({ contentCiphertext: "abc", contentEnvelope: { v: 2, keyGeneration: 1, iv: "x", aad: "y" } }),
         WORKSPACE_ID,
         STREAM_ID,
-        USER_ID
+        USER_ID,
+        PERSONA_ID
       )
     )
 
     await waitFor(() => expect(requestSpy).toHaveBeenCalledTimes(1))
-    const [, , opts] = requestSpy.mock.calls[0]!
+    const [, payload, opts] = requestSpy.mock.calls[0]!
     expect(opts.streamId).toBe(STREAM_ID)
     expect(opts.rootStreamId).toBe("stream_root")
+    expect(payload.sealedFor).toEqual({ messageIds: ["step_1"], senderId: PERSONA_ID })
+  })
+
+  it("should wait for the session's persona before opening a sealed step", () => {
+    unlockedSession()
+    mockStreamRow({ rootStreamId: null })
+    vi.spyOn(decryptCacheModule, "getCachedDecryption").mockReturnValue(undefined)
+    const requestSpy = vi.spyOn(decryptCacheModule, "requestDecryption").mockResolvedValue(undefined as never)
+
+    const { result } = renderHook(() =>
+      useDecryptedStepContent(
+        makeStep({ contentCiphertext: "abc", contentEnvelope: { v: 2, keyGeneration: 0, iv: "x", aad: "y" } }),
+        WORKSPACE_ID,
+        STREAM_ID,
+        USER_ID,
+        null
+      )
+    )
+
+    expect(result.current).toEqual({ status: "pending", content: undefined })
+    expect(requestSpy).not.toHaveBeenCalled()
   })
 })

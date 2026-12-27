@@ -392,6 +392,7 @@ describe("SealedStreamClient over the public API", () => {
       ciphertext: bytesToBase64(ownerSealed.ciphertext),
       envelope: ownerSealed.envelope,
       e2eVersion: 2,
+      clientMessageId: ownerMessageId,
     })
     expect(ownerSend.status).toBe(201)
 

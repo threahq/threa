@@ -44,6 +44,20 @@ describe("vendored crypto stays byte-compatible with @threahq/crypto", () => {
     )
   })
 
+  test("isMessageAadFor agrees on which rows a message AAD binds", () => {
+    const aad = canonical.bytesToBase64(
+      canonical.buildMessageAad({ streamId: STREAM_ID, messageId: "msg_client", senderId: SENDER_ID })
+    )
+    const cases = [
+      { streamId: STREAM_ID, messageIds: ["msg_server", "msg_client"], senderId: SENDER_ID },
+      { streamId: STREAM_ID, messageIds: ["msg_other"], senderId: SENDER_ID },
+      { streamId: STREAM_ID, messageIds: ["msg_client"], senderId: "usr_other" },
+      { streamId: "stream_other", messageIds: ["msg_client"], senderId: SENDER_ID },
+    ]
+    expect(cases.map((expected) => vendored.isMessageAadFor(aad, expected))).toEqual([true, false, false, false])
+    expect(cases.map((expected) => canonical.isMessageAadFor(aad, expected))).toEqual([true, false, false, false])
+  })
+
   test("decision AADs produce identical bytes", () => {
     const card = { streamId: STREAM_ID, decisionId: "dreq_01HZA", requesterBotId: SENDER_ID }
     expect(vendored.bytesToBase64(vendored.buildDecisionAad(card))).toBe(

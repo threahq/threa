@@ -32,6 +32,7 @@ function sealedEvent(): StreamEvent {
     eventType: "message_created",
     payload: {
       messageId: "msg_1",
+      clientMessageId: "msg_client_1",
       ciphertext: "abc",
       envelope: { v: 2, keyGeneration: 1, iv: "x", aad: "y" },
       contentMarkdown: "​",
@@ -67,8 +68,12 @@ describe("useDecryptedMessageContent", () => {
     renderHook(() => useDecryptedMessageContent(sealedEvent(), WORKSPACE_ID, USER_ID))
 
     await waitFor(() => expect(requestSpy).toHaveBeenCalledTimes(1))
-    const [, , opts] = requestSpy.mock.calls[0]!
+    const [, payload, opts] = requestSpy.mock.calls[0]!
     expect(opts.streamId).toBe(STREAM_ID)
     expect(opts.rootStreamId).toBe("stream_root")
+    expect(payload.sealedFor).toEqual({
+      messageIds: ["msg_1", "msg_client_1"],
+      senderId: "persona_system_ariadne",
+    })
   })
 })

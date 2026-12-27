@@ -53,7 +53,13 @@ describe("seal-draft", () => {
     expect(sealed.contentMarkdown).toBe("hello e2e world")
 
     const opened = await tryDecryptMessagePayload(
-      { contentMarkdown: "", ciphertext: sealed.ciphertext, envelope: sealed.envelope, e2eVersion: sealed.e2eVersion },
+      {
+        contentMarkdown: "",
+        ciphertext: sealed.ciphertext,
+        envelope: sealed.envelope,
+        e2eVersion: sealed.e2eVersion,
+        sealedFor: null,
+      },
       decryptOpts({
         privateKey: unlockedSession.privateKey!,
         recipientKeyId: unlockedSession.keyId!,

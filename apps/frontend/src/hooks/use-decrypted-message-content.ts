@@ -10,6 +10,7 @@ import { pickDecryptStreamFields, resolveDecryptContext } from "@/lib/crypto/dec
 import { useE2eSession } from "@/stores/e2e-session-store"
 import { useStreamFromStore } from "@/stores/stream-store"
 import type { AttachmentRef } from "@/lib/crypto/attachment-crypto"
+import { readSealedMessageEvent } from "@/lib/crypto/message-envelope"
 import type { SealedSourceItem } from "@threahq/crypto"
 
 export type DecryptedMessageContent =
@@ -24,25 +25,6 @@ export type DecryptedMessageContent =
       sources: SealedSourceItem[]
     }
   | { status: "failed" }
-
-interface EnvelopePayload {
-  ciphertext: string
-  envelope: unknown
-  contentMarkdown?: string
-  contentJson?: JSONContent
-}
-
-function readEnvelopePayload(event: StreamEvent): EnvelopePayload | null {
-  if (event.eventType !== "message_created") return null
-  const payload = event.payload as Record<string, unknown> | undefined
-  if (!payload || typeof payload.ciphertext !== "string" || !payload.envelope) return null
-  return {
-    ciphertext: payload.ciphertext,
-    envelope: payload.envelope,
-    contentMarkdown: typeof payload.contentMarkdown === "string" ? payload.contentMarkdown : undefined,
-    contentJson: payload.contentJson as JSONContent | undefined,
-  }
-}
 
 export function useDecryptedMessageContent(
   event: StreamEvent,
@@ -61,7 +43,7 @@ export function useDecryptedMessageContent(
     () => undefined
   )
 
-  const envelopePayload = useMemo(() => readEnvelopePayload(event), [event])
+  const envelopePayload = useMemo(() => readSealedMessageEvent(event), [event])
   const needsDecrypt = !!envelopePayload && opts !== null && (cached === undefined || cached.status === "pending")
 
   useEffect(() => {
@@ -72,6 +54,7 @@ export function useDecryptedMessageContent(
         contentMarkdown: envelopePayload.contentMarkdown ?? "",
         envelope: envelopePayload.envelope,
         ciphertext: envelopePayload.ciphertext,
+        sealedFor: envelopePayload.sealedFor,
       },
       opts
     )

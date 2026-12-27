@@ -1,5 +1,6 @@
 import { parseMarkdown } from "@threahq/prosemirror"
 import type { JSONContent } from "@tiptap/react"
+import type { StreamEvent } from "@threahq/types"
 import {
   base64ToBytes,
   buildMessageAad,
@@ -7,6 +8,7 @@ import {
   bytesToBase64,
   decryptPayloadAsString,
   ENVELOPE_VERSION,
+  isMessageAadFor,
   openMessageAsString,
   parseSealedPayload,
   sealMessage,
@@ -93,12 +95,40 @@ export async function tryOpenStreamName(
   }
 }
 
+export interface SealedFor {
+  messageIds: string[]
+  senderId: string
+}
+
 export interface DecryptMessagePayload {
   contentMarkdown: string
   contentJson?: JSONContent
   ciphertext?: string
   envelope?: unknown
   e2eVersion?: number
+  sealedFor: SealedFor | null
+}
+
+interface SealedMessageEvent {
+  ciphertext: string
+  envelope: unknown
+  contentMarkdown?: string
+  contentJson?: JSONContent
+  sealedFor: SealedFor
+}
+
+export function readSealedMessageEvent(event: StreamEvent): SealedMessageEvent | null {
+  if (event.eventType !== "message_created") return null
+  const payload = event.payload as Record<string, unknown> | undefined
+  if (!payload || typeof payload.ciphertext !== "string" || !payload.envelope) return null
+  const messageIds = [payload.messageId, payload.clientMessageId].filter((id): id is string => typeof id === "string")
+  return {
+    ciphertext: payload.ciphertext,
+    envelope: payload.envelope,
+    contentMarkdown: typeof payload.contentMarkdown === "string" ? payload.contentMarkdown : undefined,
+    contentJson: payload.contentJson as JSONContent | undefined,
+    sealedFor: { messageIds, senderId: event.actorId ?? "" },
+  }
 }
 
 export interface DecryptedMessageContent {
@@ -137,10 +167,12 @@ async function tryOpenStreamMessage(
 ): Promise<DecryptedMessageContent | null> {
   const env = parseStreamEnvelope(payload.envelope)
   if (!env || typeof payload.ciphertext !== "string") return null
+  const streamId = opts.rootStreamId ?? opts.streamId
+  if (payload.sealedFor && !isMessageAadFor(env.aad, { streamId, ...payload.sealedFor })) return null
   try {
     const ssk = await resolveStreamKey({
       workspaceId: opts.workspaceId,
-      streamId: opts.rootStreamId ?? opts.streamId,
+      streamId,
       keyGeneration: env.keyGeneration,
       recipientKeyId: opts.recipientKeyId,
       privateKey: opts.privateKey,

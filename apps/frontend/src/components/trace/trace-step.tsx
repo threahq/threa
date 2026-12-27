@@ -54,6 +54,7 @@ interface TraceStepProps {
   workspaceId: string
   streamId: string
   userId?: string | null
+  personaId?: string | null
   liveSubsteps?: Array<{ text: string; at: string }>
   onStopSession?: () => void
   onRedirectSession?: () => void
@@ -75,6 +76,7 @@ export function TraceStep({
   workspaceId,
   streamId,
   userId,
+  personaId,
   liveSubsteps,
   onStopSession,
   onRedirectSession,
@@ -88,7 +90,7 @@ export function TraceStep({
   const config = STEP_DISPLAY_CONFIG[step.stepType]
   const Icon = config.icon
 
-  const decrypted = useDecryptedStepContent(step, workspaceId, streamId, userId ?? null)
+  const decrypted = useDecryptedStepContent(step, workspaceId, streamId, userId ?? null, personaId ?? null)
   const effectiveContent = decrypted.content
 
   const isInProgress = !step.completedAt
