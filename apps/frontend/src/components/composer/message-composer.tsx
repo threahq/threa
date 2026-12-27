@@ -157,6 +157,7 @@ export interface MessageComposerProps {
 
   placeholder?: string
   disabled?: boolean
+  dictationBlockedReason?: string
   className?: string
 
   messageSendMode?: MessageSendMode
@@ -223,6 +224,7 @@ export function MessageComposer({
   hasFailed = false,
   placeholder = "Type a message...",
   disabled = false,
+  dictationBlockedReason,
   className,
   messageSendMode = "enter",
   autoFocus = false,
@@ -1129,6 +1131,7 @@ export function MessageComposer({
       onGetChunkContent={getDictationChunkContent}
       onGetDraftContext={getDictationDraftContext}
       disabled={controlsDisabled}
+      blockedReason={dictationBlockedReason}
     />
   ) : null
   const micButtonFab = workspaceId ? (
@@ -1147,6 +1150,7 @@ export function MessageComposer({
       onGetChunkContent={getDictationChunkContent}
       onGetDraftContext={getDictationDraftContext}
       disabled={controlsDisabled}
+      blockedReason={dictationBlockedReason}
       className="h-[30px] w-[30px] rounded-control border bg-background shadow-md"
     />
   ) : null

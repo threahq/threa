@@ -34,6 +34,7 @@ import * as streamStoreModule from "@/stores/stream-store"
 import { toast } from "sonner"
 import { ApiError } from "@/api"
 import { MessageInput, materializePendingAttachmentReferences } from "./message-input"
+import { ENCRYPTED_DICTATION_BLOCKED_REASON } from "@/components/encryption/stream-encryption-affordance"
 // eslint-disable-next-line no-restricted-imports -- clears the durable composer-target rows the composer reads
 import { db } from "@/db"
 import { ENQUEUE_COMMAND, ShareErrorCodes, type JSONContent } from "@threahq/types"
@@ -300,6 +301,7 @@ beforeEach(async () => {
     stashedDrafts,
     expandHref,
     sideHref,
+    dictationBlockedReason,
   }: {
     content: JSONContent
     onContentChange: (v: JSONContent) => void
@@ -315,6 +317,7 @@ beforeEach(async () => {
     stashedDrafts?: unknown
     expandHref?: string
     sideHref?: string
+    dictationBlockedReason?: string
   }) => {
     if (composerRef) {
       composerRef.current = {
@@ -330,6 +333,7 @@ beforeEach(async () => {
         data-stash={stashedDrafts ? "yes" : "no"}
         data-expand={expandHref ?? "no"}
         data-side={sideHref ?? "no"}
+        data-dictation-blocked={dictationBlockedReason ?? "no"}
       >
         <textarea data-testid="rich-editor" />
         {pendingAttachments.map((a) => (
@@ -461,6 +465,26 @@ describe("MessageInput", () => {
         stash: "yes",
         expand: `/?panel=compose:${streamId}**`,
         side: `/?panel=compose:${streamId}`,
+      })
+    })
+    it("should keep schedule and dictation off an encrypted scratchpad's composer, on for a plaintext one", () => {
+      const composerFor = (e2eEnabled: boolean) => {
+        vi.spyOn(hooksModule, "useStreamOrDraft").mockReturnValue({
+          stream: { id: streamId, type: "scratchpad", e2eEnabled },
+          sendMessage: mockSendMessage,
+        } as unknown as ReturnType<typeof hooksModule.useStreamOrDraft>)
+        const { unmount } = render$(<MessageInput workspaceId={workspaceId} streamId={streamId} />)
+        const result = {
+          schedule: screen.queryByTestId("scheduled-messages-picker") !== null,
+          dictationBlocked: screen.getByTestId("message-composer").getAttribute("data-dictation-blocked"),
+        }
+        unmount()
+        return result
+      }
+
+      expect({ encrypted: composerFor(true), plaintext: composerFor(false) }).toEqual({
+        encrypted: { schedule: false, dictationBlocked: ENCRYPTED_DICTATION_BLOCKED_REASON },
+        plaintext: { schedule: true, dictationBlocked: "no" },
       })
     })
   })

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef } from "react"
 import { createPortal } from "react-dom"
 import { CornerDownRight, X } from "@/components/icons"
+import { ENCRYPTED_DICTATION_BLOCKED_REASON } from "@/components/encryption/stream-encryption-affordance"
 import { toast } from "sonner"
 import { RESTORE_REFUSAL_MESSAGE } from "@/lib/drafts/restore-refusal"
 import {
@@ -412,15 +413,16 @@ export function InlineComposerForm({
     controlsDisabled: composer.isSending,
   } as const
 
-  const schedulePickerProps = scheduleTarget
-    ? ({
-        workspaceId,
-        streamId: scheduleTarget.streamId,
-        canSchedule: composer.canSend,
-        onSchedule: handleSchedule,
-        controlsDisabled: composer.isSending,
-      } as const)
-    : null
+  const schedulePickerProps =
+    scheduleTarget && !hostIsE2e
+      ? ({
+          workspaceId,
+          streamId: scheduleTarget.streamId,
+          canSchedule: composer.canSend,
+          onSchedule: handleSchedule,
+          controlsDisabled: composer.isSending,
+        } as const)
+      : null
 
   const contextChipNode = contextChip ? (
     <div className="flex w-fit min-w-0 max-w-full items-center gap-1 rounded-control bg-muted px-2 py-0.5 text-xs text-muted-foreground">
@@ -461,6 +463,7 @@ export function InlineComposerForm({
     isSubmitting: composer.isSending,
     hasFailed: composer.hasFailed,
     placeholder,
+    dictationBlockedReason: hostIsE2e ? ENCRYPTED_DICTATION_BLOCKED_REASON : undefined,
     messageSendMode: preferences?.messageSendMode ?? "enter",
     scopeId: draftKey,
     streamContext,

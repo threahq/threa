@@ -1,5 +1,6 @@
 import type { JSONContent, VoiceReplacementAckStatus, VoiceTranscriptReplacementSourceV4 } from "@threahq/types"
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react"
+import { toast } from "sonner"
 import { Mic, LoaderCircle, TriangleAlert, X } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -64,6 +65,7 @@ interface MicButtonProps {
   onGetChunkContent?: (chunkId: string) => JSONContent | null
   onGetDraftContext?: () => { before: string; after: string } | null
   disabled?: boolean
+  blockedReason?: string
   className?: string
   language?: string
 }
@@ -82,6 +84,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
     onGetChunkContent,
     onGetDraftContext,
     disabled,
+    blockedReason,
     className,
     language,
   },
@@ -141,7 +144,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
     return () => onInterimTextRef.current?.("")
   }, [])
 
-  const tooltip = tooltipFor({ supported, unsupportedReason, state, error })
+  const tooltip = blockedReason ?? tooltipFor({ supported, unsupportedReason, state, error })
 
   const prefersReducedMotion = useRef(
     typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -154,6 +157,10 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
   const recordingStyle = recording && !prefersReducedMotion ? { boxShadow: recordingRingShadow(level) } : undefined
 
   const handleClick = () => {
+    if (blockedReason) {
+      toast.info(blockedReason)
+      return
+    }
     if (state === "recording" || state === "connecting") {
       stop()
       return
@@ -266,11 +273,12 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={actionLabel}
+            aria-label={blockedReason ? "Dictation is off" : actionLabel}
             aria-pressed={state === "recording"}
             className={cn(
               "shrink-0 transition-shadow duration-100",
               recording && "bg-destructive/15 text-destructive",
+              blockedReason && "opacity-50",
               className
             )}
             style={recordingStyle}

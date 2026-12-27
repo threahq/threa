@@ -34,7 +34,10 @@ import { AsideCoversPanesContext } from "@/components/aside/aside-presentation"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/empty"
 import { FloatingComposerShell, MessageComposer } from "@/components/composer"
 import type { ComposerSubmitOptions, MessageComposerProps } from "@/components/composer"
-import { ComposerEncryptionNotice } from "@/components/encryption/stream-encryption-affordance"
+import {
+  ComposerEncryptionNotice,
+  ENCRYPTED_DICTATION_BLOCKED_REASON,
+} from "@/components/encryption/stream-encryption-affordance"
 import { EMPTY_DOC } from "@/lib/prosemirror-utils"
 import { referenceAudienceTargetFor, useReferenceAudience } from "@/hooks/use-reference-audience"
 import { ThreadParentEvent } from "./thread-parent-event"
@@ -379,6 +382,7 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
   const draftComposerProps = {
     content: composer.content,
     jumboEmojiPreview: true,
+    dictationBlockedReason: e2eRoot ? ENCRYPTED_DICTATION_BLOCKED_REASON : undefined,
     sendWarning,
     audienceByStreamId,
     awaitSendWarning,

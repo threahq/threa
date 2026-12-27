@@ -2,6 +2,7 @@ import { createRef } from "react"
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { toast } from "sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import * as voiceDictation from "@/hooks/use-voice-dictation"
 import { MicButton, type MicButtonHandle } from "./mic-button"
@@ -89,6 +90,49 @@ describe("MicButton state surfaces", () => {
 
     await user.click(screen.getByRole("button", { name: "Switch to original transcript" }))
     expect(setShowOriginal).toHaveBeenCalledWith(true)
+  })
+})
+
+describe("MicButton when dictation is blocked", () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it("should say why instead of recording when tapped in a chat that blocks dictation", async () => {
+    const start = vi.fn()
+    vi.spyOn(voiceDictation, "useVoiceDictation").mockReturnValue({
+      state: "idle",
+      supported: true,
+      unsupportedReason: null,
+      error: null,
+      interimText: "",
+      level: 0,
+      elapsedMs: 0,
+      maxDurationMs: null,
+      chunks: new Map(),
+      hasUnlockedChunks: false,
+      showOriginal: false,
+      setShowOriginal: vi.fn(),
+      noAudioWarning: null,
+      dismissNoAudioWarning: vi.fn(),
+      dismissError: vi.fn(),
+      start,
+      stop: vi.fn(),
+      prepareSendAsIs: vi.fn(),
+      abort: vi.fn(),
+    })
+    const info = vi.spyOn(toast, "info").mockImplementation(() => "toast-id")
+    const user = userEvent.setup()
+    render(
+      <TooltipProvider>
+        <MicButton workspaceId="ws_1" onInsertText={vi.fn()} blockedReason="Dictation is off here." />
+      </TooltipProvider>
+    )
+
+    await user.click(screen.getByRole("button", { name: "Dictation is off" }))
+
+    expect({ started: start.mock.calls.length, told: info.mock.calls }).toEqual({
+      started: 0,
+      told: [["Dictation is off here."]],
+    })
   })
 })
 

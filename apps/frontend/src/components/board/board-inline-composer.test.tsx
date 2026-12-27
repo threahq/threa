@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
+import { ENCRYPTED_DICTATION_BLOCKED_REASON } from "@/components/encryption/stream-encryption-affordance"
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react"
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -341,7 +342,7 @@ describe("InlineComposerForm stash + schedule", () => {
     expect(composerStub.resolveDraft).not.toHaveBeenCalled()
   })
 
-  it("blocks scheduling into an E2E host with the reject message", async () => {
+  it("should offer no scheduling and block dictation when the host is encrypted", () => {
     composerStub.canSend = true
     vi.spyOn(streamStoreModule, "useStreamFromStore").mockReturnValue({ e2eEnabled: true } as never)
     render(
@@ -350,12 +351,12 @@ describe("InlineComposerForm stash + schedule", () => {
       </Anchored>
     )
 
-    const trigger = lastComposerProps().scheduledMessagesTrigger as ReactElement<{
-      onSchedule: (when: Date) => Promise<void>
-    }>
-    await trigger.props.onSchedule(new Date("2030-01-02T10:00:00.000Z"))
-
-    expect(scheduleMutateAsync).not.toHaveBeenCalled()
+    const props = lastComposerProps()
+    expect({
+      schedule: props.scheduledMessagesTrigger ?? null,
+      scheduleFab: props.scheduledMessagesTriggerFab ?? null,
+      dictationBlockedReason: props.dictationBlockedReason,
+    }).toEqual({ schedule: null, scheduleFab: null, dictationBlockedReason: ENCRYPTED_DICTATION_BLOCKED_REASON })
   })
 })
 
