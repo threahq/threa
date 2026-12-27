@@ -3,7 +3,7 @@ import type { Pool } from "pg"
 import type { SpendGate } from "@threahq/agent-runtime"
 import * as db from "../../db"
 import * as agents from "../agents"
-import { AgentSessionRepository, ConversationSummaryRepository, hashCallbackToken } from "../agents"
+import { AgentSessionRepository, ConversationSummaryRepository, PersonaRepository, hashCallbackToken } from "../agents"
 import { StreamRepository, StreamEventRepository, StreamPoliciesRepository } from "../streams"
 import * as streamsModule from "../streams"
 import { OutboxRepository } from "../../lib/outbox"
@@ -87,6 +87,8 @@ const TRIGGER = {
   envelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" },
 } as unknown as Message
 
+const ARIADNE = { ...agents.getBuiltInAgentConfig(agents.ARIADNE_AGENT_ID)!, ownerUserId: null } as never
+
 afterEach(() => mock.restore())
 
 const FAKE_STORAGE = { getObject: async () => Buffer.from("") } as unknown as StorageProvider
@@ -114,6 +116,7 @@ function arrangeClaim(invocation: EnclaveInvocation = INVOCATION) {
   spyOn(StreamPoliciesRepository, "getToolPolicy").mockResolvedValue(null)
   spyOn(streamsModule, "assertStreamWritable").mockResolvedValue({} as never)
   spyOn(UserRepository, "findByIds").mockResolvedValue([{ name: "Kris" }] as never)
+  spyOn(PersonaRepository, "findById").mockResolvedValue(ARIADNE)
   spyOn(agents, "buildEnclaveSystemPrompt").mockResolvedValue({ stable: "You are Ariadne.", volatile: "" })
 
   const tx = { __tx: true } as never
@@ -211,6 +214,56 @@ describe("EnclaveClaimService.claimTurn", () => {
     )
     expect(assignment!.streamId).toBe("stream_root")
     expect(insertSession.mock.calls[0]![1]).toMatchObject({ streamId: "stream_1" })
+  })
+
+  it("should use the workspace's persona override when one exists", async () => {
+    arrangeClaim()
+    const findPersona = spyOn(PersonaRepository, "findById").mockResolvedValue({
+      ...agents.getBuiltInAgentConfig(agents.ARIADNE_AGENT_ID)!,
+      model: "openrouter:synthetic/override-model",
+      tonePrompt: "Answer like a lighthouse keeper.",
+    } as never)
+    const buildPrompt = spyOn(agents, "buildEnclaveSystemPrompt").mockResolvedValue({ stable: "S", volatile: "" })
+    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
+      id: "session_1",
+      createdAt: new Date(),
+    } as never)
+    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
+    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
+
+    const assignment = await service().claimTurn("eik_live")
+
+    expect(findPersona).toHaveBeenCalledWith(pool, "ws_1", agents.ARIADNE_AGENT_ID)
+    expect(assignment!.model).toBe("openrouter:synthetic/override-model")
+    expect(buildPrompt.mock.calls[0]![0].persona).toMatchObject({
+      id: agents.ARIADNE_AGENT_ID,
+      model: "openrouter:synthetic/override-model",
+      tonePrompt: "Answer like a lighthouse keeper.",
+    })
+  })
+
+  it("should build the prompt from the thread, not its root, when the trigger is a thread reply", async () => {
+    arrangeClaim({ ...INVOCATION, rootStreamId: "stream_root" })
+    spyOn(StreamRepository, "findById").mockImplementation((async (_p: unknown, _workspaceId: string, id: string) =>
+      id === "stream_1"
+        ? { id: "stream_1", workspaceId: "ws_1", type: "thread", rootStreamId: "stream_root" }
+        : { id: "stream_root", workspaceId: "ws_1", rootStreamId: null }) as never)
+    spyOn(E2eStreamsRepository, "getByStreamId").mockResolvedValue({ ...E2E, streamId: "stream_root" })
+    const buildPrompt = spyOn(agents, "buildEnclaveSystemPrompt").mockResolvedValue({ stable: "S", volatile: "" })
+    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
+      id: "session_1",
+      createdAt: new Date(),
+    } as never)
+    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
+    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
+
+    await service().claimTurn("eik_live")
+
+    expect(buildPrompt.mock.calls[0]![0]).toMatchObject({
+      stream: { id: "stream_1", type: "thread" },
+      invokingUserId: "usr_kris",
+      toolPolicy: null,
+    })
   })
 
   it("ships attachment ciphertext for the trigger AND recent history, trigger first", async () => {

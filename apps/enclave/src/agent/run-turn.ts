@@ -81,8 +81,6 @@ export interface EnclaveTurnDeps {
   pollNewMessages?: (afterSequence: bigint) => Promise<EnclaveMidTurnMessage[]>
   tools?: {
     webSearchEngines?: WebSearchEngine[]
-    currentTime?: string
-    timezone?: string
   }
 }
 
@@ -264,8 +262,8 @@ export async function runEnclaveTurn(
     modelString: request.model,
     costContext,
     webSearchEngines: tools?.webSearchEngines,
-    currentTime: tools?.currentTime,
-    timezone: tools?.timezone,
+    currentTime: new Date().toISOString(),
+    timezone: request.temporal?.timezone,
     allowedCategories: request.allowedToolCategories,
     attachments: { refsById, ciphertextById },
     conversationMessages,

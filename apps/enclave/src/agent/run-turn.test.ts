@@ -497,6 +497,31 @@ describe("runEnclaveTurn", () => {
     expect(summarized).toBe(false)
   })
 
+  it("should tell web_search the current time when the enclave offers it", async () => {
+    const keyPair = await createEnclaveKeyPair()
+    const ssk = generateStreamKey()
+    const wrap = await wrapSskToEnclave(keyPair, ssk)
+    const prompt = await sealUnder(ssk, "What's the latest news?", "msg_user", "usr_owner")
+    const chat = stubChat(textReply("Let me look."))
+
+    await runEnclaveTurn(
+      {
+        keyPair,
+        rawChat: chat.fn,
+        ...collector(),
+        tools: { webSearchEngines: createWebSearchEngines({ exa: "exa-test" }) },
+      },
+      baseRequest({
+        wraps: [wrap],
+        prompt,
+        temporal: { timezone: "Europe/Stockholm", dateFormat: "YYYY-MM-DD", timeFormat: "24h" },
+      })
+    )
+
+    const webSearch = chat.seen[0]?.tools?.find((t) => t.function.name === "web_search")
+    expect(webSearch?.function.description).toContain('"## Current Time" section')
+  })
+
   it("runs a tool call and seals its trace step under the SSK", async () => {
     const keyPair = await createEnclaveKeyPair()
     const ssk = generateStreamKey()

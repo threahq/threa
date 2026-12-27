@@ -33,7 +33,7 @@ import {
   DEFAULT_CONTEXT_WINDOW_CHARS,
   ARIADNE_AGENT_ID,
   buildEnclaveSystemPrompt,
-  getBuiltInAgentConfig,
+  PersonaRepository,
   failSessionWithLifecycleInTransaction,
   hashCallbackToken,
   isE2eCapablePersona,
@@ -272,8 +272,8 @@ export class EnclaveClaimService {
     }
 
     if (!isE2eCapablePersona(ARIADNE_AGENT_ID)) return completeAsNoOp("persona not e2e-capable")
-    const persona = getBuiltInAgentConfig(ARIADNE_AGENT_ID)
-    if (!persona) return completeAsNoOp("persona config missing")
+    const persona = await PersonaRepository.findById(pool, workspaceId, ARIADNE_AGENT_ID)
+    if (!persona || persona.status !== "active") return completeAsNoOp("persona not found or inactive")
 
     const trigger = await MessageRepository.findById(pool, workspaceId, triggerId)
     if (!trigger || !trigger.ciphertext) return completeAsNoOp("trigger message gone or not E2E")
@@ -377,17 +377,13 @@ export class EnclaveClaimService {
       return { kind: "no_op" }
     }
 
-    const [wraps, window, rootStream, preferences, authors, allowedToolCategories] = await Promise.all([
+    const [wraps, window, preferences, authors, allowedToolCategories] = await Promise.all([
       StreamE2eKeyWrapsRepository.listForStream(pool, workspaceId, e2eStreamId),
       MessageWindows.around(pool, triggerStream, triggerId, CONTEXT_WINDOW_CANDIDATE_CEILING, 0),
-      triggerStream.rootStreamId
-        ? StreamRepository.findById(pool, workspaceId, triggerStream.rootStreamId)
-        : Promise.resolve(triggerStream),
       this.userPreferencesService.getPreferences(workspaceId, trigger.authorId),
       UserRepository.findByIds(pool, workspaceId, [trigger.authorId]),
       StreamPoliciesRepository.getToolPolicy(pool, workspaceId, triggerStream),
     ])
-    if (!rootStream) return completeAsNoOp("root stream gone")
     const { opening: threadOpening, messages: surrounding } = window
     const authorNames = await resolveActorNames(pool, workspaceId, [
       trigger.authorId,
@@ -397,10 +393,12 @@ export class EnclaveClaimService {
 
     const systemPrompt = await buildEnclaveSystemPrompt({
       pool,
-      stream: rootStream,
+      stream: triggerStream,
+      invokingUserId: trigger.authorId,
       preferences,
       deviceTimezone: authors[0]?.timezone ?? undefined,
       persona,
+      toolPolicy: allowedToolCategories,
     })
 
     const attachmentCiphertextIds = [

@@ -14,6 +14,7 @@ import type { PersonaAttachmentContentItem } from "../../persona-attachment-repo
 import type { StreamContext } from "../../context-builder"
 import type { TurnPurpose } from "../../turn-purpose"
 import { WORKSPACE_RESEARCH_TOOL_NAME } from "../../tools"
+import { ARIADNE_WORKSPACE_MEMORY_CLAIM } from "../../built-in-agents"
 import { buildPromptSectionForStreamType } from "./stream-context-sections"
 import { buildPersonaKnowledgeSection } from "./persona-knowledge"
 import { buildEarlyPurposeSection, buildLatePurposeSection } from "./turn-purpose-prompt"
@@ -55,6 +56,7 @@ export interface SystemPromptInputs {
   purpose?: TurnPurpose
   mentionerName?: string
   tools?: AgentTool[]
+  toolNames?: readonly string[]
   conversationTopic?: string | null
   spawnedFromContext?: string | null
   followUp?: { note: string; scheduledFor: Date } | null
@@ -74,6 +76,7 @@ export const SYSTEM_PROMPT_INPUT_STABILITY = {
   purpose: "turn",
   mentionerName: "turn",
   tools: "conversation",
+  toolNames: "conversation",
   conversationTopic: "turn",
   spawnedFromContext: "turn",
   followUp: "turn",
@@ -94,6 +97,7 @@ export function buildSystemPrompt(inputs: SystemPromptInputs): SplitSystemPrompt
     purpose = { kind: "catch_up" },
     mentionerName,
     tools = [],
+    toolNames = tools.map((tool) => tool.name),
     conversationTopic,
     spawnedFromContext,
     followUp,
@@ -110,9 +114,32 @@ export function buildSystemPrompt(inputs: SystemPromptInputs): SplitSystemPrompt
     throw new Error(`Persona "${persona.name}" (${persona.id}) has no system prompt configured`)
   }
 
-  const workspaceResearchEnabled = tools.some((tool) => tool.name === WORKSPACE_RESEARCH_TOOL_NAME)
+  const workspaceResearchEnabled = toolNames.includes(WORKSPACE_RESEARCH_TOOL_NAME)
+  const memosReachable = selfKnowledge?.sealed !== true
 
-  let prompt = persona.systemPrompt
+  const memoEmbedBullet = memosReachable
+    ? `- **Embed a memo** (own line in your response):
+  \`[Memo Title](memo:memo_xxx)\`
+  Renders as a live memory card (title + type + tags). Use it when pointing the reader at a piece of workspace knowledge rather than restating it.
+
+`
+    : ""
+  const toolIdSources = [
+    workspaceResearchEnabled
+      ? "- **`workspace_research` results** annotate each retrieved message with `[msg:msg_… stream:stream_… author:usr_… type:user]` and each retrieved attachment with `(attach:att_… stream:stream_…)`. Memos in the same results carry `(memo:memo_… from … stream:stream_…)` and a `Sources: msg:msg_…` line.\n"
+      : "",
+    memosReachable
+      ? '- **Recalled from memory**, when that section is present, carries each memo\'s id as `<memo id="memo_…">`.\n'
+      : "",
+    toolNames.includes(AgentToolNames.DESCRIBE_MEMO)
+      ? "- **`describe_memo`** returns each source message's `messageId`, `streamId`, `authorId`, and `authorType` — directly composable into a pointer URL.\n"
+      : "",
+    toolNames.includes(AgentToolNames.SEARCH_MESSAGES) || toolNames.includes(AgentToolNames.SEARCH_ATTACHMENTS)
+      ? "- **`search_messages` / `search_attachments`** results include the same id fields.\n"
+      : "",
+  ].join("")
+
+  let prompt = memosReachable ? persona.systemPrompt : persona.systemPrompt.replace(ARIADNE_WORKSPACE_MEMORY_CLAIM, "")
 
   if (scratchpadCustomPrompt?.trim()) {
     prompt += `
@@ -144,11 +171,7 @@ ${streamBrief.trim()}`
   }
 
   if (selfKnowledge) {
-    prompt += buildHowIWorkSection(
-      persona,
-      selfKnowledge,
-      tools.map((tool) => tool.name)
-    )
+    prompt += buildHowIWorkSection(persona, selfKnowledge, toolNames)
   }
 
   prompt += `
@@ -180,26 +203,22 @@ When citing a specific message or file, prefer a structural reference over a par
   \`[filename.ext](attachment:att_xxx)\`
   Use the filename shown in the attachment description for images and other files.
 
-- **Embed a memo** (own line in your response):
-  \`[Memo Title](memo:memo_xxx)\`
-  Renders as a live memory card (title + type + tags). Use it when pointing the reader at a piece of workspace knowledge rather than restating it.
-
-- **Point at a place in Threa** inline, when telling someone where to find or change something:
+${memoEmbedBullet}- **Point at a place in Threa** inline, when telling someone where to find or change something:
   \`[Notification settings](app:settings/notifications)\` opens that page of settings over the conversation; \`[Memory](app:memory)\` opens a page.
   Pages: ${APP_LINK_PAGES.join(", ")}. Settings pages: ${APP_LINK_SETTINGS_TABS.join(", ")}.
   Any other \`app:\` destination renders as plain text, so use only these.
 
 ### Where IDs come from
 
-You already have the IDs you need most of the time — no extra tool call required. Look here first, then call \`workspace_research\` only if none of these surface what you want:
+You already have the IDs you need most of the time — no extra tool call required. ${
+    workspaceResearchEnabled
+      ? "Look here first, then call `workspace_research` only if none of these surface what you want:"
+      : "Look here:"
+  }
 
 - **Conversation history** annotates every message with \`[msg:msg_… author:…]\`. Your author id is \`${persona.id}\`: your own earlier messages are your assistant turns, and wherever that id appears (history, search results, tool output) the message is yours. Everyone else (people, bots and other companions) is someone else, and their messages arrive as user turns named \`[@Name]\`. The active stream id appears once in \`## Context\` as \`Stream id: \`stream_…\` \`. These ids are the right ones to use when quoting / forwarding messages from this conversation.
 - **Attachment descriptions** in conversation history carry \`(attach:att_… #N)\`. The \`#N\` distinguishes images inside your input only; label the pointer with the filename shown in the description.
-- **\`workspace_research\` results** annotate each retrieved message with \`[msg:msg_… stream:stream_… author:usr_… type:user]\` and each retrieved attachment with \`(attach:att_… stream:stream_…)\`. Memos in the same results carry \`(memo:memo_… from … stream:stream_…)\` and a \`Sources: msg:msg_…\` line.
-- **Recalled from memory**, when that section is present, carries each memo's id as \`<memo id="memo_…">\`.
-- **\`describe_memo\`** returns each source message's \`messageId\`, \`streamId\`, \`authorId\`, and \`authorType\` — directly composable into a pointer URL.
-- **\`search_messages\` / \`search_attachments\`** results include the same id fields.
-
+${toolIdSources}
 Never invent IDs — if you don't have one, paraphrase instead. The \`actor_type\` for a forward / quote always matches the source message's type (\`user\` or \`persona\`), not your own.
 
 ### Linking when you point at things
@@ -235,7 +254,7 @@ Safety rules:
       mentionerName,
       followUp,
       subagentBrief,
-      guideAvailable: tools.some((tool) => tool.name === AgentToolNames.THREA_GUIDE),
+      guideAvailable: toolNames.includes(AgentToolNames.THREA_GUIDE),
     }),
     buildLatePurposeSection(purpose),
   ])

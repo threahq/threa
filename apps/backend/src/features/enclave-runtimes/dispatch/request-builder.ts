@@ -1,9 +1,10 @@
-import type {
-  EnclaveMessageTemporal,
-  EnclaveNamingInstruction,
-  EnclaveSessionAssignment,
-  EnclaveStreamEnvelope,
-  ToolPrivacyPolicy,
+import {
+  ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS,
+  type EnclaveMessageTemporal,
+  type EnclaveNamingInstruction,
+  type EnclaveSessionAssignment,
+  type EnclaveStreamEnvelope,
+  type ToolPrivacyPolicy,
 } from "@threahq/types"
 import { toEnclaveSealedMessage, type E2eStream, type E2eStreamActor, type StreamE2eKeyWrap } from "../../e2e-streams"
 import type { Message } from "../../messaging"
@@ -78,7 +79,9 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     ...(persona.systemVolatilePrompt ? { systemVolatile: persona.systemVolatilePrompt } : {}),
     model: persona.model,
     ...(persona.temperature !== null ? { temperature: persona.temperature } : {}),
-    ...(persona.maxTokens !== null ? { maxTokens: persona.maxTokens } : {}),
+    ...(persona.maxTokens !== null
+      ? { maxTokens: Math.min(persona.maxTokens, ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS) }
+      : {}),
     ...(inputs.allowedToolCategories ? { allowedToolCategories: inputs.allowedToolCategories } : {}),
     ...(inputs.attachmentCiphertexts && inputs.attachmentCiphertexts.length > 0
       ? { attachmentCiphertexts: inputs.attachmentCiphertexts }

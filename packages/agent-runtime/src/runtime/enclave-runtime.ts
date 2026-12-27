@@ -53,6 +53,7 @@ export { createWebSearchEngines, type WebSearchEngine, type WebSearchEngineKeys 
 export { createReadUrlTool, type ReadUrlInput, type ReadUrlResult } from "../tools/read-url-tool"
 export { urlHasProvenance, type UrlProvenanceSources } from "./url-provenance"
 export { formatMessagesWithTemporal, type FormattableMessage } from "./message-format"
+export { enclaveToolNamesForPolicy } from "./enclave-tools"
 export type { ToolGuardian } from "./tool-guardian"
 export {
   runGeneralResearch,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test"
+import { ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS } from "@threahq/types"
 import type { Message } from "../../messaging"
 import type { E2eStream, E2eStreamActor, StreamE2eKeyWrap } from "../../e2e-streams"
 import { buildEnclaveSessionAssignment, type BuildInvokeInputs } from "./request-builder"
@@ -81,6 +82,11 @@ describe("buildEnclaveSessionAssignment", () => {
       trigger: { messageId: "msg_trigger", authorName: "Kris", authorType: "user" },
     })
     expect(assignment).not.toHaveProperty("maxTokens")
+  })
+
+  it("should cap max tokens at the enclave's limit when a workspace override asks for more", () => {
+    const assignment = buildEnclaveSessionAssignment(inputs({ persona: { ...PERSONA, maxTokens: 100_000 } }))
+    expect(assignment?.maxTokens).toBe(ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS)
   })
 
   it("should carry each message's id, author and time when building history", () => {

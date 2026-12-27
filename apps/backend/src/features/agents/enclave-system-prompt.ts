@@ -1,47 +1,46 @@
 import type { Pool } from "pg"
-import type { EnclaveMessageTemporal, UserPreferences } from "@threahq/types"
+import type { EnclaveMessageTemporal, ToolPrivacyPolicy, UserPreferences } from "@threahq/types"
+import { enclaveToolNamesForPolicy } from "@threahq/agent-runtime"
 import type { Stream } from "../streams"
+import { UserDeviceContextRepository } from "../device-context"
 import { buildStreamContext } from "./context-builder"
 import { buildSystemPrompt, volatileText } from "./companion/prompt/system-prompt"
+import { resolveScratchpadCustomPrompt } from "./companion/context"
 import { resolvePersonaStyleSlots } from "./companion/config"
 import type { Persona } from "./persona-repository"
-import type { BuiltInAgentConfig } from "./built-in-agents"
 
 export async function buildEnclaveSystemPrompt(params: {
   pool: Pool
   stream: Stream
+  invokingUserId: string
   preferences: UserPreferences
   deviceTimezone?: string
-  persona: BuiltInAgentConfig
+  persona: Persona
+  toolPolicy: ToolPrivacyPolicy
 }): Promise<{ stable: string; volatile: string; temporal?: EnclaveMessageTemporal }> {
-  const { pool, stream, preferences, deviceTimezone, persona } = params
+  const { pool, stream, invokingUserId, preferences, deviceTimezone, persona, toolPolicy } = params
 
-  const context = await buildStreamContext(pool, stream, { preferences, deviceTimezone, currentTime: new Date() })
-
-  const enclavePersona: Persona = {
-    ...persona,
-    ownerUserId: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  }
+  const [context, scratchpadCustomPrompt, deviceContext] = await Promise.all([
+    buildStreamContext(pool, stream, { preferences, deviceTimezone, currentTime: new Date() }),
+    resolveScratchpadCustomPrompt(pool, stream, preferences),
+    preferences.shareDeviceWithAgents
+      ? UserDeviceContextRepository.find(pool, stream.workspaceId, invokingUserId)
+      : Promise.resolve(null),
+  ])
 
   const prompt = buildSystemPrompt({
-    persona: enclavePersona,
+    persona,
     context,
-    scratchpadCustomPrompt: preferences.scratchpadCustomPrompt,
-    tools: [],
-    styleSlots: resolvePersonaStyleSlots(enclavePersona),
+    scratchpadCustomPrompt,
+    purpose: { kind: "catch_up" },
+    toolNames: enclaveToolNamesForPolicy(toolPolicy),
+    styleSlots: resolvePersonaStyleSlots(persona),
     selfKnowledge: { sealed: true },
+    deviceContext,
   })
 
   return {
-    stable: `${prompt.stable}
-
-## Encrypted scratchpad limits
-
-You are running inside an end-to-end-encrypted scratchpad. You can read this conversation and do web research, but the rest of the workspace never enters this encrypted context: you have no access to workspace memory (GAM), other channels or scratchpads, saved knowledge, or any cross-stream search. This is a deliberate privacy boundary, not an error.
-
-If the user asks you to recall, summarize, or look something up from their workspace or another conversation, do not guess or invent it. Briefly explain that you can't see anything outside this encrypted scratchpad, and offer what you *can* do here (work with what's in this conversation, or research the web).`,
+    stable: prompt.stable,
     volatile: volatileText(prompt),
     ...(context.temporal
       ? {

@@ -154,4 +154,13 @@ describe("an enclave turn in an encrypted thread", () => {
       prompt: { ciphertext: Buffer.from("sealed first reply").toString("base64") },
     })
   })
+
+  test("should build the thread section when the trigger is a thread reply", async () => {
+    const assignment = await claimFirstThreadReply()
+
+    expect(assignment?.systemVolatile).toContain(
+      "## Context\n\nYou are in a thread. This is a focused thread branching from a parent conversation."
+    )
+    expect(assignment?.systemVolatile).not.toContain("You are in a personal scratchpad")
+  })
 })

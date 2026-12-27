@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { createWebSearchEngines, type AgentRuntimeAI } from "@threahq/agent-runtime/runtime"
+import { createWebSearchEngines, enclaveToolNamesForPolicy, type AgentRuntimeAI } from "@threahq/agent-runtime/runtime"
+import { AgentToolNames } from "@threahq/types"
 import type { ToolPrivacyCategory } from "@threahq/types"
 import type { LanguageModel } from "ai"
 import { buildEnclaveTools } from "./tools"
@@ -40,5 +41,25 @@ describe("buildEnclaveTools", () => {
       conversationMessages: [],
     })
     expect(tools.map((t) => t.name)).toEqual(["read_attachment"])
+  })
+
+  it.each<{ policy: ToolPrivacyCategory[] | null }>([
+    { policy: null },
+    { policy: [] },
+    { policy: ["web"] },
+    { policy: ["workspace"] },
+  ])("should offer exactly the tools the backend's prompt names when the policy is $policy", ({ policy }) => {
+    const built = buildEnclaveTools({
+      ai,
+      model,
+      modelString: "anthropic/claude-sonnet-4.6",
+      costContext,
+      webSearchEngines: createWebSearchEngines({ exa: "exa-test" }),
+      allowedCategories: policy ?? undefined,
+      attachments: { refsById: new Map(), ciphertextById: new Map() },
+      conversationMessages: [],
+    }).map((t) => t.name)
+
+    expect([...built, AgentToolNames.SEND_MESSAGE].sort()).toEqual(enclaveToolNamesForPolicy(policy).sort())
   })
 })

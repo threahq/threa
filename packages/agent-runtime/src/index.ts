@@ -231,6 +231,7 @@ export {
 } from "./runtime/tool-trust-boundary"
 export { urlHasProvenance, type UrlProvenanceSources } from "./runtime/url-provenance"
 export { formatMessagesWithTemporal } from "./runtime/message-format"
+export { enclaveToolNamesForPolicy } from "./runtime/enclave-tools"
 export {
   MSG_AUTHOR_TAG,
   formatMsgAuthorTag,
