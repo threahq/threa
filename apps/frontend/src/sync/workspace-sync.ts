@@ -157,6 +157,7 @@ import {
 } from "@threahq/types"
 import { workspacesApi } from "@/api/workspaces"
 import { hasPermission } from "@/lib/permissions"
+import { createBoardCardLoader } from "./board-card-loader"
 import { applyStreamBootstrapInCurrentTransaction, updateMessageEvent } from "./stream-sync"
 import { deleteStreamSlots, deleteSlotsForStreams } from "@/stores/slot-store"
 import { applyDraftDeleted, applyDraftUpserted } from "./draft-sync"
@@ -803,6 +804,7 @@ export function registerWorkspaceSocketHandlers(
   }
 ): () => void {
   const abortController = new AbortController()
+  const boardCards = createBoardCardLoader(workspaceId, queryClient, abortController.signal)
 
   const liveBatch = (): LiveCommitBatch | null => refs.getLiveCommitBatch?.() ?? null
 
@@ -2355,6 +2357,7 @@ export function registerWorkspaceSocketHandlers(
     settlingMessageIds?: string[]
   }) => {
     if (payload.workspaceId !== workspaceId) return
+    boardCards.heard(payload.conversation.id, payload.conversation.updatedAt)
     await mergeBoardConversation(
       workspaceId,
       payload.conversation.id,
@@ -2362,10 +2365,7 @@ export function registerWorkspaceSocketHandlers(
       payload.settlingMessageIds
     ).then((merged) => {
       if (merged) return
-      queryClient.invalidateQueries({
-        queryKey: [...conversationKeys.all, "workspaceList", workspaceId],
-        refetchType: "active",
-      })
+      boardCards.load(payload.conversation.id, payload.conversation.updatedAt)
       const boardPostKey = conversationKeys.boardPost(workspaceId, payload.conversation.id)
       const cached = queryClient.getQueryData<BoardPost>(boardPostKey)
       const memberIds =
