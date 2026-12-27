@@ -196,10 +196,13 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
   const { getScratchpad, updateScratchpad, deleteScratchpad } = useDraftScratchpads(workspaceId)
   const promotionWaitController = useMemo(() => new AbortController(), [workspaceId, streamId])
   const lastDraftRef = useRef<DraftScratchpad | undefined>(undefined)
-  if (lastDraftRef.current?.id !== streamId) lastDraftRef.current = undefined
   const currentDraft = enabled ? getScratchpad(streamId) : undefined
   if (currentDraft) lastDraftRef.current = currentDraft
-  const draft = currentDraft ?? (getPromotedStreamId(workspaceId, streamId) ? lastDraftRef.current : undefined)
+  const promotedDraft =
+    lastDraftRef.current?.id === streamId && getPromotedStreamId(workspaceId, streamId)
+      ? lastDraftRef.current
+      : undefined
+  const draft = currentDraft ?? promotedDraft
 
   useEffect(() => () => promotionWaitController.abort(), [promotionWaitController])
 

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderHook, act, waitFor } from "@testing-library/react"
-import { createElement, type ReactNode } from "react"
+import { createElement, startTransition, use, useState, type ReactNode } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ServicesProvider, type MessageService, type StreamService } from "@/contexts"
@@ -20,6 +20,7 @@ import { clearStreamNameCache, getCachedStreamName, streamNameCacheKey } from "@
 import { emitDraftPromoted } from "@/lib/draft-promotions"
 import { seedWorkspaceUser } from "@/test/workspace-rows"
 import type { JSONContent } from "@threahq/types"
+import { deleteDraftScratchpadFromCache, useDraftScratchpadsFromStore } from "@/stores/draft-store"
 import { readStagedDraft, stageDraftContent } from "@/lib/drafts/draft-staging"
 
 function createWrapper(
@@ -426,6 +427,40 @@ describe("useStreamOrDraft scratchpad draft send", () => {
       },
       "follow-up": { streamId: "stream_promoted", streamCreation: undefined },
     })
+  })
+
+  it("should keep showing a promoted draft that is deleted while the switch to its stream is still rendering", async () => {
+    await db.draftScratchpads.add({
+      id: "draft_handoff",
+      workspaceId: "ws_handoff",
+      displayName: "Plans",
+      companionMode: "on",
+      createdAt: 1,
+    })
+    const switchStillRendering = new Promise<never>(() => {})
+    const { result } = renderHook(
+      () => {
+        const [streamId, setStreamId] = useState("draft_handoff")
+        const { stream } = useStreamOrDraft("ws_handoff", streamId)
+        const storedDrafts = useDraftScratchpadsFromStore("ws_handoff")
+        if (streamId === "stream_handoff") use(switchStillRendering)
+        return { stream, storedDrafts, setStreamId }
+      },
+      { wrapper: createWrapper(new QueryClient()) }
+    )
+    await waitFor(() => expect(result.current.stream?.displayName).toBe("Plans"))
+
+    await act(async () => {
+      emitDraftPromoted({ draftId: "draft_handoff", realStreamId: "stream_handoff", workspaceId: "ws_handoff" })
+      startTransition(() => result.current.setStreamId("stream_handoff"))
+    })
+    await act(async () => {
+      await db.draftScratchpads.delete("draft_handoff")
+      deleteDraftScratchpadFromCache("ws_handoff", "draft_handoff")
+    })
+    await waitFor(() => expect(result.current.storedDrafts).toEqual([]))
+
+    expect(result.current.stream).toMatchObject({ id: "draft_handoff", displayName: "Plans" })
   })
 
   it("should queue a draft's promotion with its picked bot and the companion off", async () => {
