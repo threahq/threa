@@ -21,20 +21,16 @@ const cache = createDecryptedCache<DecryptCacheEntry>({
   skipPrime: (existing) => existing?.status === "decrypted",
 })
 
-export function getDecryptCacheVersion(): number {
-  return cache.getVersion()
-}
-
-export function subscribeDecryptCacheVersion(listener: () => void): () => void {
-  return cache.subscribe(null, listener)
-}
-
 export function getCachedDecryption(eventId: string): DecryptCacheEntry | undefined {
   return cache.peek(eventId)
 }
 
 export function subscribeToDecryption(eventId: string, listener: () => void): () => void {
   return cache.subscribe(eventId, listener)
+}
+
+export function subscribeToDecryptions(eventIds: readonly string[], listener: () => void): () => void {
+  return cache.subscribeMany(eventIds, listener)
 }
 
 export interface RequestDecryptionInput {
@@ -59,8 +55,8 @@ export function seedDecryption(eventId: string, content: DecryptedMessageContent
   cache.prime(eventId, { status: "decrypted", value: content })
 }
 
-export function invalidateDecryption(eventId: string): void {
-  cache.invalidate(eventId)
+export function replaceDecryption(eventId: string, content: DecryptedMessageContent): void {
+  cache.replace(eventId, { status: "decrypted", value: content })
 }
 
 export function clearDecryptCache(): void {

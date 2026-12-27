@@ -9,8 +9,9 @@ export interface DecryptedCache<E extends BaseEntry> {
   peek(key: string): E | undefined
   request(key: string, run: () => Promise<E>): Promise<E>
   prime(key: string, entry: E): void
-  invalidate(key: string): void
+  replace(key: string, entry: E): void
   subscribe(key: string | null, listener: () => void): () => void
+  subscribeMany(keys: readonly string[], listener: () => void): () => void
   getVersion(): number
   clear(): void
 }
@@ -112,15 +113,13 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
 
   function prime(key: string, entry: E): void {
     if (skipPrime?.(entries.get(key), entry)) return
+    replace(key, entry)
+  }
+
+  function replace(key: string, entry: E): void {
     touch(key, entry)
     inflight.delete(key)
     emit(key)
-  }
-
-  function invalidate(key: string): void {
-    const had = entries.delete(key)
-    const wasInflight = inflight.delete(key)
-    if (had || wasInflight) emit(key)
   }
 
   function subscribe(key: string | null, listener: () => void): () => void {
@@ -144,6 +143,25 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
     }
   }
 
+  function subscribeMany(keys: readonly string[], listener: () => void): () => void {
+    let scheduled = false
+    let active = true
+    const flush = () => {
+      scheduled = false
+      if (active) listener()
+    }
+    const schedule = () => {
+      if (scheduled) return
+      scheduled = true
+      queueMicrotask(flush)
+    }
+    const unsubscribes = Array.from(new Set(keys), (key) => subscribe(key, schedule))
+    return () => {
+      active = false
+      for (const unsubscribe of unsubscribes) unsubscribe()
+    }
+  }
+
   function getVersion(): number {
     return version
   }
@@ -160,7 +178,16 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
     }
   }
 
-  const api: DecryptedCache<E> = { peek, request, prime, invalidate, subscribe, getVersion, clear }
+  const api: DecryptedCache<E> = {
+    peek,
+    request,
+    prime,
+    replace,
+    subscribe,
+    subscribeMany,
+    getVersion,
+    clear,
+  }
   registerDecryptedCache(clear)
   return api
 }

@@ -3,7 +3,7 @@ import { renderHook, waitFor } from "@testing-library/react"
 import type { JSONContent } from "@threahq/types"
 import type { CachedDraft } from "@/db"
 import { useDecryptedDraftPreviews } from "./use-decrypted-draft-previews"
-import { seedDecryption, clearDecryptCache } from "@/lib/crypto/decrypt-cache"
+import { seedDecryption, clearDecryptCache, replaceDecryption } from "@/lib/crypto/decrypt-cache"
 import * as messageEnvelope from "@/lib/crypto/message-envelope"
 import * as currentUserHook from "./use-current-workspace-user-id"
 import * as e2eSessionStore from "@/stores/e2e-session-store"
@@ -111,5 +111,25 @@ describe("useDecryptedDraftPreviews", () => {
       status: "decrypting",
     })
     expect(result.current.size).toBe(4)
+  })
+
+  it("should re-render only when one of its own drafts decrypts, not when an unrelated message does", async () => {
+    const draft = sealedDraft("draft_watched")
+    seedDecryption("draft_watched", { contentMarkdown: "watched", contentJson: makeDoc("watched") })
+    const inputs = [{ draft, rootStreamId }]
+    let renders = 0
+    renderHook(() => {
+      renders++
+      return useDecryptedDraftPreviews(workspaceId, inputs)
+    })
+    const settled = renders
+
+    seedDecryption("msg_unrelated", { contentMarkdown: "other", contentJson: makeDoc("other") })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(renders).toBe(settled)
+
+    replaceDecryption("draft_watched", { contentMarkdown: "edited", contentJson: makeDoc("edited") })
+    await waitFor(() => expect(renders).toBe(settled + 1))
   })
 })

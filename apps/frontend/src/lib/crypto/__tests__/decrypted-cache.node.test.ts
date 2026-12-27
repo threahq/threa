@@ -54,6 +54,58 @@ describe("createDecryptedCache", () => {
   })
 })
 
+describe("subscribeMany", () => {
+  it("should notify once per microtask when several subscribed keys change together", async () => {
+    const cache = makeCache()
+    const listener = vi.fn()
+    cache.subscribeMany(["a", "b"], listener)
+
+    cache.prime("a", { status: "decrypted", value: "1" })
+    cache.prime("b", { status: "decrypted", value: "2" })
+    cache.replace("a", { status: "decrypted", value: "3" })
+    expect(listener).not.toHaveBeenCalled()
+
+    await Promise.resolve()
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it("should not notify when only an unsubscribed key changes", async () => {
+    const cache = makeCache()
+    const listener = vi.fn()
+    cache.subscribeMany(["a"], listener)
+
+    cache.prime("other", { status: "decrypted", value: "x" })
+    await Promise.resolve()
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it("should drop a scheduled notification when unsubscribed before it flushes", async () => {
+    const cache = makeCache()
+    const listener = vi.fn()
+    const unsubscribe = cache.subscribeMany(["a"], listener)
+
+    cache.prime("a", { status: "decrypted", value: "x" })
+    unsubscribe()
+    await Promise.resolve()
+    expect(listener).not.toHaveBeenCalled()
+  })
+})
+
+describe("replace", () => {
+  it("should overwrite a decrypted entry with one notification when skipPrime would keep it", () => {
+    const cache = makeCache({ skipPrime: (existing) => existing?.status === "decrypted" })
+    cache.prime("k", { status: "decrypted", value: "old" })
+    const listener = vi.fn()
+    cache.subscribe("k", listener)
+
+    cache.prime("k", { status: "decrypted", value: "ignored" })
+    cache.replace("k", { status: "decrypted", value: "new" })
+
+    expect(cache.peek("k")).toEqual({ status: "decrypted", value: "new" })
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe("lock-clear registry", () => {
   it("clearAllDecrypted clears an auto-registered cache instance", async () => {
     const cache = makeCache()

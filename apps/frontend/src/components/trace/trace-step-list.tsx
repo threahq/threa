@@ -1,4 +1,4 @@
-import { useRef, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useRef, useEffect, useMemo, useState, type ReactNode } from "react"
 import {
   PI_TOOL_TRACE_FORMAT,
   PiToolTraceSectionLabels,
@@ -6,7 +6,8 @@ import {
   type AgentStepType,
 } from "@threahq/types"
 import type { StreamingSubstep } from "@/hooks/use-agent-trace"
-import { getCachedDecryption, getDecryptCacheVersion, subscribeDecryptCacheVersion } from "@/lib/crypto/decrypt-cache"
+import { getCachedDecryption } from "@/lib/crypto/decrypt-cache"
+import { useDecryptionsVersion } from "@/hooks/use-decryptions-version"
 import { TraceStep } from "./trace-step"
 import { cn } from "@/lib/utils"
 import { formatDuration } from "@/lib/dates"
@@ -52,7 +53,7 @@ export function TraceStepList({
   onRedirectSession,
 }: TraceStepListProps) {
   const highlightRef = useRef<HTMLDivElement>(null)
-  useSyncExternalStore(subscribeDecryptCacheVersion, getDecryptCacheVersion, getDecryptCacheVersion)
+  useDecryptionsVersion(sealedStepIds(steps))
   const displayItems = groupBotWorkByThinking(steps)
   let latestPhaseIndex = -1
   for (let index = displayItems.length - 1; index >= 0; index--) {
@@ -306,6 +307,10 @@ function toolStepRole(content: unknown): "use" | "result" | "single" | "unknown"
   if (hasResult) return "result"
   if (hasUse) return "use"
   return "single"
+}
+
+function sealedStepIds(steps: AgentSessionStep[]): string[] {
+  return steps.filter((step) => step.content === undefined || step.content === null).map((step) => step.id)
 }
 
 function resolveStepContent(step: AgentSessionStep): unknown {
