@@ -51,10 +51,16 @@ import {
   SW_MSG_RUN_GC,
   SW_MSG_GC_REPLY,
   type ClearNotificationsMessage,
+  type PushedMessage,
 } from "./lib/sw-messages"
 import { stashShareTarget } from "./lib/share-target-storage"
 import { openNotificationTarget } from "./lib/sw-notification-open"
 import { createPushReceipt, trackNotificationCreation } from "./lib/sw-push-receipt"
+import {
+  allowsSilentPushWhileVisible,
+  dropsSubscriptionOnSilentPush,
+  visiblePageConfirmsRead,
+} from "./lib/sw-silent-push"
 
 declare const self: ServiceWorkerGlobalScope
 declare const __APP_VERSION__: string
@@ -630,8 +636,23 @@ self.addEventListener("push", (event) => {
             data.workspaceId,
             data.streamId
           )
-          if (viewingThisStream && (await isDevicePresent())) {
+          if (
+            viewingThisStream &&
+            !dropsSubscriptionOnSilentPush(self.navigator.userAgent) &&
+            (await isDevicePresent())
+          ) {
             receipt?.settle(PUSH_RECEIPT_STAGES.SUPPRESSED, PUSH_RECEIPT_SUPPRESSION_REASONS.PRESENCE)
+            return
+          }
+          const mayHaveBeenAutoReadWhileAway = viewingThisStream
+          const announced = announcedMessage(data)
+          if (
+            announced &&
+            !mayHaveBeenAutoReadWhileAway &&
+            allowsSilentPushWhileVisible(self.navigator.userAgent) &&
+            (await visiblePageConfirmsRead(clients, announced))
+          ) {
+            receipt?.settle(PUSH_RECEIPT_STAGES.SUPPRESSED, PUSH_RECEIPT_SUPPRESSION_REASONS.READ)
             return
           }
 
@@ -686,6 +707,13 @@ self.addEventListener("push", (event) => {
       })
   )
 })
+
+function announcedMessage(data: PushData): PushedMessage | null {
+  const { activityType, workspaceId, streamId, messageId, workosUserId } = data
+  if (activityType !== ActivityTypes.MESSAGE && activityType !== ActivityTypes.MENTION) return null
+  if (!workspaceId || !streamId || !messageId || !workosUserId) return null
+  return { workspaceId, streamId, messageId, workosUserId }
+}
 
 async function syncAppBadge(): Promise<void> {
   if (typeof __E2E_BUILD__ === "boolean" && __E2E_BUILD__) return

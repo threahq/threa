@@ -2,7 +2,13 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./App"
 import { router } from "./routes"
-import { SW_MSG_NOTIFICATION_CLICK, SW_MSG_SUBSCRIPTION_CHANGED } from "./lib/sw-messages"
+import {
+  SW_MSG_IS_MESSAGE_READ,
+  SW_MSG_NOTIFICATION_CLICK,
+  SW_MSG_SUBSCRIPTION_CHANGED,
+  type IsMessageReadMessage,
+} from "./lib/sw-messages"
+import { isPushedMessageRead } from "./lib/pushed-message-read"
 import { createNotificationLanding, installNotificationLandingResume } from "./lib/notification-landing"
 import { hasHistoryBeneath } from "./hooks/use-launch-ancestors"
 import { hydrateCollapseCache } from "./lib/markdown/collapse-cache"
@@ -52,6 +58,12 @@ navigator.serviceWorker?.addEventListener("message", (event) => {
   }
   if (event.data?.type === SW_MSG_SUBSCRIPTION_CHANGED) {
     window.dispatchEvent(new CustomEvent("pushsubscriptionchanged"))
+  }
+  if (event.data?.type === SW_MSG_IS_MESSAGE_READ) {
+    const [port] = event.ports
+    void isPushedMessageRead((event.data as IsMessageReadMessage).message)
+      .catch(() => false)
+      .then((read) => port?.postMessage(read))
   }
 })
 
