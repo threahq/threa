@@ -169,7 +169,11 @@ export function useBoardCardRevealAnchor({ cardRef, scrollerRef, listRef, should
 
   useEffect(() => () => close(), [close])
 
-  useEffect(() => (scrollerRef ? registerRevealWindow(scrollerRef, close) : undefined), [scrollerRef, close])
+  useEffect(
+    () =>
+      scrollerRef ? registerRevealWindow(scrollerRef, { close, isOpen: () => anchorRef.current !== null }) : undefined,
+    [scrollerRef, close]
+  )
 
   return useMemo(() => ({ beginReveal, closeReveal: close }), [beginReveal, close])
 }

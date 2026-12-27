@@ -5,11 +5,15 @@ import * as boardStoreModule from "@/stores/board-store"
 import * as graphModule from "./use-conversation-graph"
 import type { CachedBoardPost } from "@/db"
 import {
-  reconcileStableView,
+  findArrivals,
+  placeArrivals,
+  reconcilePlacedView,
+  settleArrivals,
   useStableBoardView,
   type BoardExclusionState,
   type BoardViewFilter,
-  type CommittedView,
+  type PlacedView,
+  type StableBoardView,
 } from "./use-stable-board-view"
 
 function filterOf(over: Partial<BoardViewFilter> = {}): BoardViewFilter {
@@ -99,29 +103,87 @@ function feed(...posts: CachedBoardPost[]): CachedBoardPost[] {
   return [...posts].sort((a, b) => b._lastActivityMs - a._lastActivityMs)
 }
 
-function committedOf(...posts: CachedBoardPost[]): CommittedView {
-  return {
-    order: posts.map((p) => p.id),
-    activityById: new Map(posts.map((p) => [p.id, p._lastActivityMs])),
-  }
+const EMPTY: PlacedView = { order: [], activityById: new Map(), settledById: new Map(), newestMs: 0 }
+
+const viewOf = (...posts: CachedBoardPost[]) => reconcilePlacedView(EMPTY, feed(...posts))
+
+function placeAll({ arrivals, place }: StableBoardView) {
+  place(arrivals, null, () => false)
 }
 
-const EMPTY: CommittedView = { order: [], activityById: new Map() }
+describe("placing arrivals", () => {
+  const a = post("a", 500)
+  const b = post("b", 400)
+  const c = post("c", 300)
+  const d = post("d", 200)
 
-describe("reconcileStableView", () => {
-  it("commits the live order wholesale on the first non-empty snapshot", () => {
-    const live = feed(post("a", 300), post("b", 200))
-    const { committed, buffered } = reconcileStableView(EMPTY, live)
-    expect(committed.order).toEqual(["a", "b"])
-    expect(buffered).toEqual([])
+  function arrive(view: PlacedView, live: CachedBoardPost[], above: string | null) {
+    const ids = new Set(live.map((p) => p.id))
+    return placeArrivals(view, findArrivals(view, live), { above, keeps: (id) => ids.has(id) })
+  }
+
+  it("takes the live order as it is on the first snapshot", () => {
+    expect(viewOf(a, b).order).toEqual(["a", "b"])
+    expect(findArrivals(viewOf(a, b), feed(a, b))).toEqual([])
   })
 
-  it("buffers a fresh arrival above the floor instead of reordering", () => {
-    const committed = committedOf(post("a", 300), post("b", 200))
-    const live = feed(post("new", 500), post("a", 300), post("b", 200))
-    const result = reconcileStableView(committed, live)
-    expect(result.committed.order).toEqual(["a", "b"])
-    expect(result.buffered).toEqual(["new"])
+  it("leaves the order alone until an arrival is placed", () => {
+    const view = viewOf(a, b)
+    const live = feed(post("new", 900), a, b)
+    expect(reconcilePlacedView(view, live)).toBe(view)
+    expect(findArrivals(view, live)).toMatchObject([{ kind: "new", activityMs: 900, post: { id: "new" } }])
+  })
+
+  it("puts new and moved cards on top, newest activity first, keeping everything else in order", () => {
+    const placed = arrive(viewOf(a, b, c, d), feed(post("c", 900), post("n1", 800), post("n2", 950), a, b, d), "a")
+    expect(placed.order).toEqual(["n2", "c", "n1", "a", "b", "d"])
+    expect(placed.activityById.get("c")).toBe(900)
+  })
+
+  it("joins a later arrival to the top group by its own activity", () => {
+    const first = arrive(viewOf(a, b), feed(post("n2", 950), a, b), "a")
+    const second = arrive(first, feed(post("n1", 800), post("n2", 950), a, b), "a")
+    expect(second.order).toEqual(["n2", "n1", "a", "b"])
+  })
+
+  it("never places a counted arrival below the first card on screen", () => {
+    const first = arrive(viewOf(a, b), feed(post("n2", 950), a, b), "a")
+    const late = arrive(first, feed(post("n1", 800), post("n2", 950), a, b), "n2")
+    expect(late.order).toEqual(["n1", "n2", "a", "b"])
+    expect(late.activityById.get("n1")).toBe(950)
+  })
+
+  it("moves a card that sits above the viewport as well", () => {
+    expect(arrive(viewOf(a, b, c, d), feed(a, post("b", 900), c, d), "d").order).toEqual(["b", "a", "c", "d"])
+  })
+
+  it("places an older conversation at its own activity, and one older than the floor at the end", () => {
+    const view = viewOf(a, b, d)
+    const live = feed(a, b, c, d, post("old", 100))
+    const paged = reconcilePlacedView(view, live)
+    expect(paged.order).toEqual(["a", "b", "d", "old"])
+    expect(findArrivals(paged, live)).toMatchObject([{ kind: "gap", post: { id: "c" } }])
+    expect(arrive(paged, live, "a").order).toEqual(["a", "b", "c", "d", "old"])
+  })
+
+  it("keeps a settled card's place and day, and moves it on its next activity", () => {
+    const view = viewOf(a, b, c)
+    const once = feed(a, b, post("c", 900))
+    const settled = settleArrivals(view, findArrivals(view, once))
+    expect(settled.order).toEqual(["a", "b", "c"])
+    expect(settled.activityById.get("c")).toBe(300)
+    expect(findArrivals(settled, once)).toEqual([])
+    expect(arrive(settled, feed(a, b, post("c", 950)), "a").order).toEqual(["c", "a", "b"])
+  })
+
+  it("drops cards that left the feed when it places, except the ones still in use", () => {
+    const view = viewOf(a, b, c, d)
+    const live = feed(post("new", 900), a, d)
+    const placed = placeArrivals(view, findArrivals(view, live), {
+      above: "a",
+      keeps: (id) => live.some((p) => p.id === id) || id === "b",
+    })
+    expect(placed.order).toEqual(["new", "a", "b", "d"])
   })
 })
 
@@ -134,7 +196,7 @@ describe("useStableBoardView", () => {
 
   afterEach(() => vi.restoreAllMocks())
 
-  it("holds order frozen and surfaces a fresh arrival as the new count", () => {
+  it("holds the order and reports a fresh arrival until it is placed", () => {
     mockLive(feed(post("a", 300), post("b", 200)))
     const { result, rerender } = renderHook(() => useStableBoardView("ws_1", ALL, undefined, undefined))
     expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
@@ -142,11 +204,11 @@ describe("useStableBoardView", () => {
     act(() => mockLive(feed(post("new", 500), post("a", 300), post("b", 200))))
     rerender()
     expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
-    expect(result.current.newCount).toBe(1)
+    expect(result.current.arrivals).toHaveLength(1)
 
-    act(() => result.current.commit())
+    act(() => placeAll(result.current))
     expect(result.current.posts.map((p) => p.id)).toEqual(["new", "a", "b"])
-    expect(result.current.newCount).toBe(0)
+    expect(result.current.arrivals).toHaveLength(0)
   })
 
   it("reveals the viewer's own pending post at top the moment it lands", () => {
@@ -155,31 +217,31 @@ describe("useStableBoardView", () => {
     act(() => mockLive(feed(pendingPost("mine", 600), post("a", 300))))
     rerender()
     expect(result.current.posts.map((p) => p.id)).toEqual(["mine", "a"])
-    expect(result.current.newCount).toBe(0)
+    expect(result.current.arrivals).toHaveLength(0)
   })
 
-  it("reveals ONLY the viewer's own pending card, leaving other users' arrivals buffered", () => {
+  it("reveals ONLY the viewer's own pending card, leaving other users' arrivals waiting", () => {
     mockLive(feed(post("a", 300)))
     const { result, rerender } = renderHook(() => useStableBoardView("ws_1", ALL, undefined, undefined))
     act(() => mockLive(feed(pendingPost("mine", 900), post("x", 700), post("y", 600), post("a", 300))))
     rerender()
     expect(result.current.posts.map((p) => p.id)).toEqual(["mine", "a"])
-    expect(result.current.newCount).toBe(2)
+    expect(result.current.arrivals).toHaveLength(2)
   })
 
-  it("marks a committed card that left the raw feed as removed, keeping its slot until the next commit", () => {
+  it("marks a placed card that left the raw feed as removed, keeping its slot until arrivals are placed", () => {
     mockLive(feed(post("a", 300), post("b", 200)))
     const { result, rerender } = renderHook(() => useStableBoardView("ws_1", ALL, undefined, undefined))
     act(() => mockLive(feed(post("a", 300))))
     rerender()
     expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
     expect([...result.current.removedIds]).toEqual(["b"])
-    act(() => result.current.commit())
+    act(() => placeAll(result.current))
     expect(result.current.posts.map((p) => p.id)).toEqual(["a"])
     expect([...result.current.removedIds]).toEqual([])
   })
 
-  it("resets the committed view when the workspace changes", () => {
+  it("resets the placed view when the workspace changes", () => {
     mockLive(feed(post("a", 300)))
     const { result, rerender } = renderHook(({ ws }) => useStableBoardView(ws, ALL, undefined, undefined), {
       initialProps: { ws: "ws_1" },
@@ -200,9 +262,9 @@ describe("useStableBoardView", () => {
     act(() => mockLive(feed(lensPost("s", 900, { isMine: false }), idle)))
     rerender()
     expect(result.current.posts.map((p) => p.id)).toEqual(["s", "i"])
-    expect(result.current.newCount).toBe(0)
+    expect(result.current.arrivals).toHaveLength(0)
 
-    act(() => result.current.commit())
+    act(() => placeAll(result.current))
     expect(result.current.posts.map((p) => p.id)).toEqual(["i"])
   })
 
@@ -255,7 +317,7 @@ describe("useStableBoardView", () => {
     mockLive(feed(child, other, parent))
     const { result } = renderHook(() => useStableBoardView("ws_1", ALL, undefined, undefined))
     expect(result.current.posts.map((p) => p.id)).toEqual(["parent", "other"])
-    expect(result.current.newCount).toBe(0)
+    expect(result.current.arrivals).toHaveLength(0)
     expect(result.current.posts[0].streamIds).toEqual(expect.arrayContaining(["root", "t1"]))
     expect(parent.streamIds).toEqual(["root"])
     expect(parent._lastActivityMs).toBe(300)
@@ -320,7 +382,7 @@ describe("useStableBoardView — negative & label filters", () => {
     expect(result.current.hasRawPosts).toBe(true)
   })
 
-  it("a label re-resolution (same selection) never resets the frozen view — the committed card is retained", () => {
+  it("a label re-resolution (same selection) never resets the frozen view — the placed card is retained", () => {
     const a = anchoredPost("a", 300, "stream_a", "stream_a")
     const b = anchoredPost("b", 200, "stream_b", "stream_b")
     mockLive(feed(a, b))
@@ -331,9 +393,9 @@ describe("useStableBoardView — negative & label filters", () => {
 
     rerender({ filter: excludeLabelsFilter("label_x", ["stream_a"]) })
     expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
-    expect(result.current.newCount).toBe(0)
+    expect(result.current.arrivals).toHaveLength(0)
 
-    act(() => result.current.commit())
+    act(() => placeAll(result.current))
     expect(result.current.posts.map((p) => p.id)).toEqual(["b"])
   })
 })
@@ -352,7 +414,7 @@ describe("useStableBoardView — hide & mute exclusions", () => {
 
   const NO_EXCL = exclOf()
 
-  it("drops a hidden card immediately — even after it was committed and retained (the crux)", () => {
+  it("drops a hidden card immediately — even after it was placed and retained (the crux)", () => {
     mockLive(feed(post("a", 300), post("b", 200)))
     const { result, rerender } = renderHook(({ excl }) => useStableBoardView("ws_1", ALL, excl, undefined), {
       initialProps: { excl: NO_EXCL },
@@ -385,7 +447,7 @@ describe("useStableBoardView — hide & mute exclusions", () => {
     expect(result.current.posts.map((p) => p.id)).toEqual(["b"])
   })
 
-  it("should commit archived cards in activity order when showArchived toggles on", () => {
+  it("should place archived cards in activity order when showArchived toggles on", () => {
     const archived = { ...post("arch", 250), rootArchived: true } as CachedBoardPost
     mockLive(feed(post("a", 300), archived, post("b", 200)))
     const { result, rerender } = renderHook(({ filter }) => useStableBoardView("ws_1", filter, undefined, undefined), {
@@ -394,13 +456,13 @@ describe("useStableBoardView — hide & mute exclusions", () => {
     expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
 
     rerender({ filter: filterOf({ showArchived: true }) })
-    expect({ posts: result.current.posts.map((p) => p.id), newCount: result.current.newCount }).toEqual({
+    expect({ posts: result.current.posts.map((p) => p.id), arrivals: result.current.arrivals }).toEqual({
       posts: ["a", "arch", "b"],
-      newCount: 0,
+      arrivals: [],
     })
   })
 
-  it("drops a committed card the instant its root joins the archived index", () => {
+  it("drops a placed card the instant its root joins the archived index", () => {
     mockLive(feed(streamPost("a", 300, "stream_x"), streamPost("b", 200, "stream_y")))
     const { result, rerender } = renderHook(({ filter }) => useStableBoardView("ws_1", filter, undefined, undefined), {
       initialProps: { filter: filterOf() },
@@ -413,11 +475,11 @@ describe("useStableBoardView — hide & mute exclusions", () => {
       )
     )
     rerender({ filter: filterOf() })
-    expect(result.current.newCount).toBe(1)
+    expect(result.current.arrivals).toHaveLength(1)
 
     rerender({ filter: filterOf({ archivedRootIds: new Set(["stream_x"]) }) })
     expect(result.current.posts.map((p) => p.id)).toEqual(["b"])
-    expect(result.current.newCount).toBe(1)
+    expect(result.current.arrivals).toHaveLength(1)
   })
 })
 
@@ -441,7 +503,7 @@ describe("useStableBoardView — unread filter", () => {
     expect(result.current.posts.map((p) => p.id)).toEqual(["a", "c"])
   })
 
-  it("drops a card immediately once its stream leaves the unread set — even after commit (the crux)", () => {
+  it("drops a card immediately once its stream leaves the unread set — even after it was placed (the crux)", () => {
     mockLive(feed(streamPost("a", 300, "stream_x"), streamPost("b", 200, "stream_y")))
     const { result, rerender } = renderHook(({ filter }) => useStableBoardView("ws_1", filter, undefined, undefined), {
       initialProps: { filter: unreadFilter(["stream_x", "stream_y"]) },
@@ -467,7 +529,7 @@ describe("useStableBoardView — drafts filter", () => {
     expect(result.current.posts.map((p) => p.id)).toEqual(["a"])
   })
 
-  it("renders a resolved-draft card with the removal treatment in place, then drops it on the next commit", () => {
+  it("renders a resolved-draft card with the removal treatment in place, then drops it when arrivals are placed", () => {
     mockLive(feed(post("a", 300), post("b", 200)))
     const { result, rerender } = renderHook(({ filter }) => useStableBoardView("ws_1", filter, undefined, undefined), {
       initialProps: { filter: draftsFilter(["a", "b"]) },
@@ -480,7 +542,7 @@ describe("useStableBoardView — drafts filter", () => {
     expect([...result.current.draftResolvedIds]).toEqual(["a"])
     expect(result.current.removedSuccessorById.has("a")).toBe(false)
 
-    act(() => result.current.commit())
+    act(() => placeAll(result.current))
     expect(result.current.posts.map((p) => p.id)).toEqual(["b"])
     expect(result.current.removedIds.size).toBe(0)
   })
@@ -500,21 +562,21 @@ describe("useStableBoardView seed gate", () => {
     const { result, rerender } = renderHook(({ seed }) => useStableBoardView("ws_1", ALL, undefined, seed), {
       initialProps: { seed: { settled: false, newest: { id: "conv_fresh", activityMs: 900 } } },
     })
-    expect(result.current).toMatchObject({ posts: [], isLoading: true, newCount: 0, hasRawPosts: true })
+    expect(result.current).toMatchObject({ posts: [], isLoading: true, arrivals: [], hasRawPosts: true })
 
     rerender({ seed: { settled: true, newest: { id: "conv_fresh", activityMs: 900 } } })
     expect(result.current.posts).toEqual([])
     expect(result.current.isLoading).toBe(true)
-    expect(result.current.newCount).toBe(0)
+    expect(result.current.arrivals).toHaveLength(0)
 
     act(() => mockLive(feed(post("conv_fresh", 900), post("a", 300), post("b", 200))))
     rerender({ seed: { settled: true, newest: { id: "conv_fresh", activityMs: 900 } } })
     expect(result.current.posts.map((p) => p.id)).toEqual(["conv_fresh", "a", "b"])
-    expect(result.current.newCount).toBe(0)
+    expect(result.current.arrivals).toHaveLength(0)
     expect(result.current.isLoading).toBe(false)
   })
 
-  it("the offline/timeout escape hatch commits what it has, and buffers arrivals after it", () => {
+  it("the offline/timeout escape hatch shows what it has, and holds arrivals after it", () => {
     mockLive(feed(post("a", 300), post("b", 200)))
     const { result, rerender } = renderHook(({ seed }) => useStableBoardView("ws_1", ALL, undefined, seed), {
       initialProps: { seed: { settled: true, newest: null } },
@@ -524,10 +586,10 @@ describe("useStableBoardView seed gate", () => {
     act(() => mockLive(feed(post("fresh", 900), post("a", 300), post("b", 200))))
     rerender({ seed: { settled: true, newest: null } })
     expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
-    expect(result.current.newCount).toBe(1)
+    expect(result.current.arrivals).toHaveLength(1)
   })
 
-  it("a workspace switch re-arms the gate — the previous workspace's cached rows never commit", () => {
+  it("a workspace switch re-arms the gate — the previous workspace's cached rows never show", () => {
     mockLive(feed(post("a", 300), post("b", 200)))
     const { result, rerender } = renderHook(({ ws, seed }) => useStableBoardView(ws, ALL, undefined, seed), {
       initialProps: { ws: "ws_1", seed: { settled: true, newest: null } },
@@ -537,7 +599,7 @@ describe("useStableBoardView seed gate", () => {
     rerender({ ws: "ws_2", seed: { settled: false, newest: null } })
     expect(result.current.posts).toEqual([])
     expect(result.current.isLoading).toBe(true)
-    expect(result.current.newCount).toBe(0)
+    expect(result.current.arrivals).toHaveLength(0)
   })
 })
 
@@ -550,14 +612,17 @@ describe("useStableBoardView — existing-card activity", () => {
 
   afterEach(() => vi.restoreAllMocks())
 
-  it("counts only new conversations, never activity on an already-committed card", () => {
+  it("reports activity on a placed card without moving it, until it is settled", () => {
     mockLive(feed(post("a", 300), post("b", 200)))
     const { result, rerender } = renderHook(() => useStableBoardView("ws_1", ALL, undefined, undefined))
 
-    act(() => mockLive(feed(post("b", 900), post("new", 700), post("a", 300))))
+    act(() => mockLive(feed(post("b", 900), post("a", 300))))
     rerender()
-
     expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
-    expect(result.current.newCount).toBe(1)
+    expect(result.current.arrivals).toMatchObject([{ kind: "moved", activityMs: 900, post: { id: "b" } }])
+
+    act(() => result.current.settle(result.current.arrivals))
+    expect(result.current.posts.map((p) => p.id)).toEqual(["a", "b"])
+    expect(result.current.arrivals).toEqual([])
   })
 })

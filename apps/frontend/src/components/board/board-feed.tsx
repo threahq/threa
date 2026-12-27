@@ -25,20 +25,15 @@ import {
 } from "@/stores/workspace-store"
 import { useStableBoardView, type BoardViewFilter, type BoardViewPost } from "@/hooks/use-stable-board-view"
 import { selectLabeledStreamIds } from "@/hooks/use-labels"
+import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { useBoardStreamSubscriptions } from "@/hooks/use-board-stream-subscriptions"
 import { useWorkspaceConversations, useBoardExclusions } from "@/hooks/use-conversations"
 import { useBoardHiddenConversations, useBoardMutedStreamIds } from "@/stores/board-exclusions-store"
-import { useBoardRailsReady } from "@/hooks/use-board-card-messages"
+import { useBoardArrivals } from "@/hooks/use-board-arrivals"
+import { useBoardPostsReady } from "@/hooks/use-board-posts-ready"
 import { useBoardRevealLatch } from "@/hooks/use-board-reveal-latch"
 import { closeRevealWindows } from "@/hooks/board-reveal-windows"
 import {
-  useConversationGraph,
-  useConversationGraphReady,
-  useStreamStructuralIndex,
-  collectBranchThreadStreamIds,
-} from "@/hooks/use-conversation-graph"
-import {
-  useBoardDraftsReady,
   useBoardCheckedOutDraftScopes,
   useBoardDraftPayloadScopes,
   useBoardSubtopicDraftIndex,
@@ -50,11 +45,9 @@ import { STREAM_COMPOSER_HEIGHT_VAR, readVirtualViewport, scrollByScreen } from 
 import type { FeedStripRow } from "@/components/timeline/conversation-overlay/strip-model"
 import type { FeedStripSource } from "@/components/timeline/conversation-overlay/conversation-strip"
 import { BoardCard, BoardCardSkeleton } from "@/components/board/board-card"
-import { BoardFeedList } from "@/components/board/board-feed-list"
+import { BoardFeedList, readCardsOnScreen, type FeedRowPlace } from "@/components/board/board-feed-list"
 import { FeedRowHoldContext, FeedRowKeyContext, useFeedRowHolds } from "@/components/board/feed-row-hold"
-import { BoardNewPostsRow } from "@/components/board/board-new-posts-row"
 import { BoardRemovedCard } from "@/components/board/board-removed-card"
-import { useBoardBackfillPrimed } from "@/stores/conversation-messages-store"
 import { BoardUnreadLatchContext, createBoardUnreadLatchStorage } from "@/stores/board-unread-latch-store"
 import { isBoardFiltered, narrowsBoardFeed, type BoardFeedSelection } from "@/lib/board/filter-state"
 import { BOARD_UNREAD_ON, BOARD_DRAFTS_ON } from "@/components/board/board-filter-params"
@@ -107,7 +100,11 @@ interface BoardSection {
   posts: BoardViewPost[]
 }
 
-function groupByRecency(posts: BoardViewPost[], activityById: Map<string, number>, nowMs: number): BoardSection[] {
+function groupByRecency(
+  posts: BoardViewPost[],
+  activityById: ReadonlyMap<string, number>,
+  nowMs: number
+): BoardSection[] {
   const sections: BoardSection[] = []
   for (const post of posts) {
     const ms = activityById.get(post.conversation.id) ?? Date.parse(post.conversation.lastActivityAt)
@@ -120,7 +117,7 @@ function groupByRecency(posts: BoardViewPost[], activityById: Map<string, number
 }
 
 type FeedRow =
-  | { kind: "header"; key: string; label: string; first: boolean }
+  | { kind: "header"; key: string; label: string }
   | { kind: "card"; key: string; post: BoardViewPost }
   | { kind: "load-more"; key: string }
 
@@ -356,9 +353,9 @@ export function BoardFeed({
   const {
     posts,
     activityById,
-    newCount,
-    newIds,
-    commit,
+    arrivals,
+    settle,
+    place,
     isLoading: viewLoading,
     hasRawPosts,
     removedIds,
@@ -366,35 +363,15 @@ export function BoardFeed({
     draftResolvedIds,
   } = useStableBoardView(workspaceId, filter, exclusions, seed)
   const seedPending = !hasRawPosts && (data?.pages.some((page) => page.posts.length > 0) ?? false) && posts.length === 0
-  useBoardStreamSubscriptions(posts)
-  const conversationGraph = useConversationGraph(workspaceId)
-  const structuralIndex = useStreamStructuralIndex(workspaceId)
-  const prewarmConversationIds = useMemo(
-    () => posts.slice(0, REVEAL_PREWARM_CARDS).map((post) => post.conversation.id),
-    [posts]
+  const waitingPosts = useMemo(() => arrivals.map((arrival) => arrival.post), [arrivals])
+  useBoardStreamSubscriptions(useMemo(() => [...posts, ...waitingPosts], [posts, waitingPosts]))
+  const firstPosts = useMemo(() => posts.slice(0, REVEAL_PREWARM_CARDS), [posts])
+  const readyIds = useBoardPostsReady(
+    workspaceId,
+    useMemo(() => [...firstPosts, ...waitingPosts], [firstPosts, waitingPosts])
   )
-  const prewarmStreamIds = useMemo(() => {
-    const set = new Set<string>()
-    for (const post of posts.slice(0, REVEAL_PREWARM_CARDS)) {
-      set.add(post.conversation.streamId)
-      for (const id of post.streamIds ?? []) set.add(id)
-      for (const id of collectBranchThreadStreamIds({
-        conversationId: post.conversation.id,
-        memberMessageIds: post.conversation.messageIds,
-        index: structuralIndex,
-        graph: conversationGraph,
-      })) {
-        set.add(id)
-      }
-    }
-    return [...set].sort()
-  }, [posts, structuralIndex, conversationGraph])
-  const railsReady = useBoardRailsReady(workspaceId, prewarmStreamIds)
-  const graphReady = useConversationGraphReady(workspaceId)
-  const draftsReady = useBoardDraftsReady(workspaceId)
-  const backfillPrimed = useBoardBackfillPrimed(workspaceId, prewarmConversationIds)
   const revealReady = useBoardRevealLatch(
-    railsReady && graphReady && draftsReady && backfillPrimed,
+    firstPosts.every((post) => readyIds.has(post.conversation.id)),
     posts.length > 0,
     workspaceId
   )
@@ -402,6 +379,7 @@ export function BoardFeed({
   const loading = isLoading || viewLoading || seedPending || holding
   const skeletonVisible = useCoordinatedPhase({ isLoading: loading, isReady: !loading }) === "skeleton"
   const users = useWorkspaceUsers(workspaceId)
+  const viewerId = useWorkspaceUserId(workspaceId)
   const dmPeers = useWorkspaceDmPeers(workspaceId)
   const streamById = useMemo(() => new Map(streams.map((s) => [s.id, s])), [streams])
   const dmPeerByStreamId = useMemo(() => new Map(dmPeers.map((p) => [p.streamId, p.userId])), [dmPeers])
@@ -412,17 +390,6 @@ export function BoardFeed({
   const registerScroller = useCallback((node: HTMLDivElement | null) => {
     scrollerRef.current = node
   }, [])
-
-  const [composerEl, setComposerEl] = useState<HTMLDivElement | null>(null)
-  const [startMargin, setStartMargin] = useState(0)
-  useLayoutEffect(() => {
-    if (!composerEl) return
-    const measure = () => setStartMargin(composerEl.offsetHeight)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(composerEl)
-    return () => observer.disconnect()
-  }, [composerEl])
 
   const scrollToTop = useCallback(() => {
     closeRevealWindows(scrollerRef)
@@ -464,11 +431,6 @@ export function BoardFeed({
     scrollToTop()
   }, [resetKey, scrollToTop])
 
-  const revealNew = () => {
-    scrollToTop()
-    commit()
-  }
-
   const labelsFor = useCallback(
     (
       conversation: ConversationWithStaleness
@@ -493,10 +455,10 @@ export function BoardFeed({
   const feedRows = useMemo<FeedRow[]>(() => {
     if (!showFeed) return []
     const rows: FeedRow[] = []
-    sections.forEach((section, i) => {
-      rows.push({ kind: "header", key: `h:${section.label}`, label: section.label, first: i === 0 })
+    for (const section of sections) {
+      rows.push({ kind: "header", key: `h:${section.label}`, label: section.label })
       for (const post of section.posts) rows.push({ kind: "card", key: post.conversation.id, post })
-    })
+    }
     if (hasNextPage) rows.push({ kind: "load-more", key: "load-more" })
     return rows
   }, [showFeed, sections, hasNextPage])
@@ -528,58 +490,6 @@ export function BoardFeed({
     [stripRows, readViewport, subscribeViewport, scrollToRow, scrollFeedByScreen]
   )
 
-  useEffect(() => {
-    const pending = cardRevealRef.current
-    if (!pending) return
-    const finish = (result: JumpResult) => {
-      cardRevealRef.current = null
-      pending.resolve(result)
-    }
-    const index = feedRows.findIndex((row) => row.kind === "card" && row.key === pending.conversationId)
-    if (index >= 0) {
-      closeRevealWindows(scrollerRef)
-      listRef.current?.scrollToIndex(index, { align: "start" })
-      finish("shown")
-      return
-    }
-    if (hidden.has(pending.conversationId)) {
-      finish("unreachable")
-      return
-    }
-    if (newIds.includes(pending.conversationId)) {
-      commit()
-      return
-    }
-    if (loading || isFetchingNextPage) return
-    const fetched = data?.pages.some((page) =>
-      page.posts.some((post) => post.conversation.id === pending.conversationId)
-    )
-    if (!fetched) {
-      if (!hasNextPage || isFetchNextPageError || pending.pagesRequested >= REVEAL_MAX_PAGES) {
-        finish("unreachable")
-        return
-      }
-      pending.pagesRequested += 1
-      void fetchNextPage()
-    }
-    const settle = setTimeout(() => {
-      if (cardRevealRef.current === pending) finish("unreachable")
-    }, REVEAL_SETTLE_MS)
-    return () => clearTimeout(settle)
-  }, [
-    cardRevealVersion,
-    feedRows,
-    hidden,
-    newIds,
-    commit,
-    loading,
-    isFetchingNextPage,
-    hasNextPage,
-    isFetchNextPageError,
-    data,
-    fetchNextPage,
-  ])
-
   const renderedRows = useMemo<ReactNode[]>(
     () =>
       feedRows.map((row) => {
@@ -587,10 +497,7 @@ export function BoardFeed({
           return (
             <h2
               key={row.key}
-              className={cn(
-                "flex items-center gap-3 px-1 pb-1.5 text-xs font-medium text-muted-foreground",
-                row.first ? "pt-2" : "pt-6"
-              )}
+              className="flex items-center gap-3 px-1 pb-1.5 pt-5 text-xs font-medium text-muted-foreground"
             >
               <span className="shrink-0">{row.label}</span>
               <span className="h-px flex-1 bg-border" aria-hidden />
@@ -668,10 +575,84 @@ export function BoardFeed({
   )
 
   const { held: heldRows, hold: holdFeedRow } = useFeedRowHolds()
-  const keepMounted = useMemo(
-    () => feedRows.flatMap((row, index) => (heldRows.has(row.key) ? [index] : [])),
-    [feedRows, heldRows]
+  const rowPlaces = useMemo<FeedRowPlace[]>(
+    () =>
+      feedRows.map((row) => ({
+        key: row.key,
+        place: row.kind === "card" ? `${row.key}@${activityById.get(row.key)}` : null,
+      })),
+    [feedRows, activityById]
   )
+  const readOnScreen = useCallback(
+    () => readCardsOnScreen(listRef.current, scrollerRef.current, rowPlaces),
+    [rowPlaces]
+  )
+  useBoardArrivals({
+    workspaceId,
+    viewerId,
+    view: { arrivals, settle, place },
+    ready: readyIds,
+    held: heldRows,
+    active: showFeed,
+    scrollerRef,
+    readCardsOnScreen: readOnScreen,
+  })
+
+  useEffect(() => {
+    const pending = cardRevealRef.current
+    if (!pending) return
+    const finish = (result: JumpResult) => {
+      cardRevealRef.current = null
+      pending.resolve(result)
+    }
+    const index = feedRows.findIndex((row) => row.kind === "card" && row.key === pending.conversationId)
+    if (index >= 0) {
+      closeRevealWindows(scrollerRef)
+      listRef.current?.scrollToIndex(index, { align: "start" })
+      finish("shown")
+      return
+    }
+    if (hidden.has(pending.conversationId)) {
+      finish("unreachable")
+      return
+    }
+    const waiting = arrivals.find((arrival) => arrival.post.conversation.id === pending.conversationId)
+    if (waiting) {
+      const onScreen = readOnScreen()
+      place([waiting], onScreen.first, (id) => onScreen.ids.has(id) || heldRows.has(id))
+      return
+    }
+    if (loading || isFetchingNextPage) return
+    const fetched = data?.pages.some((page) =>
+      page.posts.some((post) => post.conversation.id === pending.conversationId)
+    )
+    if (!fetched) {
+      if (!hasNextPage || isFetchNextPageError || pending.pagesRequested >= REVEAL_MAX_PAGES) {
+        finish("unreachable")
+        return
+      }
+      pending.pagesRequested += 1
+      void fetchNextPage()
+    }
+    const settle = setTimeout(() => {
+      if (cardRevealRef.current === pending) finish("unreachable")
+    }, REVEAL_SETTLE_MS)
+    return () => clearTimeout(settle)
+  }, [
+    cardRevealVersion,
+    feedRows,
+    hidden,
+    arrivals,
+    place,
+    readOnScreen,
+    heldRows,
+    loading,
+    isFetchingNextPage,
+    hasNextPage,
+    isFetchNextPageError,
+    data,
+    fetchNextPage,
+  ])
 
   let stateContent: ReactNode = null
   if (!showFeed) {
@@ -690,7 +671,7 @@ export function BoardFeed({
       )
     } else if (loading) {
       stateContent = skeletonVisible ? (
-        <div className="flex flex-col gap-3 pt-3">
+        <div className="flex flex-col gap-3 pt-6">
           {Array.from({ length: 5 }).map((_, i) => (
             <BoardCardSkeleton key={i} />
           ))}
@@ -728,10 +709,6 @@ export function BoardFeed({
   return (
     <BoardUnreadLatchContext.Provider value={unreadLatchStorage}>
       <div ref={setFloatingAnchorEl} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        <span className="sr-only" role="status" aria-live="polite">
-          {newCount > 0 ? `${newCount} ${newCount === 1 ? "update" : "updates"} available` : ""}
-        </span>
-        {newCount > 0 && <BoardNewPostsRow count={newCount} onReveal={revealNew} scrollerRef={scrollerRef} />}
         <FloatingComposerAnchorProvider el={floatingAnchorEl}>
           <div
             ref={registerScroller}
@@ -746,14 +723,15 @@ export function BoardFeed({
               className="mx-auto w-full max-w-[800px] px-2 sm:px-4"
               style={{ paddingBottom: composerHeight }}
             >
-              <div ref={setComposerEl} className="pt-3" />
               {showFeed ? (
                 <FeedRowHoldContext.Provider value={holdFeedRow}>
                   <BoardFeedList
                     scrollRef={scrollerRef}
                     listRef={listRef}
-                    startMargin={startMargin}
-                    keepMounted={keepMounted}
+                    viewKey={resetKey}
+                    rows={rowPlaces}
+                    held={heldRows}
+                    ownTopKey={posts[0]._status === "pending" ? posts[0].conversation.id : null}
                     onRowShown={markRowShown}
                   >
                     {renderedRows}

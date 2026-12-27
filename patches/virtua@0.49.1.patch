@@ -1,26 +1,253 @@
 diff --git a/lib/index.cjs b/lib/index.cjs
-index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..cc2bdf3d811a5e3d9aa83761d499f14ce38f5538 100644
+index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..0b91f88d41bfebb486b0e7de9da4d8b6ee25e290 100644
 --- a/lib/index.cjs
 +++ b/lib/index.cjs
-@@ -73,7 +73,7 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+@@ -40,14 +40,14 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+     return e.i = o ? -1 : r(t - 1, e.i), e.l = t, n > 0 ? (h(e.u, n), h(e.t, n, o), 
+     e.o * n) : (e.u.splice(n), (o ? e.t.splice(0, -n) : e.t.splice(n)).reduce((t, o) => t - (-1 === o ? e.o : o), 0));
+ }, S = "undefined" != typeof window, m = e => e.documentElement, $ = e => e.ownerDocument, z = e => e.defaultView, y = /*#__PURE__*/ a(() => !!/iP(hone|od|ad)/.test(navigator.userAgent) || "MacIntel" === navigator.platform && navigator.maxTouchPoints > 0), b = /*#__PURE__*/ a(() => "scrollBehavior" in m(document).style), x = e => s(e.h(), e.p()), I = (e, t = 40, o = 0, l, c = !1) => {
+-    let u = !!o, d = 1, a = 0, S = 0, m = 0, $ = 0, z = 0, b = 0, x = 0, I = 0, k = n, R = [ 0, u ? s(o - 1, 0) : -1 ], T = 0, C = !1;
++    let u = !!o, d = 1, a = 0, S = 0, m = 0, $ = 0, z = 0, b = 0, x = 0, I = 0, k = n, R = [ 0, u ? s(o - 1, 0) : -1 ], T = 0, C = !1, itemKeys = n, anchorIndex = -1;
+     const M = ((e, t, o) => ({
+         o: t,
+         t: o ? h(o.slice(0, r(e, o.length)), s(0, e - o.length)) : h([], e),
+         l: e,
+         i: -1,
+         u: h([], e + 1)
+-    }))(e, l ? l[1] : t, l && l[0]), O = new Set, E = () => m - S, H = () => E() + z + $, W = (e, t) => ((e, t, o, n) => {
++    }))(e, l ? l[1] : t, l && l[0]), O = new Set, E = () => m - S, H = () => E() + z + $ + (itemKeys ? b : 0), W = (e, t) => ((e, t, o, n) => {
+         if (n = r(n, e.l - 1), v(e, n) <= t) {
+             const r = _(e, o, n);
+             return [ _(e, t, n, r), r ];
+@@ -71,9 +71,9 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+         m: (e = 200) => {
+             if (!C || u) return R;
              let t, o;
-             if (b) [t, o] = R; else {
+-            if (b) [t, o] = R; else {
++            if (b && !itemKeys) [t, o] = R; else {
                  let n = s(0, H()), i = n + a;
 -                c || (e = s(0, e), 1 !== x && (n -= e), 2 !== x && (i += e)), [t, o] = R = W(s(0, n), s(0, i)), 
 +                c || (e = s(0, e), n -= e, i += e), [t, o] = R = W(s(0, n), s(0, i)), 
                  k && (t = r(t, k[0]), o = s(o, k[1]));
              }
              return [ s(t, 0), r(o, M.l - 1) ];
+@@ -88,7 +88,12 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+         p: () => a,
+         O: () => S,
+         h: q,
+-        H: () => (b = $, $ = 0, [ b, 2 === I ]),
++        H: () => {
++            const jump = $;
++            return b = itemKeys ? b + jump : jump, $ = 0, [ jump, 2 === I ];
++        },
++        K: () => itemKeys,
++        pending: jump => itemKeys ? b : jump,
+         W: (e, t) => {
+             const o = [ e, t ];
+             return O.add(o), () => {
+@@ -100,11 +105,14 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+             switch (e) {
+               case 1:
+                 {
+-                    if (t === m && 0 === I) break;
++                    if (t === m && 0 === I) {
++                        itemKeys && (b = 0);
++                        break;
++                    }
+                     const e = b;
+                     b = 0;
+                     const o = t - m, n = i(o);
+-                    e && n < i(e) + 1 || 0 !== I || (x = o < 0 ? 2 : 1), u && (u = !1), m = t, l = 4;
++                    e && n < i(e) + 1 || (anchorIndex = -1, 0 !== I || (x = o < 0 ? 2 : 1)), u && (u = !1), m = t, l = 4;
+                     const s = E();
+                     s >= -a && s <= q() && (l += 1, r = n > a);
+                     break;
+@@ -120,8 +128,8 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+                     if (!e.length) break;
+                     L(e.reduce((e, [t, o]) => {
+                         let n;
+-                        if (2 === I) n = !0; else if (k && 1 === I) n = t < k[0]; else {
+-                            const e = E(), o = B(t), r = J(t);
++                        if (2 === I) n = !0; else if (k && 1 === I) n = t < k[0]; else if (anchorIndex >= 0) n = t < anchorIndex; else {
++                            const e = itemKeys ? H() : E(), o = B(t), r = J(t);
+                             n = 1 !== x && 0 === I ? o + r < e : o < e && o + r < e + a;
+                         }
+                         return n && (e += o - J(t)), e;
+@@ -147,6 +155,16 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+                 break;
+ 
+               case 5:
++                if (t[2]) {
++                    if (itemKeys) {
++                        const sizeByKey = new Map(itemKeys.map((key, index) => [ key, M.t[index] ])), from = itemKeys.indexOf(t[3]), to = t[2].indexOf(t[3]), held = from >= 0 && to >= 0, before = held ? v(M, from) : 0;
++                        M.t = t[2].map(key => sizeByKey.has(key) ? sizeByKey.get(key) : -1), M.l = t[2].length, 
++                        M.u = h([], M.l + 1), M.i = -1, anchorIndex = held ? to : -1, held && L(s(v(M, to) - before, -H())), 
++                        l = 1;
++                    }
++                    itemKeys = t[2];
++                    break;
++                }
+                 t[1] ? (L(w(M, t[0], !0)), I = 2, l = 1) : (w(M, t[0]), l = 1);
+                 break;
+ 
+@@ -266,7 +284,7 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+                         e[l] = t;
+                     });
+                 }
+-                f[i] = R(e.C() + t, s), o && u();
++                f[i] = R(e.C() + e.pending(t), s), o && u();
+             }), r[1](!0);
+         },
+         v() {
+@@ -518,12 +536,13 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+         return L(e, t), t;
+     })(e);
+     return [ e => t[e], t.length ];
+-}, [ e, o ]), V = t.forwardRef(({children: n, data: r, bufferSize: s, itemSize: i, shift: l, horizontal: c, keepMounted: d, cache: a, startMargin: h = 0, ssrCount: g, as: p = "div", item: v = "div", scrollRef: _, onScroll: w, onScrollEnd: S}, m) => {
++}, [ e, o ]), V = t.forwardRef(({children: n, data: r, bufferSize: s, itemSize: i, shift: l, horizontal: c, keepMounted: d, cache: a, startMargin: h = 0, ssrCount: g, as: p = "div", item: v = "div", scrollRef: _, onScroll: w, onScrollEnd: S, itemKeys: itemKeys, anchorKey: anchorKey}, m) => {
+     const [$, z] = D(n, r), y = t.useRef(null), b = t.useRef(!!g), k = X(w), R = X(S), [T, C, O, E] = P(() => {
+         const e = !!c, t = I(z, i, g, a, !i);
+         return [ t, W(t, e), M(t, e), e ];
+     });
+-    z !== T.T() && T.q(5, [ z, l ]), h !== T.O() && T.q(6, h);
++    (itemKeys ? itemKeys !== T.K() : z !== T.T()) && T.q(5, [ z, l, itemKeys, anchorKey ]), 
++    h !== T.O() && T.q(6, h);
+     const [H, q] = t.useReducer(T._, void 0, T._), B = T.M(), L = T.h(), V = O.N(), j = [], U = t => {
+         const o = $(t);
+         return e.jsx(Y, {
 diff --git a/lib/index.js b/lib/index.js
-index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..3dee1c9a592fdce7603db0e59be3d9f5645d3f1d 100644
+index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..2fe326838cdd901759535b47203884044da60229 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -77,7 +77,7 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+@@ -44,14 +44,14 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+     return e.i = o ? -1 : a(t - 1, e.i), e.l = t, n > 0 ? ($(e.u, n), $(e.t, n, o), 
+     e.o * n) : (e.u.splice(n), (o ? e.t.splice(0, -n) : e.t.splice(n)).reduce((t, o) => t - (-1 === o ? e.o : o), 0));
+ }, k = "undefined" != typeof window, R = e => e.documentElement, T = e => e.ownerDocument, C = e => e.defaultView, M = /*#__PURE__*/ S(() => !!/iP(hone|od|ad)/.test(navigator.userAgent) || "MacIntel" === navigator.platform && navigator.maxTouchPoints > 0), O = /*#__PURE__*/ S(() => "scrollBehavior" in R(document).style), E = e => h(e.h(), e.p()), H = (e, t = 40, o = 0, n, r = !1) => {
+-    let i = !!o, s = 1, l = 0, c = 0, f = 0, u = 0, g = 0, v = 0, _ = 0, w = 0, S = d, k = [ 0, i ? h(o - 1, 0) : -1 ], R = 0, T = !1;
++    let i = !!o, s = 1, l = 0, c = 0, f = 0, u = 0, g = 0, v = 0, _ = 0, w = 0, S = d, k = [ 0, i ? h(o - 1, 0) : -1 ], R = 0, T = !1, itemKeys = d, anchorIndex = -1;
+     const C = ((e, t, o) => ({
+         o: t,
+         t: o ? $(o.slice(0, a(e, o.length)), h(0, e - o.length)) : $([], e),
+         l: e,
+         i: -1,
+         u: $([], e + 1)
+-    }))(e, n ? n[1] : t, n && n[0]), O = new Set, E = () => f - c, H = () => E() + g + u, W = (e, t) => ((e, t, o, n) => {
++    }))(e, n ? n[1] : t, n && n[0]), O = new Set, E = () => f - c, H = () => E() + g + u + (itemKeys ? v : 0), W = (e, t) => ((e, t, o, n) => {
+         if (n = a(n, e.l - 1), b(e, n) <= t) {
+             const r = x(e, o, n);
+             return [ x(e, t, n, r), r ];
+@@ -75,9 +75,9 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+         S: (e = 200) => {
+             if (!T || i) return k;
              let t, o;
-             if (v) [t, o] = k; else {
+-            if (v) [t, o] = k; else {
++            if (v && !itemKeys) [t, o] = k; else {
                  let n = h(0, H()), i = n + l;
 -                r || (e = h(0, e), 1 !== _ && (n -= e), 2 !== _ && (i += e)), [t, o] = k = W(h(0, n), h(0, i)), 
 +                r || (e = h(0, e), n -= e, i += e), [t, o] = k = W(h(0, n), h(0, i)), 
                  S && (t = a(t, S[0]), o = h(o, S[1]));
              }
              return [ h(t, 0), a(o, C.l - 1) ];
+@@ -92,7 +92,12 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+         p: () => l,
+         O: () => c,
+         h: B,
+-        H: () => (v = u, u = 0, [ v, 2 === w ]),
++        H: () => {
++            const jump = u;
++            return v = itemKeys ? v + jump : jump, u = 0, [ jump, 2 === w ];
++        },
++        K: () => itemKeys,
++        pending: jump => itemKeys ? v : jump,
+         W: (e, t) => {
+             const o = [ e, t ];
+             return O.add(o), () => {
+@@ -104,11 +109,14 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+             switch (e) {
+               case 1:
+                 {
+-                    if (t === f && 0 === w) break;
++                    if (t === f && 0 === w) {
++                        itemKeys && (v = 0);
++                        break;
++                    }
+                     const e = v;
+                     v = 0;
+                     const o = t - f, r = p(o);
+-                    e && r < p(e) + 1 || 0 !== w || (_ = o < 0 ? 2 : 1), i && (i = !1), f = t, a = 4;
++                    e && r < p(e) + 1 || (anchorIndex = -1, 0 !== w || (_ = o < 0 ? 2 : 1)), i && (i = !1), f = t, a = 4;
+                     const s = E();
+                     s >= -l && s <= B() && (a += 1, n = r > l);
+                     break;
+@@ -124,8 +132,8 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+                     if (!e.length) break;
+                     N(e.reduce((e, [t, o]) => {
+                         let n;
+-                        if (2 === w) n = !0; else if (S && 1 === w) n = t < S[0]; else {
+-                            const e = E(), o = J(t), r = A(t);
++                        if (2 === w) n = !0; else if (S && 1 === w) n = t < S[0]; else if (anchorIndex >= 0) n = t < anchorIndex; else {
++                            const e = itemKeys ? H() : E(), o = J(t), r = A(t);
+                             n = 1 !== _ && 0 === w ? o + r < e : o < e && o + r < e + l;
+                         }
+                         return n && (e += o - A(t)), e;
+@@ -151,6 +159,16 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+                 break;
+ 
+               case 5:
++                if (t[2]) {
++                    if (itemKeys) {
++                        const sizeByKey = new Map(itemKeys.map((key, index) => [ key, C.t[index] ])), from = itemKeys.indexOf(t[3]), to = t[2].indexOf(t[3]), held = from >= 0 && to >= 0, before = held ? b(C, from) : 0;
++                        C.t = t[2].map(key => sizeByKey.has(key) ? sizeByKey.get(key) : -1), C.l = t[2].length, 
++                        C.u = $([], C.l + 1), C.i = -1, anchorIndex = held ? to : -1, held && N(h(b(C, to) - before, -H())), 
++                        a = 1;
++                    }
++                    itemKeys = t[2];
++                    break;
++                }
+                 t[1] ? (N(I(C, t[0], !0)), w = 2, a = 1) : (I(C, t[0]), a = 1);
+                 break;
+ 
+@@ -270,7 +288,7 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+                         e[l] = t;
+                     });
+                 }
+-                u[s] = B(e.C() + t, i), o && f();
++                u[s] = B(e.C() + e.pending(t), i), o && f();
+             }), r[1](!0);
+         },
+         v() {
+@@ -522,12 +540,13 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+         return G(e, t), t;
+     })(e);
+     return [ e => o[e], o.length ];
+-}, [ e, t ]), ee = /*#__PURE__*/ s(({children: t, data: o, bufferSize: r, itemSize: i, shift: s, horizontal: f, keepMounted: d, cache: a, startMargin: h = 0, ssrCount: p, as: g = "div", item: v = "div", scrollRef: w, onScroll: S, onScrollEnd: $}, z) => {
++}, [ e, t ]), ee = /*#__PURE__*/ s(({children: t, data: o, bufferSize: r, itemSize: i, shift: s, horizontal: f, keepMounted: d, cache: a, startMargin: h = 0, ssrCount: p, as: g = "div", item: v = "div", scrollRef: w, onScroll: S, onScrollEnd: $, itemKeys: itemKeys, anchorKey: anchorKey}, z) => {
+     const [y, b] = Z(t, o), x = n(null), I = n(!!p), k = K(S), R = K($), [T, C, M, O] = F(() => {
+         const e = !!f, t = H(b, i, p, a, !i);
+         return [ t, X(t, e), L(t, e), e ];
+     });
+-    b !== T.T() && T.B(5, [ b, s ]), h !== T.O() && T.B(6, h);
++    (itemKeys ? itemKeys !== T.K() : b !== T.T()) && T.B(5, [ b, s, itemKeys, anchorKey ]), 
++    h !== T.O() && T.B(6, h);
+     const [W, B] = l(T.m, void 0, T.m), J = T.M(), A = T.h(), N = M.P(), P = [], V = t => {
+         const o = y(t);
+         return e(Q, {
+diff --git a/lib/react/Virtualizer.d.ts b/lib/react/Virtualizer.d.ts
+index 46c5d0765641bb1b4afeb9782b64e5fd71e6a1c8..10cc966e4fdcc2f9f430289560fb0c300cc9108c 100644
+--- a/lib/react/Virtualizer.d.ts
++++ b/lib/react/Virtualizer.d.ts
+@@ -83,6 +83,14 @@ export interface VirtualizerProps<T = unknown> {
+      * While true is set, scroll position will be maintained from the end not usual start when items are added to/removed from start. It's recommended to set false if you add to/remove from mid/end of the list because it can cause unexpected behavior. This prop is useful for reverse infinite scrolling.
+      */
+     shift?: boolean;
++    /**
++     * One key per item, in item order. When set, measured sizes follow their key across any change of items, not only prepends. Pass a new array only when the items change.
++     */
++    itemKeys?: readonly string[];
++    /**
++     * The key of the item that keeps its place on screen when {@link VirtualizerProps.itemKeys} changes, until the next scroll.
++     */
++    anchorKey?: string;
+     /**
+      * If true, rendered as a horizontally scrollable list. Otherwise rendered as a vertically scrollable list.
+      */

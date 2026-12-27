@@ -11,12 +11,22 @@ import type { CachedBoardPost } from "@/db"
 
 export type BoardViewPost = CachedBoardPost
 
-export interface CommittedView {
+export interface PlacedView {
   order: string[]
-  activityById: Map<string, number>
+  activityById: ReadonlyMap<string, number>
+  settledById: ReadonlyMap<string, number>
+  newestMs: number
 }
 
-const EMPTY_VIEW: CommittedView = { order: [], activityById: new Map() }
+export interface BoardArrival {
+  kind: "new" | "moved" | "gap"
+  post: BoardViewPost
+  activityMs: number
+}
+
+const NO_ARRIVALS: readonly BoardArrival[] = []
+
+const EMPTY_VIEW: PlacedView = { order: [], activityById: new Map(), settledById: new Map(), newestMs: 0 }
 
 export interface BoardScope {
   key: string
@@ -134,54 +144,85 @@ function postMs(post: CachedBoardPost): number {
   return Number.isNaN(ms) ? 0 : ms
 }
 
-function snapshot(live: CachedBoardPost[]): CommittedView {
+function snapshot(live: CachedBoardPost[]): PlacedView {
+  const activityById = new Map(live.map((post) => [postId(post), postMs(post)]))
   return {
     order: live.map(postId),
-    activityById: new Map(live.map((post) => [postId(post), postMs(post)])),
+    activityById,
+    settledById: activityById,
+    newestMs: postMs(live[0]),
   }
 }
 
-function sameIds(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
-  return true
-}
+export function reconcilePlacedView(view: PlacedView, live: CachedBoardPost[]): PlacedView {
+  if (view.order.length === 0) return live.length === 0 ? view : snapshot(live)
 
-export function reconcileStableView(
-  committed: CommittedView,
-  live: CachedBoardPost[]
-): { committed: CommittedView; buffered: string[] } {
-  if (committed.order.length === 0) {
-    return live.length === 0 ? { committed, buffered: [] } : { committed: snapshot(live), buffered: [] }
-  }
+  const floor = view.activityById.get(view.order[view.order.length - 1]) ?? 0
+  const unplaced = live.filter((post) => !view.activityById.has(postId(post)))
+  const own = unplaced.filter((post) => post._status === "pending")
+  const paged = unplaced.filter((post) => post._status !== "pending" && postMs(post) < floor)
+  if (own.length === 0 && paged.length === 0) return view
 
-  const committedSet = new Set(committed.order)
-  let floor = Infinity
-  for (const ms of committed.activityById.values()) if (ms < floor) floor = ms
-
-  const paged: CachedBoardPost[] = []
-  const revealed: CachedBoardPost[] = []
-  const buffered: string[] = []
-  for (const post of live) {
-    const id = postId(post)
-    if (committedSet.has(id)) continue
-    if (post._status === "pending") revealed.push(post)
-    else if (postMs(post) < floor) paged.push(post)
-    else buffered.push(id)
-  }
-
-  if (paged.length === 0 && revealed.length === 0) return { committed, buffered }
-
-  revealed.sort((a, b) => postMs(b) - postMs(a))
-  paged.sort((a, b) => postMs(b) - postMs(a))
-  const activityById = new Map(committed.activityById)
-  for (const post of [...revealed, ...paged]) activityById.set(postId(post), postMs(post))
+  const byNewest = (a: CachedBoardPost, b: CachedBoardPost) => postMs(b) - postMs(a)
+  own.sort(byNewest)
+  paged.sort(byNewest)
+  const top = view.activityById.get(view.order[0]) ?? 0
+  const activityById = new Map(view.activityById)
+  const settledById = new Map(view.settledById)
+  for (const post of own) activityById.set(postId(post), Math.max(top, postMs(post)))
+  for (const post of paged) activityById.set(postId(post), postMs(post))
+  for (const post of [...own, ...paged]) settledById.set(postId(post), postMs(post))
   return {
-    committed: {
-      order: [...revealed.map(postId), ...committed.order, ...paged.map(postId)],
-      activityById,
-    },
-    buffered,
+    ...view,
+    order: [...own.map(postId), ...view.order, ...paged.map(postId)],
+    activityById,
+    settledById,
+  }
+}
+
+export function findArrivals(view: PlacedView, live: CachedBoardPost[]): BoardArrival[] {
+  const arrivals: BoardArrival[] = []
+  for (const post of live) {
+    const activityMs = postMs(post)
+    const settledMs = view.settledById.get(postId(post))
+    if (settledMs === undefined) {
+      arrivals.push({ kind: activityMs > view.newestMs ? "new" : "gap", post, activityMs })
+    } else if (activityMs > settledMs) {
+      arrivals.push({ kind: "moved", post, activityMs })
+    }
+  }
+  return arrivals
+}
+
+export function settleArrivals(view: PlacedView, arrivals: readonly BoardArrival[]): PlacedView {
+  const settledById = new Map(view.settledById)
+  for (const { post, activityMs } of arrivals) settledById.set(postId(post), activityMs)
+  return { ...view, settledById }
+}
+
+export function placeArrivals(
+  view: PlacedView,
+  arrivals: readonly BoardArrival[],
+  { above, keeps }: { above: string | null; keeps: (id: string) => boolean }
+): PlacedView {
+  const moving = new Set(arrivals.map(({ post }) => postId(post)))
+  const order = view.order.filter((id) => !moving.has(id) && (id === above || keeps(id)))
+  const activityById = new Map(order.map((id) => [id, view.activityById.get(id) ?? 0]))
+  const placedMs = (id: string) => activityById.get(id) ?? 0
+  for (const { kind, post, activityMs } of [...arrivals].sort((a, b) => a.activityMs - b.activityMs)) {
+    const byActivity = order.findIndex((id) => placedMs(id) <= activityMs)
+    let index = byActivity < 0 ? order.length : byActivity
+    if (kind !== "gap") index = Math.min(index, above === null ? 0 : Math.max(0, order.indexOf(above)))
+    const below = order[index]
+    activityById.set(postId(post), below === undefined ? activityMs : Math.max(activityMs, placedMs(below)))
+    order.splice(index, 0, postId(post))
+  }
+  const settled = settleArrivals(view, arrivals).settledById
+  return {
+    ...view,
+    order,
+    activityById,
+    settledById: new Map(order.map((id) => [id, settled.get(id) ?? placedMs(id)])),
   }
 }
 
@@ -193,10 +234,10 @@ export interface RemovedSuccessor {
 
 export interface StableBoardView {
   posts: CachedBoardPost[]
-  activityById: Map<string, number>
-  newCount: number
-  newIds: readonly string[]
-  commit: () => void
+  activityById: ReadonlyMap<string, number>
+  arrivals: readonly BoardArrival[]
+  settle: (arrivals: readonly BoardArrival[]) => void
+  place: (arrivals: readonly BoardArrival[], above: string | null, stays: (id: string) => boolean) => void
   isLoading: boolean
   hasRawPosts: boolean
   removedIds: ReadonlySet<string>
@@ -278,30 +319,25 @@ export function useStableBoardView(
       index,
     ]
   )
-  const [committed, setCommitted] = useState<CommittedView>(EMPTY_VIEW)
-  const [buffered, setBuffered] = useState<string[]>([])
+  const [placed, setPlaced] = useState<PlacedView>(EMPTY_VIEW)
   const retainedRef = useRef<Map<string, CachedBoardPost>>(new Map())
   const liveRef = useRef<CachedBoardPost[]>([])
 
   const viewKey = `${workspaceId}|${lens}|${scope?.key ?? ""}|${types?.key ?? ""}|${excludeStreams?.key ?? ""}|${excludeTypes?.key ?? ""}|${labels?.key ?? ""}|${excludeLabels?.key ?? ""}|${unread?.key ?? ""}|${drafts?.key ?? ""}|${showArchived ? "arch" : ""}`
   const viewKeyRef = useRef(viewKey)
-  let committedInput = committed
-  let bufferedInput = buffered
+  let view = placed
   if (viewKeyRef.current !== viewKey) {
     viewKeyRef.current = viewKey
     retainedRef.current = new Map()
     liveRef.current = []
-    committedInput = EMPTY_VIEW
-    bufferedInput = []
-    if (committed !== EMPTY_VIEW) setCommitted(EMPTY_VIEW)
-    if (buffered.length > 0) setBuffered([])
+    view = EMPTY_VIEW
   }
 
   const seedWorkspaceRef = useRef(workspaceId)
-  const hasCommittedForWorkspaceRef = useRef(false)
+  const hasPlacedForWorkspaceRef = useRef(false)
   if (seedWorkspaceRef.current !== workspaceId) {
     seedWorkspaceRef.current = workspaceId
-    hasCommittedForWorkspaceRef.current = false
+    hasPlacedForWorkspaceRef.current = false
   }
 
   const seedNewest = seed?.newest ?? null
@@ -311,25 +347,26 @@ export function useStableBoardView(
     (seedNewest === null ||
       (rawLive?.some((post) => post.conversation.id === seedNewest.id && postMs(post) >= seedNewest.activityMs) ??
         false))
-  const holdingForSeed = seed !== undefined && !seedLanded && !hasCommittedForWorkspaceRef.current
+  const holdingForSeed = seed !== undefined && !seedLanded && !hasPlacedForWorkspaceRef.current
   if (live && !holdingForSeed) {
     liveRef.current = live
     for (const post of live) retainedRef.current.set(postId(post), post)
-    const next = reconcileStableView(committedInput, live)
-    if (next.committed !== committedInput) {
-      hasCommittedForWorkspaceRef.current = true
-      setCommitted(next.committed)
-    }
-    if (!sameIds(bufferedInput, next.buffered)) setBuffered(next.buffered)
+    view = reconcilePlacedView(view, live)
+    if (view !== EMPTY_VIEW) hasPlacedForWorkspaceRef.current = true
   }
+  if (view !== placed) setPlaced(view)
 
-  const commit = useCallback(() => {
-    const snap = snapshot(liveRef.current)
-    hasCommittedForWorkspaceRef.current = true
-    setCommitted(snap)
-    setBuffered([])
-    const keep = new Set(snap.order)
-    for (const id of [...retainedRef.current.keys()]) if (!keep.has(id)) retainedRef.current.delete(id)
+  const arrivals = useMemo(
+    () => (live && placed.order.length > 0 ? findArrivals(placed, live) : NO_ARRIVALS),
+    [placed, live]
+  )
+  const settle = useCallback(
+    (handled: readonly BoardArrival[]) => setPlaced((current) => settleArrivals(current, handled)),
+    []
+  )
+  const place = useCallback((ready: readonly BoardArrival[], above: string | null, stays: (id: string) => boolean) => {
+    const liveIds = new Set(liveRef.current.map(postId))
+    setPlaced((current) => placeArrivals(current, ready, { above, keeps: (id) => liveIds.has(id) || stays(id) }))
   }, [])
 
   const { posts, removedIds, removedSuccessorById, draftResolvedIds } = useMemo(() => {
@@ -339,7 +376,7 @@ export function useStableBoardView(
     const removed = new Set<string>()
     const gone = new Set<string>()
     const draftResolved = new Set<string>()
-    for (const id of committed.order) {
+    for (const id of placed.order) {
       const post = liveById.get(id) ?? retainedRef.current.get(id)
       if (!post) continue
       if (isExcluded(post)) continue
@@ -380,14 +417,14 @@ export function useStableBoardView(
       removedSuccessorById: successorById as ReadonlyMap<string, RemovedSuccessor | null>,
       draftResolvedIds: draftResolved as ReadonlySet<string>,
     }
-  }, [committed, live, rawLive, unread, drafts, isExcluded])
+  }, [placed, live, rawLive, unread, drafts, isExcluded])
 
   return {
     posts,
-    activityById: committed.activityById,
-    newCount: buffered.length,
-    newIds: buffered,
-    commit,
+    activityById: placed.activityById,
+    arrivals,
+    settle,
+    place,
     isLoading: live === undefined || holdingForSeed,
     hasRawPosts: (rawLive?.length ?? 0) > 0,
     removedIds,
