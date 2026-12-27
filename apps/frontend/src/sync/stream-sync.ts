@@ -442,6 +442,12 @@ async function writeBootstrapEventsAndStream(
       }
     }
 
+    if (getAccountGeneration() === account.generation) {
+      for (const { realEvent, optimistic } of optimisticSwaps) {
+        const plaintext = readPlaintextContent(optimistic.payload)
+        if (plaintext && isEncryptedPayload(realEvent.payload)) seedDecryption(realEvent.id, plaintext)
+      }
+    }
     await putEventsBounded(db.events, toWrite)
     await resolveUnknownOptimisticAnchors(workspaceId, streamId, db)
 
@@ -456,10 +462,6 @@ async function writeBootstrapEventsAndStream(
       )
       await db.events.delete([workspaceId, optimistic.id])
       await db.pendingMessages.delete(optimistic.id)
-      const plaintext = readPlaintextContent(optimistic.payload)
-      if (plaintext && isEncryptedPayload(realEvent.payload) && getAccountGeneration() === account.generation) {
-        seedDecryption(realEvent.id, plaintext)
-      }
     }
     for (const { realEvent, optimistic } of optimisticCommandSwaps) {
       await bumpLaterOptimisticAnchors(
@@ -1290,12 +1292,6 @@ function bindStreamSocketHandlers(
       }
       const now = Date.now()
 
-      let optimisticPlaintext: {
-        contentMarkdown: string
-        contentJson: JSONContent
-        attachmentRefs: AttachmentRef[]
-      } | null = null
-
       let gapAfterSequence: string | null = null
 
       getPerfCapture().count("stream.idbTransaction")
@@ -1328,7 +1324,10 @@ function bindStreamSocketHandlers(
           let optimistic: CachedEvent | undefined
           if (newPayload.clientMessageId) {
             optimistic = await db.events.get([workspaceId, newPayload.clientMessageId])
-            optimisticPlaintext = readPlaintextContent(optimistic?.payload)
+            const optimisticPlaintext = readPlaintextContent(optimistic?.payload)
+            if (optimisticPlaintext && isEncryptedPayload(newEvent.payload)) {
+              seedDecryption(newEvent.id, optimisticPlaintext)
+            }
             carriedConversationId = (optimistic?.payload as { conversationId?: string } | undefined)?.conversationId
           }
 
@@ -1379,10 +1378,6 @@ function bindStreamSocketHandlers(
         })
       } finally {
         stopContextRows()
-      }
-
-      if (optimisticPlaintext && isEncryptedPayload(newEvent.payload)) {
-        seedDecryption(newEvent.id, optimisticPlaintext)
       }
 
       if (!(payload.slots || payload.sharedMessages) && contentHasSharedMessage(newPayload.contentJson)) {
