@@ -1,5 +1,10 @@
 import { usePreferences } from "@/contexts"
-import { VOICE_TRANSCRIPTION_MODELS, type VoicePolishLevel } from "@threahq/types"
+import {
+  VOICE_POLISH_MODELS,
+  VOICE_TRANSCRIPTION_MODELS,
+  type VoicePolishLevel,
+  type VoicePolishModelId,
+} from "@threahq/types"
 import { ChoiceSetting, SettingsSection, type ChoiceOption } from "./setting-primitives"
 import { VoiceSteeringWords } from "./voice-steering-words"
 
@@ -9,9 +14,22 @@ export const MODEL_OPTIONS: ChoiceOption<string>[] = [
   {
     value: VOICE_DEFAULT_OPTION_ID,
     label: "Automatic",
-    description: "Threa picks the model. Currently ElevenLabs Scribe v2.",
+    description: "Threa picks the model. Currently ElevenLabs Scribe v3.",
   },
   ...VOICE_TRANSCRIPTION_MODELS.map((model) => ({
+    value: model.id,
+    label: model.name,
+    description: model.description,
+  })),
+]
+
+export const POLISH_MODEL_OPTIONS: ChoiceOption<VoicePolishModelId | typeof VOICE_DEFAULT_OPTION_ID>[] = [
+  {
+    value: VOICE_DEFAULT_OPTION_ID,
+    label: "Automatic",
+    description: "Threa picks the model. Currently GPT-6 Luna.",
+  },
+  ...VOICE_POLISH_MODELS.map((model) => ({
     value: model.id,
     label: model.name,
     description: model.description,
@@ -48,6 +66,13 @@ export function DictationSettings() {
     void updatePreference("voicePolishLevel", next)
   }
 
+  const savedPolishModel = preferences?.voicePolishModel ?? null
+  const handlePolishModelChange = (value: VoicePolishModelId | typeof VOICE_DEFAULT_OPTION_ID) => {
+    const next = value === VOICE_DEFAULT_OPTION_ID ? null : value
+    if (next === savedPolishModel) return
+    void updatePreference("voicePolishModel", next)
+  }
+
   return (
     <SettingsSection section="dictation">
       <ChoiceSetting
@@ -65,6 +90,14 @@ export function DictationSettings() {
         options={MODEL_OPTIONS}
         onValueChange={handleVoiceModelChange}
         variant="select"
+      />
+      <ChoiceSetting
+        setting="dictation-polish-model"
+        value={savedPolishModel ?? VOICE_DEFAULT_OPTION_ID}
+        options={POLISH_MODEL_OPTIONS}
+        onValueChange={handlePolishModelChange}
+        variant="select"
+        description={polishLevel === "none" ? "Not used while cleanup is off." : undefined}
       />
     </SettingsSection>
   )

@@ -24,6 +24,7 @@ import {
   PUSH_REMINDER_MINUTES_MIN,
   PUSH_REMINDER_MINUTES_MAX,
   VOICE_POLISH_LEVEL_OPTIONS,
+  VOICE_POLISH_MODEL_IDS,
   VOICE_STEERING_WORDS_MAX,
   VOICE_STEERING_WORD_MAX_LENGTH,
   CODE_BLOCK_COLLAPSE_THRESHOLD_MIN,
@@ -162,6 +163,7 @@ const updatePreferencesSchema = z.object({
   boardDefaultViewId: z.string().min(1).max(64).nullable().optional(),
   voiceTranscriptionModel: z.string().max(100).nullable().optional(),
   voicePolishLevel: z.enum(VOICE_POLISH_LEVEL_OPTIONS).optional(),
+  voicePolishModel: z.enum(VOICE_POLISH_MODEL_IDS).nullable().optional(),
   voiceSteeringWords: z
     .array(z.string().trim().min(1).max(VOICE_STEERING_WORD_MAX_LENGTH))
     .max(VOICE_STEERING_WORDS_MAX)

@@ -119,6 +119,7 @@ function makeWorkspaceBootstrap(): WorkspaceBootstrap {
       boardDefaultViewId: null,
       voiceTranscriptionModel: null,
       voicePolishLevel: "opinionated",
+      voicePolishModel: null,
       voiceSteeringWords: [],
       subagentModels: [],
       statusPresets: [],

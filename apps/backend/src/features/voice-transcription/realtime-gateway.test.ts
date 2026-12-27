@@ -65,6 +65,7 @@ function setup(overrides?: {
   open?: () => Promise<TranscriptionSession>
   getRelaySession?: (...args: unknown[]) => Promise<unknown>
   voicePolishLevel?: "none" | "minor" | "opinionated"
+  voicePolishModel?: string
   voiceSteeringWords?: string[]
   workspaceSteeringWords?: string[]
   userPrefsThrows?: boolean
@@ -98,6 +99,7 @@ function setup(overrides?: {
       if (overrides?.userPrefsThrows) throw new Error("user prefs unavailable")
       return {
         voicePolishLevel: overrides?.voicePolishLevel ?? "none",
+        voicePolishModel: overrides?.voicePolishModel ?? null,
         voiceSteeringWords: overrides?.voiceSteeringWords,
       }
     }),
@@ -202,6 +204,22 @@ describe("registerVoiceGateway voice:start", () => {
     await new Promise((r) => setTimeout(r, 0))
 
     expect(seenSteering).toEqual([["Threa", "Ariadne", "Langfuse"]])
+  })
+
+  it.each([
+    [undefined, "openrouter:openai/gpt-6-luna"],
+    ["anthropic/claude-haiku-5.5", "openrouter:anthropic/claude-haiku-5.5"],
+  ])("should clean up with the model the user chose (%p)", async (voicePolishModel, model) => {
+    const { socket, upstream, polishTranscript } = setup({ voicePolishLevel: "opinionated", voicePolishModel })
+    await socket.trigger(
+      "voice:start",
+      { ...START_PAYLOAD, maxProtocolVersion: 4 },
+      mock(() => {})
+    )
+    upstream.fireDelta({ text: "hello", isFinal: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(polishTranscript.mock.calls.map(([input]) => input)).toEqual([expect.objectContaining({ model })])
   })
 
   it("emits discriminated v4 interim deltas and omits empty committed deltas", async () => {
@@ -509,6 +527,80 @@ describe("registerVoiceGateway polish", () => {
       chunkId: finalChunkId,
       raw: "hello world",
       polished: "P(hello world)",
+    })
+  })
+
+  it("should keep cleanup finished or running before stop and only format what is left when the take ends", async () => {
+    const calls: Array<{ raw: string; finish: () => void; aborted: () => boolean }> = []
+    const { socket, upstream } = setup({
+      voicePolishLevel: "opinionated",
+      polishTranscript: ({ rawTranscript, signal }) =>
+        new Promise((resolve) => {
+          const finish = () => resolve(`P(${rawTranscript})`)
+          calls.push({ raw: rawTranscript, finish, aborted: () => signal!.aborted })
+          signal!.addEventListener("abort", finish)
+        }),
+    })
+    await socket.trigger(
+      "voice:start",
+      { ...START_PAYLOAD, maxProtocolVersion: 4 },
+      mock(() => {})
+    )
+    const emit = socket.emit.bind(socket)
+    socket.emit = (event, payload, callback) => {
+      emit(event, payload, callback)
+      const { operationId } = (payload ?? {}) as { operationId?: string }
+      callback?.({ operationId, status: "applied" })
+    }
+    for (const text of ["one", "two", "three", "four"]) upstream.fireDelta({ text, isFinal: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    upstream.fireDelta({ text: "tail", isFinal: false })
+    const stopping = socket.trigger(
+      "voice:stop",
+      { mode: "format" },
+      mock(() => {})
+    ) as Promise<void>
+    upstream.fireDelta({ text: "tail", isFinal: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    for (const call of calls) call.finish()
+    await stopping
+
+    expect(calls.map(({ raw, aborted }) => ({ raw, aborted: aborted() }))).toEqual([
+      { raw: "one", aborted: true },
+      { raw: "one two three four", aborted: false },
+      { raw: "tail", aborted: false },
+    ])
+    expect(socket.emitted).toContainEqual({
+      event: "voice:stopped",
+      payload: { reason: "stopped", revision: 5, outcome: "success" },
+    })
+  })
+
+  it("should leave text the user has edited alone at stop when the editor refused its cleanup", async () => {
+    const { socket, upstream, polishTranscript } = setup({ voicePolishLevel: "opinionated" })
+    await socket.trigger(
+      "voice:start",
+      { ...START_PAYLOAD, maxProtocolVersion: 4 },
+      mock(() => {})
+    )
+    const emit = socket.emit.bind(socket)
+    socket.emit = (event, payload, callback) => {
+      emit(event, payload, callback)
+      const { operationId } = (payload ?? {}) as { operationId?: string }
+      callback?.({ operationId, status: "locked" })
+    }
+    for (const text of ["one", "two", "three", "four"]) upstream.fireDelta({ text, isFinal: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const beforeStop = polishTranscript.mock.calls.length
+    await socket.trigger(
+      "voice:stop",
+      { mode: "format" },
+      mock(() => {})
+    )
+
+    expect({ beforeStop: beforeStop > 0, atStop: polishTranscript.mock.calls.length - beforeStop }).toEqual({
+      beforeStop: true,
+      atStop: 0,
     })
   })
 

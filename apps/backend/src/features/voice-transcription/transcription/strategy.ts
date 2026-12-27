@@ -1,8 +1,10 @@
 import type { ModelRegistry } from "@threahq/agent-runtime"
 import { logger } from "../../../lib/logger"
 import { resolveVoiceRoute } from "../config"
+import { RealtimeAssemblyAiStrategy } from "./realtime-assemblyai"
 import { RealtimeDeepgramStrategy } from "./realtime-deepgram"
 import { RealtimeElevenLabsStrategy } from "./realtime-elevenlabs"
+import { RealtimeSonioxStrategy } from "./realtime-soniox"
 
 export interface TranscriptionDelta {
   text: string
@@ -16,7 +18,6 @@ export interface TranscriptionError {
 
 export interface TranscriptionResult {
   totalAudioMs: number
-  costUsd?: number
 }
 
 export interface TranscriptionSession {
@@ -34,13 +35,14 @@ export interface TranscriptionOpenOptions {
 }
 
 export interface TranscriptionStrategy {
-  readonly provider: string
   open(opts: TranscriptionOpenOptions): Promise<TranscriptionSession>
 }
 
 export interface TranscriptionFactoryConfig {
   elevenlabs?: { apiKey: string }
   deepgram?: { apiKey: string }
+  assemblyai?: { apiKey: string }
+  soniox?: { apiKey: string }
   modelRegistry: ModelRegistry
 }
 
@@ -52,12 +54,10 @@ export function createTranscription(config: TranscriptionFactoryConfig): Transcr
   const { modelRegistry } = config
 
   const strategies = new Map<string, TranscriptionStrategy>()
-  if (config.elevenlabs) {
-    strategies.set("elevenlabs", new RealtimeElevenLabsStrategy({ apiKey: config.elevenlabs.apiKey }))
-  }
-  if (config.deepgram) {
-    strategies.set("deepgram", new RealtimeDeepgramStrategy({ apiKey: config.deepgram.apiKey }))
-  }
+  if (config.elevenlabs) strategies.set("elevenlabs", new RealtimeElevenLabsStrategy(config.elevenlabs))
+  if (config.deepgram) strategies.set("deepgram", new RealtimeDeepgramStrategy(config.deepgram))
+  if (config.assemblyai) strategies.set("assemblyai", new RealtimeAssemblyAiStrategy(config.assemblyai))
+  if (config.soniox) strategies.set("soniox", new RealtimeSonioxStrategy(config.soniox))
 
   return {
     async open(opts: TranscriptionOpenOptions): Promise<TranscriptionSession> {

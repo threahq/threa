@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DictationSettings } from "./dictation-settings"
-import type { VoicePolishLevel } from "@threahq/types"
+import type { VoicePolishLevel, VoicePolishModelId } from "@threahq/types"
 import * as contextsModule from "@/contexts"
 import { renderWorkspaceSettings } from "@/components/workspace-settings/test-harness"
 
@@ -11,6 +11,7 @@ const updatePreferenceMock = vi.fn().mockResolvedValue(undefined)
 let mockPreferences: {
   voiceTranscriptionModel: string | null
   voicePolishLevel: VoicePolishLevel
+  voicePolishModel: VoicePolishModelId | null
   voiceSteeringWords: string[]
 }
 
@@ -32,6 +33,7 @@ describe("DictationSettings", () => {
     mockPreferences = {
       voiceTranscriptionModel: null,
       voicePolishLevel: "opinionated",
+      voicePolishModel: null,
       voiceSteeringWords: [],
     }
     updatePreferenceMock.mockClear()
@@ -42,7 +44,7 @@ describe("DictationSettings", () => {
     const user = userEvent.setup()
     mount()
 
-    await user.click(screen.getByRole("combobox"))
+    await user.click(screen.getByRole("combobox", { name: "Transcription model" }))
     await user.click(await screen.findByRole("option", { name: /Deepgram Nova-3/i }))
 
     expect(updatePreferenceMock).toHaveBeenCalledWith("voiceTranscriptionModel", "deepgram/nova-3")
@@ -53,10 +55,26 @@ describe("DictationSettings", () => {
     const user = userEvent.setup()
     mount()
 
-    await user.click(screen.getByRole("combobox"))
+    await user.click(screen.getByRole("combobox", { name: "Transcription model" }))
     await user.click(await screen.findByRole("option", { name: "Automatic" }))
 
     expect(updatePreferenceMock).toHaveBeenCalledWith("voiceTranscriptionModel", null)
+  })
+
+  it("should save the chosen cleanup model, and clear it when Automatic is picked", async () => {
+    const user = userEvent.setup()
+    mockPreferences.voicePolishModel = "openai/gpt-6-luna"
+    mount()
+
+    await user.click(screen.getByRole("combobox", { name: "Cleanup model" }))
+    await user.click(await screen.findByRole("option", { name: "Claude Haiku 5.5" }))
+    await user.click(screen.getByRole("combobox", { name: "Cleanup model" }))
+    await user.click(await screen.findByRole("option", { name: "Automatic" }))
+
+    expect(updatePreferenceMock.mock.calls).toEqual([
+      ["voicePolishModel", "anthropic/claude-haiku-5.5"],
+      ["voicePolishModel", null],
+    ])
   })
 
   it("saves the chosen polish level", async () => {

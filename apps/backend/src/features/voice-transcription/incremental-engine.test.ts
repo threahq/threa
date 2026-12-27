@@ -66,7 +66,7 @@ describe("IncrementalVoiceEngine", () => {
     ).toBe(false)
   })
 
-  it("collapses an applied widened result while retaining raw speech that arrived before its ack", () => {
+  it("should keep speech that arrives during a widened replacement in its own window when the replacement applies", () => {
     const engine = new IncrementalVoiceEngine()
     for (const value of ["a", "b", "c", "d", "e"]) engine.appendFinal(value)
     const [predecessor, current] = engine.windows
@@ -86,15 +86,17 @@ describe("IncrementalVoiceEngine", () => {
     ).toBe(true)
     engine.appendFinal("later")
     expect(engine.acknowledge("wide-prefix", "applied")).toBe(true)
-    expect(engine.windows).toHaveLength(1)
-    expect(engine.activeWindow).toMatchObject({
-      chunkId: "collapsed-prefix",
-      latestRevision: 6,
-      state: "sealed",
-      accepted: { throughRevision: 5 },
-    })
-    expect(engine.visibleMarkdown(engine.activeWindow!)).toBe("Combined. later")
-    expect(engine.exactCurrentAccepted()).toBeUndefined()
+
+    expect(
+      engine.windows.map((window) => ({
+        text: engine.visibleMarkdown(window),
+        clean: engine.isExactlyAccepted(window),
+        after: window.predecessorChunkId,
+      }))
+    ).toEqual([
+      { text: "Combined.", clean: true, after: undefined },
+      { text: "later", clean: false, after: "collapsed-prefix" },
+    ])
   })
 
   it("atomically collapses two acknowledged sources to the editor result id", () => {
@@ -129,9 +131,10 @@ describe("IncrementalVoiceEngine", () => {
     expect(engine.windows.map((window) => ({ id: window.chunkId, accepted: window.accepted?.markdown }))).toEqual([
       { id: "collapsed", accepted: "combined" },
     ])
-    expect(engine.exactCurrentAccepted()?.resultChunkId).toBe("collapsed")
-    expect(engine.activeWindow!.state).toBe("sealed")
-    expect(engine.maxMutableLength).toBe(9)
+    expect(engine).toMatchObject({
+      activeWindow: { accepted: { resultChunkId: "collapsed" }, state: "sealed" },
+      maxMutableLength: 9,
+    })
 
     const continuation = engine.appendFinal("later")[0]!
     expect(continuation.chunkId).not.toBe("collapsed")

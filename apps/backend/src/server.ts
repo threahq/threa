@@ -877,6 +877,8 @@ export async function startServer(): Promise<ServerInstance> {
   const transcription = createTranscription({
     elevenlabs: config.ai.elevenLabsApiKey ? { apiKey: config.ai.elevenLabsApiKey } : undefined,
     deepgram: config.ai.deepgramApiKey ? { apiKey: config.ai.deepgramApiKey } : undefined,
+    assemblyai: config.ai.assemblyAiApiKey ? { apiKey: config.ai.assemblyAiApiKey } : undefined,
+    soniox: config.ai.sonioxApiKey ? { apiKey: config.ai.sonioxApiKey } : undefined,
     modelRegistry,
   })
 

@@ -37,10 +37,10 @@ describe("createPolishTranscript", () => {
     })
     expect(generateText.mock.calls[0][0]).toMatchObject({
       model: voicePolishConfig.model,
-      reasoningEffort: "medium",
+      reasoningEffort: "none",
       telemetry: {
         functionId: "voice-transcript-polish",
-        metadata: { level: "opinionated", stage: "format_live", deadline: "live", reasoningEffort: "medium" },
+        metadata: { level: "opinionated", stage: "format_live", deadline: "live", reasoningEffort: "none" },
       },
       context: { workspaceId: "ws_1", userId: "user_1", origin: "user" },
     })

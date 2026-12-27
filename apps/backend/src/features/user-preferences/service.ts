@@ -114,6 +114,7 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     "boardDefaultViewId",
     "voiceTranscriptionModel",
     "voicePolishLevel",
+    "voicePolishModel",
     "voiceSteeringWords",
     "workSchedule",
     "defaultCompanionPersonaId",

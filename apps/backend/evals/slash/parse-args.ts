@@ -7,6 +7,7 @@ export const EVAL_SUITES = [
   "memorizer",
   "brief-correction",
   "doc-edit",
+  "voice-polish",
 ] as const
 
 export const DEFAULT_SUITE = "boundary-extraction"

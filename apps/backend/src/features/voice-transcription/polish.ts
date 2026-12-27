@@ -14,6 +14,7 @@ import {
 export interface PolishTranscriptInput {
   rawTranscript: string
   level: VoicePolishLevel
+  model?: string
   workspaceId: string
   userId: string
   sessionId: string
@@ -70,6 +71,7 @@ export function createPolishTranscript(deps: {
   return async ({
     rawTranscript,
     level,
+    model = config.model,
     workspaceId,
     userId,
     sessionId,
@@ -137,6 +139,7 @@ export function createPolishTranscript(deps: {
           sessionId,
           workspaceId,
           level,
+          model,
           outcome: outcome.status,
           invalidReason: outcome.status === "invalid_output" ? outcome.reason : undefined,
           deadline,
@@ -167,7 +170,7 @@ export function createPolishTranscript(deps: {
     try {
       if (signal?.aborted) return complete({ status: "canceled" })
       const result = await deps.ai.generateText({
-        model: config.model,
+        model,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userMessage },

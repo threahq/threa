@@ -43,7 +43,7 @@ describe("IncrementalPolishCoordinator", () => {
     })
     expect(await coordinator.run(window, "live", false)).toMatchObject({ status: "applied", widened: false })
     expect(appliedSources[0]).toEqual([{ chunkId: window.chunkId, throughRevision: window.latestRevision }])
-    expect(engine.exactCurrentAccepted()?.markdown).toBe("HELLO")
+    expect(engine.activeWindow!.accepted?.markdown).toBe("HELLO")
   })
 
   it("separates same-window revision guidance from a read-only predecessor", async () => {
@@ -159,7 +159,7 @@ describe("IncrementalPolishCoordinator", () => {
     expect(window.accepted?.markdown).toBe("FIRST")
   })
 
-  it("does not reopen a widened result when newer raw speech arrived before its applied ack", async () => {
+  it("should clean up only the newer speech when it arrived before a widened result was applied", async () => {
     const engine = new IncrementalVoiceEngine()
     for (const value of ["a", "b", "c", "d", "e"]) engine.appendFinal(value)
     const [predecessor, current] = engine.windows
@@ -177,19 +177,17 @@ describe("IncrementalPolishCoordinator", () => {
     })
     engine.appendFinal("new raw suffix")
     expect(engine.acknowledge("wide-with-tail", "applied")).toBe(true)
-    const polish = mock(success)
     const coordinator = new IncrementalPolishCoordinator({
       engine,
-      polishTranscript: polish,
+      polishTranscript: success,
       applyOperation: async () => "applied",
       context,
     })
-    expect(await coordinator.run(engine.activeWindow!, "final", true)).toEqual({
-      status: "preserve_raw",
-      scope: "preserve_raw",
-    })
-    expect(polish).not.toHaveBeenCalled()
-    expect(engine.visibleMarkdown(engine.activeWindow!)).toBe("Accepted widened result. new raw suffix")
+    await coordinator.run(engine.activeWindow!, "final", true)
+    expect(engine.windows.map((window) => engine.visibleMarkdown(window))).toEqual([
+      "Accepted widened result.",
+      "NEW RAW SUFFIX",
+    ])
   })
 
   it("reuses an exact acknowledged current result without a final formatter call", async () => {

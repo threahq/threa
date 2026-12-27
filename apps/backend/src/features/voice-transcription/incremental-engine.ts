@@ -29,6 +29,7 @@ export interface VoicePolishWindow {
   state: "open" | "sealed"
   logicalSpanCount: number
   accepted?: AcceptedWindowResult
+  refusedByClient?: boolean
 }
 
 export interface RawWindowDelta {
@@ -106,6 +107,8 @@ export class IncrementalVoiceEngine {
     if (this.pending.has(args.operationId) || this.acknowledged.has(args.operationId)) return false
     if (!this.sourcesExact(args.sources)) return false
     this.counters.operations++
+    if (args.sources.length > 1)
+      this.windows.find((window) => window.chunkId === args.sources.at(-1)!.chunkId)!.state = "sealed"
     this.maxMutableLength = Math.max(this.maxMutableLength, scalarLength(args.rawMarkdown))
     this.pending.set(args.operationId, {
       operationId: args.operationId,
@@ -137,6 +140,9 @@ export class IncrementalVoiceEngine {
     this.acknowledged.add(operationId)
     if (status !== "applied") {
       this.counters[status]++
+      const [source, ...others] = pending.sources
+      const refused = !others.length && this.windows.find((window) => window.chunkId === source!.chunkId)
+      if (refused && (status === "locked" || status === "missing")) refused.refusedByClient = true
       return false
     }
     const sourceIndexes = this.sourceIndexesAtOrAfter(pending.sources)
@@ -178,11 +184,6 @@ export class IncrementalVoiceEngine {
         this.windows[index]!.predecessorChunkId = collapsed.chunkId
     }
     return true
-  }
-
-  exactCurrentAccepted(): AcceptedWindowResult | undefined {
-    const current = this.activeWindow
-    return current && this.isExactlyAccepted(current) ? current.accepted : undefined
   }
 
   immediateAcceptedPredecessor(window = this.activeWindow): VoicePolishWindow | undefined {

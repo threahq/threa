@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { io, type Socket } from "socket.io-client"
+import { toast } from "sonner"
 import {
   VOICE_PROTOCOL_VERSION,
   type VoiceReplacementAckStatus,
@@ -97,8 +98,10 @@ export function friendlyTranscriptionError(code: string | undefined): string {
 
 const FRAME_SAMPLES = 1600
 const SAMPLE_RATE_HZ = 16_000
+const FRAME_MS = (FRAME_SAMPLES / SAMPLE_RATE_HZ) * 1000
 const STOP_ACK_TIMEOUT_MS = 3000
 const FORMAT_STOP_ACK_TIMEOUT_MS = 12_000
+export const VOICE_CONNECT_TIMEOUT_MS = 10_000
 
 export const NO_AUDIO_INITIAL_WAIT_MS = 2500
 export const NO_AUDIO_SILENCE_WAIT_MS = 5000
@@ -200,6 +203,9 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
   const streamRef = useRef<MediaStream | null>(null)
   const audioContextRef = useRef<AudioContext | null>(null)
   const workletRef = useRef<AudioWorkletNode | null>(null)
+  const unsentFramesRef = useRef<ArrayBuffer[] | null>(null)
+  const backlogMsRef = useRef(0)
+  const stopWhenConnectedRef = useRef(false)
   const sessionIdRef = useRef<string | null>(null)
   const protocolVersionRef = useRef(1)
   const acceptedRevisionRef = useRef(0)
@@ -364,6 +370,7 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
   const teardown = useCallback(() => {
     startGenerationRef.current++
     teardownAudio()
+    unsentFramesRef.current = null
     socketRef.current?.disconnect()
     socketRef.current = null
     sessionIdRef.current = null
@@ -403,6 +410,23 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
     [flushInterim, teardown, scheduleChunkLock]
   )
 
+  const requestFormatStop = useCallback(
+    (socket: Socket) => {
+      const recover = () => {
+        if (socketRef.current !== socket) return
+        flushInterim()
+        teardown()
+        setState("idle")
+        scheduleChunkLock()
+      }
+      if (protocolVersionRef.current >= 2) {
+        const timeoutMs = FORMAT_STOP_ACK_TIMEOUT_MS + backlogMsRef.current
+        socket.timeout(timeoutMs).emit("voice:stop", { mode: "format" }, recover)
+      } else socket.timeout(STOP_ACK_TIMEOUT_MS).emit("voice:stop", recover)
+    },
+    [flushInterim, teardown, scheduleChunkLock]
+  )
+
   const start = useCallback(() => {
     if (!supportRef.current.supported) return
     if (state !== "idle" && state !== "error") return
@@ -418,6 +442,8 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
     lockAllChunks()
     setState("connecting")
     const generation = ++startGenerationRef.current
+    unsentFramesRef.current = []
+    stopWhenConnectedRef.current = false
 
     const AudioCtx =
       window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
@@ -438,20 +464,13 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
           return
         }
 
-        const session = await dependencies.createSession(workspaceId, { language })
-        if (generation !== startGenerationRef.current) {
-          void dependencies.abortSession(workspaceId, session.voiceSessionId).catch(() => {})
-          return
-        }
-        sessionIdRef.current = session.voiceSessionId
-        setMaxDurationMs(session.maxDurationMs)
-
+        const captureModule = audioContext.audioWorklet.addModule("/worklets/pcm16-processor.js")
+        captureModule.catch(() => {})
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
         })
         if (generation !== startGenerationRef.current) {
           stream.getTracks().forEach((track) => track.stop())
-          void dependencies.abortSession(workspaceId, session.voiceSessionId).catch(() => {})
           return
         }
         streamRef.current = stream
@@ -470,17 +489,18 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
           }
         }
 
-        await audioContext.audioWorklet.addModule("/worklets/pcm16-processor.js")
-        if (generation !== startGenerationRef.current) {
-          stream.getTracks().forEach((track) => track.stop())
-          return
-        }
+        await captureModule
+        if (generation !== startGenerationRef.current) return
 
         const source = audioContext.createMediaStreamSource(stream)
         const worklet = new AudioWorkletNode(audioContext, "pcm16-processor", {
           processorOptions: { frameSamples: FRAME_SAMPLES, targetSampleRate: SAMPLE_RATE_HZ },
         })
         workletRef.current = worklet
+        worklet.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+          if (unsentFramesRef.current) unsentFramesRef.current.push(event.data)
+          else socketRef.current?.emit("voice:audio", event.data)
+        }
         const muted = audioContext.createGain()
         muted.gain.value = 0
         source.connect(worklet)
@@ -491,7 +511,26 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
         analyser.smoothingTimeConstant = 0.4
         source.connect(analyser)
         analyserRef.current = analyser
-        if (audioContext.state === "suspended") await audioContext.resume().catch(() => {})
+        if (audioContext.state === "suspended") void audioContext.resume().catch(() => {})
+
+        recordingStartRef.current = performance.now()
+        lastElapsedTickRef.current = 0
+        peakLevelInTakeRef.current = 0
+        lastSignalAtRef.current = recordingStartRef.current
+        setElapsedMs(0)
+        runMeter()
+        setState("recording")
+
+        setTimeout(() => {
+          if (generation === startGenerationRef.current && unsentFramesRef.current) fail("Couldn't connect dictation")
+        }, VOICE_CONNECT_TIMEOUT_MS)
+        const session = await dependencies.createSession(workspaceId, { language })
+        if (generation !== startGenerationRef.current) {
+          void dependencies.abortSession(workspaceId, session.voiceSessionId).catch(() => {})
+          return
+        }
+        sessionIdRef.current = session.voiceSessionId
+        setMaxDurationMs(session.maxDurationMs)
 
         const socket = dependencies.createSocket(voiceUrl, {
           path: "/socket.io/",
@@ -714,7 +753,8 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
           scheduleChunkLock()
         })
         socket.on("disconnect", () => {
-          if (socketRef.current === socket && workletRef.current) fail("Dictation connection lost")
+          if (socketRef.current !== socket) return
+          if (workletRef.current || unsentFramesRef.current) fail("Dictation connection lost")
         })
 
         const draftContext = onGetDraftContextRef.current?.() ?? null
@@ -744,16 +784,11 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
               )
               return
             }
-            worklet.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-              if (socketRef.current === socket) socket.emit("voice:audio", event.data)
-            }
-            recordingStartRef.current = performance.now()
-            lastElapsedTickRef.current = 0
-            peakLevelInTakeRef.current = 0
-            lastSignalAtRef.current = recordingStartRef.current
-            setElapsedMs(0)
-            runMeter()
-            setState("recording")
+            const backlog = unsentFramesRef.current ?? []
+            unsentFramesRef.current = null
+            backlogMsRef.current = backlog.length * FRAME_MS
+            for (const frame of backlog) socket.emit("voice:audio", frame)
+            if (stopWhenConnectedRef.current) requestFormatStop(socket)
           }
         )
       } catch (err) {
@@ -776,32 +811,23 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
     coordinator,
     coordinatedStop,
     lockAllChunks,
+    requestFormatStop,
     dependencies,
   ])
 
   const stop = useCallback(() => {
-    if (state !== "recording" && state !== "connecting") return
+    if (state === "connecting") {
+      teardown()
+      setState("idle")
+      return
+    }
+    if (state !== "recording") return
     coordinator.deactivate(coordinatedStop)
     setState("stopping")
-    startGenerationRef.current++
     teardownAudio()
-    const socket = socketRef.current
-    if (socket) {
-      const recover = () => {
-        flushInterim()
-        teardown()
-        setState("idle")
-        scheduleChunkLock()
-      }
-      if (protocolVersionRef.current >= 2)
-        socket.timeout(FORMAT_STOP_ACK_TIMEOUT_MS).emit("voice:stop", { mode: "format" }, recover)
-      else socket.timeout(STOP_ACK_TIMEOUT_MS).emit("voice:stop", recover)
-    } else {
-      flushInterim()
-      setState("idle")
-      scheduleChunkLock()
-    }
-  }, [state, teardownAudio, flushInterim, teardown, coordinator, coordinatedStop, scheduleChunkLock])
+    if (unsentFramesRef.current) stopWhenConnectedRef.current = true
+    else if (socketRef.current) requestFormatStop(socketRef.current)
+  }, [state, teardownAudio, teardown, requestFormatStop, coordinator, coordinatedStop])
   stopRef.current = stop
 
   const setShowOriginal = useCallback(
@@ -847,12 +873,19 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
     setState("idle")
   }, [])
 
+  const reportUnsentSpeech = useCallback(() => {
+    if (!unsentFramesRef.current?.length) return
+    toast.error("Dictation was still connecting, so what you said wasn't added", { position: "top-center" })
+  }, [])
+
   const prepareSendAsIs = useCallback(() => {
     let recoveredInterim = false
     if (state === "recording" || state === "connecting" || state === "stopping") {
       recoveredInterim = flushInterim()
       startGenerationRef.current++
       teardownAudio()
+      reportUnsentSpeech()
+      unsentFramesRef.current = null
       const socket = socketRef.current
       socketRef.current = null
       sessionIdRef.current = null
@@ -874,12 +907,22 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
       lockTimerRef.current !== null
     )
       lockAllChunks()
-  }, [state, flushInterim, teardownAudio, coordinator, coordinatedStop, lockAllChunks, resetV4State])
+  }, [
+    state,
+    flushInterim,
+    teardownAudio,
+    coordinator,
+    coordinatedStop,
+    lockAllChunks,
+    resetV4State,
+    reportUnsentSpeech,
+  ])
 
   const abort = useCallback(() => {
     startGenerationRef.current++
     updateInterim("")
     teardownAudio()
+    unsentFramesRef.current = null
     const socket = socketRef.current
     const sessionId = sessionIdRef.current
     socketRef.current = null
@@ -907,17 +950,21 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
 
   useEffect(() => {
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") prepareSendAsIs()
+      if (document.visibilityState !== "hidden") return
+      const takeAwaitsConnection = state !== "connecting" && unsentFramesRef.current !== null
+      if (takeAwaitsConnection) stop()
+      else prepareSendAsIs()
     }
     document.addEventListener("visibilitychange", onVisibilityChange)
     return () => document.removeEventListener("visibilitychange", onVisibilityChange)
-  }, [prepareSendAsIs])
+  }, [state, stop, prepareSendAsIs])
 
   useEffect(() => {
     return () => {
       const sessionId = sessionIdRef.current
       const hadSocket = socketRef.current !== null
       if (flushInterim()) lockAllChunks()
+      reportUnsentSpeech()
       teardown()
       if (lockTimerRef.current !== null) {
         clearTimeout(lockTimerRef.current)
@@ -927,7 +974,7 @@ export function useVoiceDictation(options: UseVoiceDictationOptions): UseVoiceDi
         void dependencies.abortSession(workspaceId, sessionId).catch(() => {})
       }
     }
-  }, [flushInterim, lockAllChunks, teardown, workspaceId, dependencies])
+  }, [flushInterim, lockAllChunks, teardown, workspaceId, dependencies, reportUnsentSpeech])
 
   let hasUnlockedChunks = false
   for (const record of chunks.values()) {

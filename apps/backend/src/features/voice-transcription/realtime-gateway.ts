@@ -20,12 +20,17 @@ import { createSocketAuthMiddleware } from "../../lib/socket-auth"
 import { logger } from "../../lib/logger"
 import { opaqueToken } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
-import { resolveSteeringTerms, VOICE_REPLACEMENT_ACK_TIMEOUT_MS, VOICE_REPLACEMENT_SETTLE_MARGIN_MS } from "./config"
+import {
+  resolveSteeringTerms,
+  voicePolishRoute,
+  VOICE_REPLACEMENT_ACK_TIMEOUT_MS,
+  VOICE_REPLACEMENT_SETTLE_MARGIN_MS,
+} from "./config"
 import type { VoiceTranscriptionService } from "./service"
 import type { Transcription, TranscriptionSession } from "./transcription/strategy"
 import type { PolishOutcome, PolishTranscript } from "./polish"
-import { PolishScheduler } from "./polish-scheduler"
-import { IncrementalVoiceEngine } from "./incremental-engine"
+import { PolishScheduler, type PolishSnapshot } from "./polish-scheduler"
+import { IncrementalVoiceEngine, type VoicePolishWindow } from "./incremental-engine"
 import { IncrementalPolishCoordinator, type IncrementalOperation } from "./incremental-coordinator"
 import type { DecideVoiceBoundaryScopeInput, VoiceBoundaryScopeOutcome } from "./scope"
 import { safeDisconnectReason, safeProviderError } from "./safe-error"
@@ -66,6 +71,7 @@ interface RelayState {
   flushSettled: boolean
   closePromise: Promise<number> | null
   polishLevel: VoicePolishLevel
+  polishModel: string
   steeringTerms: string[]
   sessionChunkId: string
   rawFinals: string[]
@@ -112,40 +118,11 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
       else next()
     })
 
-    const runPolish = async (
-      current: RelayState,
-      revision: number,
-      rawTranscript: string,
-      signal: AbortSignal
-    ): Promise<PolishOutcome> => {
-      const outcome = await deps.polishTranscript({
-        rawTranscript,
-        level: current.polishLevel,
-        workspaceId: current.workspaceId,
-        userId: current.userId,
-        sessionId: current.voiceSessionId,
-        draftBefore: current.draftBefore,
-        draftAfter: current.draftAfter,
-        steeringTerms: current.steeringTerms,
-        previousAcceptedMarkdown:
-          current.incrementalEngine?.windows.find((window) => window.latestRevision === revision)?.accepted?.markdown ??
-          current.previousAcceptedMarkdown,
-        targetMode: current.incrementalEngine ? "tail" : "legacy",
-        sourceWindowCount: 1,
-        finalCount: current.incrementalEngine?.windows.find((window) => window.latestRevision === revision)?.finalCount,
-        deadline: current.phase === "formatting" ? "final" : "live",
-        signal,
-      })
-      return typeof outcome === "string"
-        ? { status: "success", markdown: outcome, contentJson: parseMarkdown(outcome) }
-        : outcome
-    }
-
     const runIncrementalSnapshot = async (
       current: RelayState,
       revision: number,
-      signal: AbortSignal,
-      authoritative: boolean
+      authoritative: boolean,
+      signal: AbortSignal
     ): Promise<PolishOutcome> => {
       const window = current.incrementalEngine!.windows.find((candidate) => candidate.latestRevision === revision)
       if (!window) return { status: "canceled" }
@@ -163,29 +140,65 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
       return { status: result.status }
     }
 
-    function emitPolish(
-      current: RelayState,
-      revision: number,
-      raw: string,
-      outcome: PolishOutcome,
-      authoritative: boolean
-    ): Promise<void> {
-      if (state !== current || current.phase === "closing" || current.phase === "closed") return Promise.resolve()
-      if (outcome.status !== "success") return Promise.resolve()
-      if (current.negotiatedProtocol === 4 && current.incrementalEngine) return Promise.resolve()
-      if (revision !== current.revision) return Promise.resolve()
-      current.previousAcceptedMarkdown = outcome.markdown
-      socket.emit("voice:transcript:polished", {
-        voiceSessionId: current.voiceSessionId,
-        chunkId: current.sessionChunkId,
+    function windowSnapshot(current: RelayState, window: VoicePolishWindow, authoritative: boolean): PolishSnapshot {
+      const revision = window.latestRevision
+      return {
+        key: window.chunkId,
         revision,
-        authoritative,
-        raw,
-        polished: outcome.markdown,
-        rawContentJson: parseMarkdown(raw),
-        polishedContentJson: outcome.contentJson,
-      })
-      return Promise.resolve()
+        run: (signal) => runIncrementalSnapshot(current, revision, authoritative, signal),
+      }
+    }
+
+    function legacySnapshot(current: RelayState, authoritative: boolean): PolishSnapshot {
+      const { revision } = current
+      const raw = current.rawFinals.join(" ")
+      return {
+        key: current.sessionChunkId,
+        revision,
+        run: async (signal) => {
+          const result = await deps.polishTranscript({
+            rawTranscript: raw,
+            level: current.polishLevel,
+            model: current.polishModel,
+            workspaceId: current.workspaceId,
+            userId: current.userId,
+            sessionId: current.voiceSessionId,
+            draftBefore: current.draftBefore,
+            draftAfter: current.draftAfter,
+            steeringTerms: current.steeringTerms,
+            previousAcceptedMarkdown: current.previousAcceptedMarkdown,
+            targetMode: "legacy",
+            sourceWindowCount: 1,
+            deadline: current.phase === "formatting" ? "final" : "live",
+            signal,
+          })
+          const outcome: PolishOutcome =
+            typeof result === "string"
+              ? { status: "success", markdown: result, contentJson: parseMarkdown(result) }
+              : result
+          if (outcome.status !== "success" || signal.aborted || revision !== current.revision) return outcome
+          current.previousAcceptedMarkdown = outcome.markdown
+          socket.emit("voice:transcript:polished", {
+            voiceSessionId: current.voiceSessionId,
+            chunkId: current.sessionChunkId,
+            revision,
+            authoritative,
+            raw,
+            polished: outcome.markdown,
+            rawContentJson: parseMarkdown(raw),
+            polishedContentJson: outcome.contentJson,
+          })
+          return outcome
+        },
+      }
+    }
+
+    function unpolishedSnapshots(current: RelayState): PolishSnapshot[] {
+      const engine = current.incrementalEngine
+      if (!engine) return [legacySnapshot(current, true)]
+      return engine.windows
+        .filter((window) => !engine.isExactlyAccepted(window) && !window.refusedByClient)
+        .map((window) => windowSnapshot(current, window, true))
     }
 
     function sendV4Operation(
@@ -247,10 +260,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
             contentJson: parseMarkdown(delta.text),
           })
           if (schedule && current.phase === "live" && current.polishLevel !== "none")
-            current.scheduler.scheduleLive({
-              revision: delta.revision,
-              run: (signal) => runIncrementalSnapshot(current, delta.revision, signal, false),
-            })
+            current.scheduler.scheduleLive(windowSnapshot(current, delta.window, false))
         }
         return
       }
@@ -263,10 +273,8 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
         isFinal: true,
         ...(current.polishLevel === "none" ? {} : { chunkId: current.sessionChunkId, contentJson: parseMarkdown(raw) }),
       })
-      if (schedule && current.phase === "live" && current.polishLevel !== "none") {
-        const cumulative = current.rawFinals.join(" ")
-        current.scheduler.scheduleLive({ revision, run: (signal) => runPolish(current, revision, cumulative, signal) })
-      }
+      if (schedule && current.phase === "live" && current.polishLevel !== "none")
+        current.scheduler.scheduleLive(legacySnapshot(current, false))
     }
 
     function closeUpstream(current: RelayState): Promise<number> {
@@ -352,11 +360,6 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
         clearTimeout(current.maxDurationTimer)
         if (current.terminationMode === "format") {
           current.phase = "formatting"
-          if (current.incrementalEngine)
-            await current.scheduler.cancelAndSettle(
-              VOICE_REPLACEMENT_ACK_TIMEOUT_MS + VOICE_REPLACEMENT_SETTLE_MARGIN_MS
-            )
-          else current.scheduler.cancel()
           let interruptFlush!: () => void
           const interrupted = new Promise<void>((resolve) => {
             interruptFlush = resolve
@@ -374,29 +377,16 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           }
           if (current.terminationMode === "format") {
             if (current.lastInterim.trim()) commitFinal(current, current.lastInterim, false)
-            const raw = current.incrementalEngine?.activeWindow
-              ? current.incrementalEngine.raw(current.incrementalEngine.activeWindow)
-              : current.rawFinals.join(" ")
-            if (!raw) current.finalOutcome = "empty_input"
+            if (current.revision === 0) current.finalOutcome = "empty_input"
             else if (current.polishLevel !== "none") {
-              const revision = current.revision
-              const reusable = current.incrementalEngine?.exactCurrentAccepted()
-              if (reusable) {
-                current.finalOutcome = "success"
-                current.finalReused = true
-              } else {
-                const finalStarted = performance.now()
-                const outcome = await current.scheduler.formatFinal({
-                  revision,
-                  run: (signal) =>
-                    current.incrementalEngine
-                      ? runIncrementalSnapshot(current, revision, signal, true)
-                      : runPolish(current, revision, raw, signal),
-                })
-                current.finalDurationMs = Math.max(0, Math.round(performance.now() - finalStarted))
-                current.finalOutcome = outcome.status
-                if (current.terminationMode === "format") await emitPolish(current, revision, raw, outcome, true)
-              }
+              const finalStarted = performance.now()
+              const outcomes = await current.scheduler.formatFinal(
+                () => unpolishedSnapshots(current),
+                VOICE_REPLACEMENT_ACK_TIMEOUT_MS + VOICE_REPLACEMENT_SETTLE_MARGIN_MS
+              )
+              current.finalReused = outcomes.length === 0
+              current.finalDurationMs = Math.max(0, Math.round(performance.now() - finalStarted))
+              current.finalOutcome = outcomes.find((outcome) => outcome.status !== "success")?.status ?? "success"
             } else current.finalOutcome = "success"
           }
         }
@@ -449,6 +439,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
             "Voice workspace settings lookup failed"
           )
         const polishLevel = prefs.status === "fulfilled" ? prefs.value.voicePolishLevel : "none"
+        const polishModel = voicePolishRoute(prefs.status === "fulfilled" ? prefs.value.voicePolishModel : null)
         const steeringTerms = resolveSteeringTerms(
           settings.status === "fulfilled" ? settings.value.voiceSteeringWords : undefined,
           prefs.status === "fulfilled" ? prefs.value.voiceSteeringWords : undefined
@@ -470,13 +461,6 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           })
         }
         const current = {} as RelayState
-        const scheduler = new PolishScheduler((snapshot, outcome) => {
-          const window = current.incrementalEngine?.windows.find(
-            (candidate) => candidate.latestRevision === snapshot.revision
-          )
-          const raw = window ? current.incrementalEngine!.raw(window) : current.rawFinals.join(" ")
-          void emitPolish(current, snapshot.revision, raw, outcome, false)
-        })
         Object.assign(current, {
           workspaceId,
           userId: row.userId,
@@ -489,6 +473,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           flushSettled: false,
           closePromise: null,
           polishLevel,
+          polishModel,
           steeringTerms,
           sessionChunkId: opaqueToken(),
           rawFinals: [],
@@ -496,7 +481,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           draftBefore: parsed.data.draftBefore?.slice(-VOICE_DRAFT_CONTEXT_MAX_CHARS) || undefined,
           draftAfter: parsed.data.draftAfter?.slice(0, VOICE_DRAFT_CONTEXT_MAX_CHARS) || undefined,
           revision: 0,
-          scheduler,
+          scheduler: new PolishScheduler(),
           finalOutcome: "empty_input",
           negotiatedProtocol: requestedProtocol,
           incrementalEngine: requestedProtocol === 4 ? new IncrementalVoiceEngine() : undefined,
@@ -519,6 +504,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
             applyOperation: (operation) => sendV4Operation(current, operation),
             context: {
               level: current.polishLevel,
+              model: current.polishModel,
               workspaceId: current.workspaceId,
               userId: current.userId,
               sessionId: current.voiceSessionId,

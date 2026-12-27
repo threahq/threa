@@ -26,6 +26,7 @@ export interface IncrementalOperation {
 
 export interface IncrementalPolishContext {
   level: VoicePolishLevel
+  model?: string
   workspaceId: string
   userId: string
   sessionId: string
@@ -55,7 +56,7 @@ export class IncrementalPolishCoordinator {
     signal?: AbortSignal
   ): Promise<IncrementalPolishResult> {
     if (signal?.aborted) return { status: "canceled" }
-    if (authoritative && this.deps.engine.exactCurrentAccepted()) return { status: "reused" }
+    if (authoritative && this.deps.engine.isExactlyAccepted(window)) return { status: "reused" }
     const budget =
       deadline === "final"
         ? (this.deps.finalTimeoutMs ?? voicePolishConfig.finalTimeoutMs)
@@ -75,12 +76,6 @@ export class IncrementalPolishCoordinator {
         acceptedMarkdown: window.accepted?.markdown,
       }
       const currentRaw = snapshot.raw
-      if (
-        snapshot.logicalSpanCount >= VOICE_POLISH_WIDEN_MAX_WINDOWS &&
-        snapshot.acceptedMarkdown &&
-        !this.deps.engine.isExactlyAccepted(window)
-      )
-        return { status: "preserve_raw", scope: "preserve_raw" }
       if (scalarLength(currentRaw) > VOICE_POLISH_WINDOW_MAX_CHARS)
         throw new RangeError("normal voice polish input exceeded bound")
       const includePrevious = this.deps.includePreviousAccepted !== false
@@ -128,6 +123,7 @@ export class IncrementalPolishCoordinator {
         olderAcceptedSuffix: this.deps.engine.olderAcceptedSuffix(window),
         draftBefore: this.deps.context.draftBefore,
         draftAfter: this.deps.context.draftAfter,
+        model: this.deps.context.model,
         workspaceId: this.deps.context.workspaceId,
         userId: this.deps.context.userId,
         sessionId: this.deps.context.sessionId,
@@ -206,6 +202,7 @@ export class IncrementalPolishCoordinator {
       rawTranscript,
       protocolVersion: 4,
       level: this.deps.context.level,
+      model: this.deps.context.model,
       workspaceId: this.deps.context.workspaceId,
       userId: this.deps.context.userId,
       sessionId: this.deps.context.sessionId,

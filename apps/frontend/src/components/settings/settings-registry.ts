@@ -617,6 +617,11 @@ export const SETTINGS = {
     label: "Transcription model",
     keywords: ["voice", "speech to text", "dictation", "language", "mic"],
   },
+  "dictation-polish-model": {
+    section: "dictation",
+    label: "Cleanup model",
+    keywords: ["polish", "voice", "llm", "luna", "haiku", "speed"],
+  },
   "dictation-polish": {
     section: "dictation",
     label: "Clean up dictated text",

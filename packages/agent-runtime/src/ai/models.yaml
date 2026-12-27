@@ -264,12 +264,21 @@ models:
     routes:
       openrouter: openai/text-embedding-3-small
 
+  elevenlabs/scribe-v3-live:
+    name: ElevenLabs Scribe v3 Live
+    inputModalities: [audio]
+    outputModalities: [text]
+    streaming: realtime
+    audioPricePerHour: 0.27
+    routes:
+      elevenlabs: scribe-v3-live
+
   elevenlabs/scribe-v2-realtime:
     name: ElevenLabs Scribe v2 Realtime
     inputModalities: [audio]
     outputModalities: [text]
     streaming: realtime
-    audioPricePerHour: 0.39
+    audioPricePerHour: 0.27
     routes:
       elevenlabs: scribe-v2-realtime
 
@@ -281,3 +290,21 @@ models:
     audioPricePerHour: 0.46
     routes:
       deepgram: nova-3
+
+  assemblyai/stt-3.7-realtime:
+    name: AssemblyAI STT 3.7 Realtime
+    inputModalities: [audio]
+    outputModalities: [text]
+    streaming: realtime
+    audioPricePerHour: 0.30
+    routes:
+      assemblyai: assemblyai-stt-3-7-realtime
+
+  soniox/stt-rt-v6:
+    name: Soniox STT Realtime v6
+    inputModalities: [audio]
+    outputModalities: [text]
+    streaming: realtime
+    audioPricePerHour: 0.12
+    routes:
+      soniox: stt-rt-v6

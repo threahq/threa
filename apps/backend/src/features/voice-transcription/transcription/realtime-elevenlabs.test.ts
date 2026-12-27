@@ -1,71 +1,11 @@
-import { describe, expect, test, beforeEach, afterEach } from "bun:test"
+import { describe, expect, test } from "bun:test"
+import { installFakeWebSocket, openFakeSession } from "./fake-web-socket.test-helper"
 import { RealtimeElevenLabsStrategy } from "./realtime-elevenlabs"
-import type { TranscriptionDelta, TranscriptionError } from "./strategy"
 
-type Listener = (event: unknown) => void
+installFakeWebSocket()
 
-let lastSocket: FakeWebSocket | null = null
-
-class FakeWebSocket {
-  static readonly CONNECTING = 0
-  static readonly OPEN = 1
-  static readonly CLOSING = 2
-  static readonly CLOSED = 3
-
-  readyState = FakeWebSocket.CONNECTING
-  readonly sent: string[] = []
-  readonly url: string
-  readonly options: unknown
-  private readonly listeners = new Map<string, Listener[]>()
-
-  constructor(url: string, options?: unknown) {
-    this.url = url
-    this.options = options
-    lastSocket = this
-  }
-
-  addEventListener(type: string, cb: Listener): void {
-    const list = this.listeners.get(type) ?? []
-    list.push(cb)
-    this.listeners.set(type, list)
-  }
-
-  send(data: string): void {
-    this.sent.push(data)
-  }
-
-  close(): void {
-    this.readyState = FakeWebSocket.CLOSED
-  }
-
-  dispatch(type: string, event: unknown): void {
-    for (const cb of this.listeners.get(type) ?? []) cb(event)
-  }
-
-  simulateOpen(): void {
-    this.readyState = FakeWebSocket.OPEN
-    this.dispatch("open", {})
-  }
-}
-
-const realWebSocket = globalThis.WebSocket
-
-beforeEach(() => {
-  lastSocket = null
-  ;(globalThis as { WebSocket: unknown }).WebSocket = FakeWebSocket
-})
-
-afterEach(() => {
-  ;(globalThis as { WebSocket: unknown }).WebSocket = realWebSocket
-})
-
-async function openSession() {
-  const strategy = new RealtimeElevenLabsStrategy({ apiKey: "secret-key" })
-  const openPromise = strategy.open({ model: "scribe-v2-realtime" })
-  await Promise.resolve()
-  lastSocket!.simulateOpen()
-  return { session: await openPromise, socket: lastSocket! }
-}
+const openSession = (vocabulary?: string[]) =>
+  openFakeSession(new RealtimeElevenLabsStrategy({ apiKey: "secret-key" }), { model: "scribe-v2-realtime", vocabulary })
 
 describe("RealtimeElevenLabsStrategy connect", () => {
   test("connects with the model_id param and xi-api-key header", async () => {
@@ -80,59 +20,72 @@ describe("RealtimeElevenLabsStrategy connect", () => {
   })
 
   test("drops keyterms over the 20-char realtime limit instead of truncating them", async () => {
-    const strategy = new RealtimeElevenLabsStrategy({ apiKey: "k" })
     const tooLong = "x".repeat(21)
-    const p = strategy.open({ model: "scribe-v2-realtime", vocabulary: ["Threa", tooLong] })
-    await Promise.resolve()
-    lastSocket!.simulateOpen()
-    await p
-    const params = new URLSearchParams(lastSocket!.url.split("?")[1])
-    expect(params.getAll("keyterms")).toEqual(["Threa"])
+    const { socket } = await openSession(["Threa", tooLong])
+    expect(socket.params.getAll("keyterms")).toEqual(["Threa"])
   })
 
   test("caps keyterms at the 50-term realtime limit", async () => {
-    const strategy = new RealtimeElevenLabsStrategy({ apiKey: "k" })
     const many = Array.from({ length: 60 }, (_, i) => `term${i}`)
-    const p = strategy.open({ model: "scribe-v2-realtime", vocabulary: many })
-    await Promise.resolve()
-    lastSocket!.simulateOpen()
-    await p
-    const params = new URLSearchParams(lastSocket!.url.split("?")[1])
-    expect(params.getAll("keyterms")).toHaveLength(50)
+    const { socket } = await openSession(many)
+    expect(socket.params.getAll("keyterms")).toHaveLength(50)
   })
 })
 
 describe("RealtimeElevenLabsStrategy audio + transcripts", () => {
-  test("flush waits for post-commit quiet so an in-flight final cannot hide the terminal transcript", async () => {
+  test("should always commit enough audio for ElevenLabs to answer when a take is flushed", async () => {
     const { session, socket } = await openSession()
-    const deltas: TranscriptionDelta[] = []
-    session.onDelta((delta) => deltas.push(delta))
     const flushed = session.flush()
-    const msg = JSON.parse(socket.sent.at(-1)!)
-    expect(msg).toMatchObject({ message_type: "input_audio_chunk", commit: true, audio_base_64: "" })
 
-    let resolved = false
-    void flushed.then(() => {
-      resolved = true
-    })
-    socket.dispatch("message", { data: JSON.stringify({ message_type: "committed_transcript", text: "prior" }) })
-    await Promise.resolve()
-    expect(resolved).toBe(false)
-    socket.dispatch("message", { data: JSON.stringify({ message_type: "committed_transcript", text: "tail" }) })
+    const commits = socket.sent.map((sent) => JSON.parse(sent as string))
+    expect(commits.map((commit) => commit.commit)).toEqual([true, true, true, true])
+    const shortestCommitMs = 300
+    for (const commit of commits) {
+      const milliseconds = Buffer.from(commit.audio_base_64, "base64").length / 32
+      expect(milliseconds).toBeGreaterThan(shortestCommitMs)
+    }
+
+    for (let i = 0; i < 3; i++) socket.receive({ message_type: "committed_transcript", text: "" })
     await flushed
-    expect(deltas).toEqual([
-      { text: "prior", isFinal: true },
-      { text: "tail", isFinal: true },
-    ])
+  })
+
+  test("should deliver every sentence of a buffered take and finish on the trailing empty commits", async () => {
+    const { session, socket, deltas, errors } = await openSession()
+    session.pushAudio(Buffer.alloc(30 * 16_000 * 2))
+    let flushed = false
+    const flush = session.flush().then(() => (flushed = true))
+
+    socket.receive({ message_type: "committed_transcript", text: "First sentence." })
+    for (let i = 0; i < 2; i++) socket.receive({ message_type: "committed_transcript", text: "" })
+    socket.receive({ message_type: "committed_transcript", text: "Second sentence." })
+    for (let i = 0; i < 2; i++) socket.receive({ message_type: "committed_transcript", text: "" })
+    await Bun.sleep(0)
+    expect(flushed).toBe(false)
+
+    const startedAt = Date.now()
+    socket.receive({ message_type: "committed_transcript", text: "" })
+    await flush
+    socket.dispatch("close", { code: 1000 })
+
+    expect(Date.now() - startedAt).toBeLessThan(1_000)
+    expect(deltas.map((delta) => delta.text)).toEqual(["First sentence.", "Second sentence."])
+    expect(errors).toEqual([])
+  })
+
+  test("should finish the flush without an error when the provider refuses the commit and closes", async () => {
+    const { session, socket, errors } = await openSession()
+    const flushed = session.flush()
+    socket.receive({ message_type: "commit_throttled", error: "Nothing to commit" })
+    socket.dispatch("close", { code: 1000 })
+    await flushed
+    expect(errors).toEqual([])
   })
 
   test("partial_transcript emits an interim delta, committed_transcript a final one", async () => {
-    const { session, socket } = await openSession()
-    const deltas: TranscriptionDelta[] = []
-    session.onDelta((d) => deltas.push(d))
+    const { socket, deltas } = await openSession()
 
-    socket.dispatch("message", { data: JSON.stringify({ message_type: "partial_transcript", text: "hel" }) })
-    socket.dispatch("message", { data: JSON.stringify({ message_type: "committed_transcript", text: "hello" }) })
+    socket.receive({ message_type: "partial_transcript", text: "hel" })
+    socket.receive({ message_type: "committed_transcript", text: "hello" })
 
     expect(deltas).toEqual([
       { text: "hel", isFinal: false },
@@ -141,9 +94,7 @@ describe("RealtimeElevenLabsStrategy audio + transcripts", () => {
   })
 
   test("an unsolicited close after open surfaces an UPSTREAM_CLOSED error", async () => {
-    const { session, socket } = await openSession()
-    const errors: TranscriptionError[] = []
-    session.onError((e) => errors.push(e))
+    const { socket, errors } = await openSession()
 
     socket.dispatch("close", { code: 1006 })
 

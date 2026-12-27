@@ -1,7 +1,12 @@
 import type { ModelRegistry, ReasoningEffort } from "@threahq/agent-runtime"
-import { VOICE_POLISH_FINAL_DEADLINE_MS, VOICE_STEERING_BASE_TERMS, VOICE_STEERING_WORDS_MAX } from "@threahq/types"
+import {
+  VOICE_POLISH_FINAL_DEADLINE_MS,
+  VOICE_STEERING_BASE_TERMS,
+  VOICE_STEERING_WORDS_MAX,
+  type VoicePolishModelId,
+} from "@threahq/types"
 
-export const VOICE_DEFAULT_MODEL = "elevenlabs/scribe-v2-realtime"
+export const VOICE_DEFAULT_MODEL = "elevenlabs/scribe-v3-live"
 
 const VOICE_STEERING_RESOLVED_MAX = VOICE_STEERING_BASE_TERMS.length + 2 * VOICE_STEERING_WORDS_MAX
 
@@ -70,7 +75,11 @@ export const voicePolishConfig: VoicePolishConfig = {
   finalTimeoutMs: VOICE_POLISH_FINAL_DEADLINE_MS,
   maxTokens: 2048,
   temperature: 0.2,
-  reasoningEffort: "medium",
+  reasoningEffort: "none",
+}
+
+export function voicePolishRoute(choice: VoicePolishModelId | null | undefined): string {
+  return `openrouter:${choice ?? voicePolishConfig.model}`
 }
 
 export const POLISH_LANGUAGE_NOTE = `Language: detect the language of the raw transcript and apply every rule below in that language. The examples are written in English for brevity — transpose them to the speaker's language (drop its filler words, recognize its self-correction phrases, match its words for "colon" / "at sign" / "slash command" before the shortcode rules, capitalize per its conventions, e.g., German noun capitalization). Never translate the transcript itself.`

@@ -139,7 +139,7 @@ describe("AI spend limits at the voice and enclave egress points", () => {
         model: "elevenlabs/scribe-v2-realtime",
         provider: "elevenlabs",
         origin: "user",
-        cost_usd: 0.195,
+        cost_usd: 0.135,
         metadata: { totalAudioMs: 1_800_000 },
       },
     ])
