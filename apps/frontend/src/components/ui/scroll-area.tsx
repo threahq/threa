@@ -5,10 +5,15 @@ import { cn } from "@/lib/utils"
 
 export const SCROLL_FADE_PX = 24
 
-export const EDGE_FADE_CLASS =
-  "scroll-py-6 [--fade-bottom:0px] [--fade-top:0px] [mask-image:linear-gradient(to_bottom,transparent,black_var(--fade-top),black_calc(100%-var(--fade-bottom)),transparent)]"
+type FadeAxis = "x" | "y"
 
-export function useEdgeFade<T extends HTMLElement>(enabled: boolean) {
+export const EDGE_FADE_CLASS =
+  "scroll-py-6 [--fade-end:0px] [--fade-start:0px] [mask-image:linear-gradient(to_bottom,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)]"
+
+const EDGE_FADE_X_CLASS =
+  "scroll-px-6 [--fade-end:0px] [--fade-start:0px] [mask-image:linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)]"
+
+export function useEdgeFade<T extends HTMLElement>(enabled: boolean, axis: FadeAxis = "y") {
   const [el, setEl] = React.useState<T | null>(null)
 
   React.useEffect(() => {
@@ -16,9 +21,10 @@ export function useEdgeFade<T extends HTMLElement>(enabled: boolean) {
     let frame = 0
     const update = () => {
       frame = 0
-      const below = el.scrollHeight - el.clientHeight - el.scrollTop
-      el.style.setProperty("--fade-top", `${Math.min(SCROLL_FADE_PX, Math.max(0, el.scrollTop))}px`)
-      el.style.setProperty("--fade-bottom", `${Math.min(SCROLL_FADE_PX, Math.max(0, below))}px`)
+      const before = axis === "x" ? el.scrollLeft : el.scrollTop
+      const hidden = axis === "x" ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight
+      el.style.setProperty("--fade-start", `${Math.min(SCROLL_FADE_PX, Math.max(0, before))}px`)
+      el.style.setProperty("--fade-end", `${Math.min(SCROLL_FADE_PX, Math.max(0, hidden - before))}px`)
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update)
@@ -42,14 +48,14 @@ export function useEdgeFade<T extends HTMLElement>(enabled: boolean) {
       mutation.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [enabled, el])
+  }, [enabled, el, axis])
 
   return setEl
 }
 
-const FadeScroll = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => {
-    const fadeRef = useEdgeFade<HTMLDivElement>(true)
+const FadeScroll = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { axis?: FadeAxis }>(
+  ({ className, axis = "y", ...props }, ref) => {
+    const fadeRef = useEdgeFade<HTMLDivElement>(true, axis)
     const setRef = React.useCallback(
       (el: HTMLDivElement | null) => {
         fadeRef(el)
@@ -58,7 +64,8 @@ const FadeScroll = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
       },
       [fadeRef, ref]
     )
-    return <div ref={setRef} className={cn("overflow-y-auto", EDGE_FADE_CLASS, className)} {...props} />
+    const axisClass = axis === "x" ? ["overflow-x-auto", EDGE_FADE_X_CLASS] : ["overflow-y-auto", EDGE_FADE_CLASS]
+    return <div ref={setRef} className={cn(axisClass, className)} {...props} />
   }
 )
 FadeScroll.displayName = "FadeScroll"

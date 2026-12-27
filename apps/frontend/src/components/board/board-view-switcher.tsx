@@ -1,11 +1,12 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { Link, useLocation } from "react-router-dom"
 import { Check, ChevronDown, OverflowIcon, EditIcon, Pin, Plus, Trash2, View } from "@/components/icons"
 import { BOARD_LENSES, DEFAULT_BOARD_LENS, type BoardView } from "@threahq/types"
 import { usePreferencesOptional } from "@/contexts"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { useBoardHome, useBoardViews, useDeleteBoardView, useUpdateBoardView } from "@/hooks/use-board-views"
+import { useBoardHome, useDeleteBoardView, useUpdateBoardView } from "@/hooks/use-board-views"
+import { useActiveBoardView } from "@/hooks/use-active-board-view"
 import { useBoardSelection } from "@/hooks/use-board-selection"
 import { BOARD_LENS_DEFS } from "@/lib/board/lens-defs"
 import { hasBoardAxisFilters } from "@/lib/board/filter-state"
@@ -16,13 +17,7 @@ import {
   FilterMenuShell,
   type FilterIcon,
 } from "@/components/board/board-filter-pickers"
-import {
-  isViewActive,
-  lensHref,
-  savedViewHref,
-  SaveCurrentViewDialog,
-  SaveViewDialog,
-} from "@/components/board/board-saved-views"
+import { lensHref, savedViewHref, SaveCurrentViewDialog, SaveViewDialog } from "@/components/board/board-saved-views"
 import { clearFiltersSearch, parseLensParam } from "@/components/board/board-filter-params"
 
 export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
@@ -30,7 +25,7 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
   const prefs = usePreferencesOptional()
   const { currentLens, selection } = useBoardSelection()
 
-  const { data: views } = useBoardViews(workspaceId)
+  const { views, activeView, isHandPicked } = useActiveBoardView(workspaceId)
   const { view: homeView } = useBoardHome(workspaceId)
   const update = useUpdateBoardView(workspaceId)
   const remove = useDeleteBoardView(workspaceId)
@@ -39,15 +34,11 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const sortedViews = useMemo(() => (views ? [...views].sort((a, b) => a.sortOrder - b.sortOrder) : []), [views])
-  const activeView = sortedViews.find((view) => isViewActive(view, selection)) ?? null
-  const hasAxisFilters = hasBoardAxisFilters(selection)
-  const canSave = activeView === null && hasAxisFilters
   const homeLens = parseLensParam(prefs?.preferences?.boardDefaultLens ?? null)
 
   let currentLabel = BOARD_LENS_DEFS[currentLens].label
   if (activeView) currentLabel = activeView.name
-  else if (hasAxisFilters) currentLabel = "Custom"
+  else if (hasBoardAxisFilters(selection)) currentLabel = "Custom"
 
   const close = () => setOpen(false)
 
@@ -95,10 +86,10 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
             )
           })}
         </section>
-        {sortedViews.length > 0 && (
+        {views.length > 0 && (
           <section aria-label="Saved views" className="border-t py-1">
             <h3 className={FILTER_MENU_SECTION_LABEL_CLASS}>Views</h3>
-            {sortedViews.map((view: BoardView) => {
+            {views.map((view: BoardView) => {
               const isHome = view.id === homeView?.id
               return (
                 <ViewRow
@@ -139,7 +130,7 @@ export function BoardViewSwitcher({ workspaceId }: { workspaceId: string }) {
         <div className="border-t p-1">
           <button
             type="button"
-            disabled={!canSave}
+            disabled={!isHandPicked}
             onClick={() => {
               close()
               setSaving(true)

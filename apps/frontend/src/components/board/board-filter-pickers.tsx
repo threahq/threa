@@ -62,15 +62,25 @@ export function FilterMenuShell({
   open,
   onOpenChange,
   trigger,
+  align = "start",
+  footer,
   children,
 }: {
   title: string
   open: boolean
   onOpenChange: (open: boolean) => void
   trigger: ReactNode
+  align?: "start" | "end"
+  footer?: ReactNode
   children: ReactNode
 }) {
   const isTouch = useInputMode() === "touch"
+  const body = (
+    <>
+      <div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
+      {footer && <div className="flex shrink-0 justify-end border-t p-2">{footer}</div>}
+    </>
+  )
 
   if (isTouch) {
     return (
@@ -85,7 +95,7 @@ export function FilterMenuShell({
               </Button>
             </DrawerClose>
           </div>
-          <div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
+          {body}
         </DrawerContent>
       </Drawer>
     )
@@ -95,10 +105,10 @@ export function FilterMenuShell({
     <Popover open={open} onOpenChange={onOpenChange} modal={false}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
-        className="max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto p-0"
-        align="start"
+        className="flex max-h-[var(--radix-popover-content-available-height)] w-72 flex-col p-0"
+        align={align}
       >
-        {children}
+        {body}
       </PopoverContent>
     </Popover>
   )

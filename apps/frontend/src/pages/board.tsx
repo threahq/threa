@@ -1,14 +1,12 @@
 import { useEffect, useRef } from "react"
-import { BoardIcon, ComposeIcon } from "@/components/icons"
+import { ComposeIcon } from "@/components/icons"
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
-import { PagePaneHeader } from "@/components/panes"
 import { usePreferencesOptional } from "@/contexts"
 import { useNewMessage } from "@/components/composer/use-new-message"
 import { BoardFeed, type BoardFeedHandle } from "@/components/board/board-feed"
 import { registerComposeOnPosted, setBoardFlash } from "@/stores/board-flash-store"
 import { boardHomeHref } from "@/components/board/board-saved-views"
-import { BoardViewSwitcher } from "@/components/board/board-view-switcher"
-import { BoardFilterRow } from "@/components/board/board-filter-row"
+import { BoardHeader } from "@/components/board/board-header"
 import { useBoardViews } from "@/hooks/use-board-views"
 import { narrowsBoardFeed, type BoardFeedSelection } from "@/lib/board/filter-state"
 import {
@@ -124,13 +122,7 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
 
   return (
     <div className="flex h-full flex-col">
-      <PagePaneHeader
-        workspaceId={workspaceId}
-        icon={<BoardIcon className="h-5 w-5 shrink-0 text-muted-foreground" />}
-        title="Board"
-        titleAccessory={<BoardViewSwitcher workspaceId={workspaceId} />}
-      />
-      <BoardFilterRow workspaceId={workspaceId} />
+      <BoardHeader workspaceId={workspaceId} />
       <BoardFeed ref={feedRef} workspaceId={workspaceId} selection={selection} clearFiltersTo={boardEverything}>
         <Link
           to={newMessage.href}
