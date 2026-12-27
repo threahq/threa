@@ -11,7 +11,7 @@ The microphone button in the composer turns speech into text in your draft. A sm
 
 ## Dictating
 
-Select **Dictate a message** (the microphone icon) in the composer and start talking. The button turns red and shows a running clock. Words you are still saying appear in the draft as a live preview and become real text once they are recognized. Select **Stop dictation** to end the take. The text lands at the cursor, so you can dictate into the middle of a draft.
+Select **Dictate a message** (the microphone icon) in the composer and start talking. Recording starts right away, even while the connection is still being set up. The button turns red and shows a running clock. Words you are still saying appear in the draft as a live preview and become real text once they are recognized. Select **Stop dictation** to end the take. The text lands at the cursor, so you can dictate into the middle of a draft.
 
 A take stops by itself after 10 minutes. In the last minute the clock counts down and reads "left". If no sound reaches the microphone for a while, a warning appears over the button. Select it to dismiss it. If a take fails, the button reads **Retry dictation** and the reason is shown above it.
 
