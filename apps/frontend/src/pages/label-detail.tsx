@@ -14,6 +14,8 @@ import {
 import { PagePaneHeader } from "@/components/panes"
 import { LabelGlyph } from "@/components/labels/label-chip"
 import { LabelEditForm } from "@/components/labels/label-edit-form"
+import { buildDocRows, type DocRow } from "@/components/docs/doc-list"
+import { useDocList } from "@/components/docs/use-doc-list"
 import { MessageItem } from "@/components/message/message-item"
 import { cn } from "@/lib/utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
@@ -27,6 +29,7 @@ import {
   useLabelStreams,
   useLabelsSync,
   useWorkspaceUserId,
+  type ActorLookup,
   type CachedLabel,
 } from "@/hooks"
 import {
@@ -36,8 +39,10 @@ import {
   useWorkspaceUsers,
   type CachedStream,
 } from "@/stores/workspace-store"
-import type { LabeledMessage, StreamType } from "@threahq/types"
+import { StreamTypes, type LabeledMessage, type StreamType } from "@threahq/types"
 import { RULED_ROWS } from "@/components/ui/ruled-rows"
+
+const INCLUDE_UNLISTED_DOCS = 0
 
 export function LabelDetailPage() {
   const { workspaceId, labelId } = useParams<{ workspaceId: string; labelId: string }>()
@@ -66,6 +71,8 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
     () => streams.map((stream) => ({ stream, name: resolveStreamName(stream.id, { streams, users, dmPeers }) })),
     [streams, users, dmPeers]
   )
+  const messageStreams = namedStreams.filter(({ stream }) => stream.type !== StreamTypes.DOC)
+  const docs = useMemo(() => streams.filter((stream) => stream.type === StreamTypes.DOC), [streams])
 
   const resolveMessageStream = useCallback(
     (messageStreamId: string): { name: string; type: StreamType } => {
@@ -89,7 +96,8 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
       <>
         <LabelHero
           label={label}
-          streamCount={namedStreams.length}
+          streamCount={messageStreams.length}
+          docCount={docs.length}
           messageCount={messagesQuery.isFetched ? messages.length : null}
           canEdit={canEdit}
           onEdit={() => setEditOpen(true)}
@@ -118,20 +126,24 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
           </ResponsiveDialog>
         )}
         <div className="mt-8 grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(22rem,calc((100%_-_1.5rem)/2))),1fr))] gap-6">
-          <section>
-            <SectionHeading>Streams</SectionHeading>
-            {namedStreams.length === 0 ? (
-              <EmptyStreams />
-            ) : (
-              <ul className={RULED_ROWS}>
-                {namedStreams.map(({ stream, name }, i) => (
-                  <li key={stream.id} className="py-1">
-                    <StreamRow workspaceId={workspaceId} stream={stream} name={name} index={i} />
-                  </li>
-                ))}
-              </ul>
+          <div className="space-y-6">
+            {(messageStreams.length > 0 || docs.length === 0) && (
+              <section>
+                <SectionHeading>Streams</SectionHeading>
+                {messageStreams.length === 0 ? (
+                  <EmptyStreams />
+                ) : (
+                  <StreamRows workspaceId={workspaceId} rows={messageStreams} />
+                )}
+              </section>
             )}
-          </section>
+            {docs.length > 0 && (
+              <section>
+                <SectionHeading>Docs</SectionHeading>
+                <DocRows workspaceId={workspaceId} docs={docs} getActorName={getActorName} />
+              </section>
+            )}
+          </div>
           <section>
             <SectionHeading>Messages</SectionHeading>
             <MessagesSection
@@ -182,17 +194,21 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 function LabelHero({
   label,
   streamCount,
+  docCount,
   messageCount,
   canEdit,
   onEdit,
 }: {
   label: CachedLabel
   streamCount: number
+  docCount: number
   messageCount: number | null
   canEdit: boolean
   onEdit: () => void
 }) {
-  const counts = [countLabel(streamCount, "stream")]
+  const counts: string[] = []
+  if (streamCount > 0 || docCount === 0) counts.push(countLabel(streamCount, "stream"))
+  if (docCount > 0) counts.push(countLabel(docCount, "doc"))
   if (messageCount !== null) counts.push(countLabel(messageCount, "message"))
   return (
     <div className="flex items-start gap-4">
@@ -222,39 +238,112 @@ function LabelHero({
   )
 }
 
-function StreamRow({
+interface NamedStream {
+  stream: CachedStream
+  name: string | null
+}
+
+function StreamRows({ workspaceId, rows }: { workspaceId: string; rows: NamedStream[] }) {
+  return (
+    <ul className={RULED_ROWS}>
+      {rows.map(({ stream, name }) => {
+        const preview = stream.lastMessagePreview
+        return (
+          <li key={stream.id} className="py-1">
+            <LabelRow
+              workspaceId={workspaceId}
+              stream={stream}
+              name={name ?? streamFallbackLabel(stream.type, "generic")}
+              detail={preview && truncateContent(preview.content, 120)}
+              activityAt={preview?.createdAt ?? stream.createdAt}
+            />
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function DocRows({
+  workspaceId,
+  docs,
+  getActorName,
+}: {
+  workspaceId: string
+  docs: CachedStream[]
+  getActorName: ActorLookup["getActorName"]
+}) {
+  const { data, isLoading } = useDocList(workspaceId, { archived: false })
+  const { rows, listedIds } = useMemo(() => {
+    const ids = new Set(docs.map((doc) => doc.id))
+    const items = data?.docs.filter((item) => ids.has(item.id)) ?? []
+    return {
+      rows: buildDocRows({
+        streams: docs,
+        items,
+        assignments: [],
+        listedAt: INCLUDE_UNLISTED_DOCS,
+        archived: false,
+      }),
+      listedIds: new Set(items.map((item) => item.id)),
+    }
+  }, [docs, data])
+
+  if (isLoading) return <RowSkeletons count={docs.length} />
+  return (
+    <ul className={RULED_ROWS}>
+      {rows.map((row) => (
+        <li key={row.doc.id} className="py-1">
+          <LabelRow
+            workspaceId={workspaceId}
+            stream={row.doc}
+            name={row.title}
+            detail={listedIds.has(row.doc.id) ? lastChange(row, getActorName) : null}
+            activityAt={listedIds.has(row.doc.id) ? row.activityAt : null}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function lastChange(row: DocRow, getActorName: ActorLookup["getActorName"]): string {
+  const editor = row.editors[0]
+  return editor ? `Edited by ${getActorName(editor.actorId, editor.actorType)}` : "Created"
+}
+
+function LabelRow({
   workspaceId,
   stream,
   name,
-  index,
+  detail,
+  activityAt,
 }: {
   workspaceId: string
-  stream: CachedStream
-  name: string | null
-  index: number
+  stream: { id: string; type: StreamType }
+  name: string
+  detail: string | null | undefined
+  activityAt: string | null
 }) {
   const Icon = STREAM_ICONS[stream.type] ?? Tag
-  const preview = stream.lastMessagePreview
-  const activityAt = preview?.createdAt ?? stream.createdAt
   return (
     <Link
       to={`/w/${workspaceId}/s/${stream.id}`}
-      className="group -mx-2 flex animate-in fade-in items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-row-hover"
-      style={{ animationDelay: `${Math.min(index, 8) * 25}ms`, animationFillMode: "both" }}
+      className="group -mx-2 flex items-center gap-3 rounded-control px-2 py-2 transition-colors hover:bg-row-hover"
     >
       <span className="shrink-0 text-muted-foreground" aria-hidden>
         <Icon className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium">{name ?? streamFallbackLabel(stream.type, "generic")}</span>
-          <time className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
-            {formatRelativeTime(new Date(activityAt), undefined, undefined, { terse: true })}
-          </time>
+          <span className="truncate text-sm font-medium">{name}</span>
+          {activityAt && (
+            <time className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
+              {formatRelativeTime(new Date(activityAt), undefined, undefined, { terse: true })}
+            </time>
+          )}
         </div>
-        {preview && (
-          <p className="mt-0.5 truncate text-sm text-muted-foreground">{truncateContent(preview.content, 120)}</p>
-        )}
+        {detail && <p className="mt-0.5 truncate text-sm text-muted-foreground">{detail}</p>}
       </div>
       <ChevronRight
         className="h-4 w-4 shrink-0 text-transparent transition-colors group-hover:text-muted-foreground/60"
@@ -266,22 +355,34 @@ function StreamRow({
 
 function LoadingState() {
   return (
-    <div className="animate-pulse">
-      <div className="space-y-2 pt-1">
+    <div>
+      <div className="animate-pulse space-y-2 pt-1">
         <div className="h-4 w-40 rounded-inline bg-muted" />
         <div className="h-3 w-24 rounded-inline bg-muted" />
       </div>
-      <div className={cn("mt-8", RULED_ROWS)}>
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex items-center gap-3 py-3">
-            <div className="h-4 w-4 shrink-0 rounded-inline bg-muted" />
-            <div className="flex-1 space-y-1.5">
+      <div className="mt-8">
+        <RowSkeletons count={3} />
+      </div>
+    </div>
+  )
+}
+
+function RowSkeletons({ count }: { count: number }) {
+  return (
+    <div className={cn("animate-pulse", RULED_ROWS)}>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 py-3">
+          <div className="h-4 w-4 shrink-0 rounded-inline bg-muted" />
+          <div className="flex-1 space-y-0.5">
+            <div className="flex h-5 items-center">
               <div className="h-3.5 w-1/3 rounded-inline bg-muted" />
+            </div>
+            <div className="flex h-5 items-center">
               <div className="h-3 w-2/3 rounded-inline bg-muted" />
             </div>
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -289,8 +390,8 @@ function LoadingState() {
 function EmptyStreams() {
   return (
     <p className="py-3 text-sm text-muted-foreground">
-      Nothing here yet. Apply this label to a scratchpad, channel, or thread from its “Labels…” menu and it will show up
-      here.
+      Nothing here yet. Apply this label to a scratchpad, channel, thread, or doc from its “Labels…” menu and it will
+      show up here.
     </p>
   )
 }
