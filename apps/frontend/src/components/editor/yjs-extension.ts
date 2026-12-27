@@ -4,15 +4,7 @@ import { Plugin, type EditorState } from "@tiptap/pm/state"
 import type { EditorView } from "@tiptap/pm/view"
 import type * as Y from "yjs"
 import type { Awareness } from "y-protocols/awareness"
-import {
-  defaultCursorBuilder,
-  redo,
-  undo,
-  yCursorPlugin,
-  ySyncPlugin,
-  ySyncPluginKey,
-  yUndoPlugin,
-} from "y-prosemirror"
+import { defaultCursorBuilder, yCursorPlugin, ySyncPlugin, ySyncPluginKey } from "y-prosemirror"
 
 const localUserIdOf = (awareness: Awareness): string | undefined =>
   (awareness.getLocalState()?.user as { userId?: string } | undefined)?.userId
@@ -58,8 +50,6 @@ function keepStoredMarksPlugin() {
   })
 }
 
-const HISTORY_INPUT_COMMANDS: Partial<Record<string, typeof undo>> = { historyUndo: undo, historyRedo: redo }
-
 interface YjsCollaborationOptions {
   ydoc: Y.Doc | null
   awareness: Awareness | null
@@ -77,7 +67,6 @@ export const YjsCollaboration = Extension.create<YjsCollaborationOptions>({
     if (!ydoc) throw new Error("YjsCollaboration needs the Y.Doc it binds to")
     return [
       ySyncPlugin(ydoc.getXmlFragment(DOC_FRAGMENT)),
-      yUndoPlugin(),
       keepStoredMarksPlugin(),
       ...(awareness ? [caretPlugin(awareness)] : []),
       new Plugin({
@@ -87,24 +76,9 @@ export const YjsCollaboration = Extension.create<YjsCollaborationOptions>({
               moveSelectionOutOfRemoteCaret(view)
               return false
             },
-            beforeinput: (view, event) => {
-              const command = HISTORY_INPUT_COMMANDS[event.inputType]
-              if (!command) return false
-              event.preventDefault()
-              command(view.state)
-              return true
-            },
           },
         },
       }),
     ]
-  },
-
-  addKeyboardShortcuts() {
-    return {
-      "Mod-z": ({ editor }) => undo(editor.state),
-      "Mod-y": ({ editor }) => redo(editor.state),
-      "Shift-Mod-z": ({ editor }) => redo(editor.state),
-    }
   },
 })

@@ -20,6 +20,14 @@ interface InsertFilesOptions {
   mediaDisplay?: AttachmentDisplay
 }
 
+export function settleUpload(editor: Editor, settle: () => boolean): void {
+  if (settle()) return
+  const settleOnceRestored = () => {
+    if (settle()) editor.off("update", settleOnceRestored)
+  }
+  editor.on("update", settleOnceRestored)
+}
+
 export function insertFilesIntoEditor(
   editor: Editor,
   files: File[],
@@ -46,6 +54,8 @@ export function insertFilesIntoEditor(
   if (!editor.commands.insertAttachmentReferences(insertions.map(({ attrs }) => attrs))) return false
   onPlaceholdersInserted?.(insertions.map(({ tempId }) => tempId))
 
+  const update = (tempId: string, updates: Partial<AttachmentReferenceAttrs>) =>
+    settleUpload(editor, () => editor.commands.updateAttachmentReference(tempId, updates))
   const stillTargets = () => !editor.isDestroyed && isStillTargeting()
   for (const { file, tempId, isImage } of insertions) {
     void (async () => {
@@ -55,7 +65,7 @@ export function insertFilesIntoEditor(
         if (result.attachment.status === "error" && onUploadFailed) {
           return onUploadFailed(tempId, new Error(result.attachment.error || "Upload failed"))
         }
-        editor.commands.updateAttachmentReference(tempId, {
+        update(tempId, {
           id: result.attachment.id,
           status: result.attachment.status === "error" ? "error" : "uploaded",
           imageIndex: isImage ? result.imageIndex : null,
@@ -64,7 +74,7 @@ export function insertFilesIntoEditor(
       } catch (err) {
         if (!stillTargets()) return
         if (onUploadFailed) return onUploadFailed(tempId, err)
-        editor.commands.updateAttachmentReference(tempId, {
+        update(tempId, {
           status: "error",
           error: err instanceof Error ? err.message : "Upload failed",
         })

@@ -586,6 +586,128 @@ describe("DocPaneBody", () => {
     expect(displays).toEqual({ "shot.png": "inline", "clip.mp4": "inline", "notes.pdf": "pill" })
   })
 
+  describe("undo and redo", () => {
+    const button = (name: string) => screen.getByRole("button", { name })
+    const available = () => ({
+      undo: button("Undo").getAttribute("aria-disabled") !== "true",
+      redo: button("Redo").getAttribute("aria-disabled") !== "true",
+    })
+    const checked = () => {
+      const states: unknown[] = []
+      proseMirror().editor.state.doc.descendants((node) => {
+        if (node.type.name === "taskItem") states.push(node.attrs.checked)
+      })
+      return states
+    }
+
+    async function mountTasks() {
+      serverDoc = prosemirrorJSONToYDoc(
+        getThreaSchema(),
+        {
+          type: "doc",
+          content: [
+            {
+              type: "taskList",
+              content: [
+                {
+                  type: "taskItem",
+                  attrs: { checked: false },
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "Milk" }] }],
+                },
+              ],
+            },
+          ],
+        },
+        DOC_FRAGMENT
+      )
+      mount()
+      await waitFor(() => expect(proseMirror().textContent).toBe("Milk"))
+    }
+
+    it("should undo and redo a ticked box from the buttons, without focusing the editor", async () => {
+      await mountTasks()
+      const seen = [{ checked: checked(), ...available() }]
+      for (const act of [screen.getByRole("checkbox"), button("Undo"), button("Redo")]) {
+        await userEvent.click(act)
+        seen.push({ checked: checked(), ...available() })
+      }
+
+      expect({ seen, editorFocused: proseMirror().contains(document.activeElement) }).toEqual({
+        seen: [
+          { checked: [false], undo: false, redo: false },
+          { checked: [true], undo: true, redo: false },
+          { checked: [false], undo: false, redo: true },
+          { checked: [true], undo: true, redo: false },
+        ],
+        editorFocused: false,
+      })
+    })
+
+    it("should undo a ticked box from the keyboard while nothing is focused, but leave text fields alone", async () => {
+      await mountTasks()
+      await userEvent.click(screen.getByRole("checkbox"))
+      const field = document.body.appendChild(document.createElement("input"))
+      const seen: unknown[] = []
+      const press = (target: Element, init: KeyboardEventInit) => {
+        fireEvent.keyDown(target, { ctrlKey: true, ...init })
+        seen.push(checked())
+      }
+
+      press(field, { key: "z", code: "KeyZ" })
+      press(document.body, { key: "z", code: "KeyZ" })
+      press(document.body, { key: "Z", code: "KeyZ", shiftKey: true })
+      field.remove()
+
+      expect(seen).toEqual([[true], [false], [true]])
+    })
+
+    it("should leave a teammate's edit out of what the undo button offers", async () => {
+      await mountLoaded()
+      await act(() => gate.dispatch("doc:updated", remoteParagraph("From a teammate", 2)))
+      await waitFor(() => expect(proseMirror().textContent).toContain("From a teammate"))
+      expect(available()).toEqual({ undo: false, redo: false })
+    })
+
+    it.each([
+      {
+        outcome: "bring back the finished file",
+        settle: { attachment: { id: "attach_1", status: "uploaded" }, imageIndex: null },
+        redone: [["attach_1", "uploaded"]],
+      },
+      {
+        outcome: "not bring back a placeholder whose upload failed",
+        settle: { attachment: { id: "attach_1", status: "error", error: "Too big" }, imageIndex: null },
+        redone: [],
+      },
+    ])("should $outcome when an attachment undone mid-upload is redone", async ({ settle, redone }) => {
+      let finish: (result: unknown) => void = () => {}
+      vi.spyOn(attachmentsModule, "useAttachments").mockReturnValue({
+        uploadFile: () => new Promise((resolve) => (finish = resolve)),
+        imageCount: 0,
+      } as unknown as ReturnType<typeof attachmentsModule.useAttachments>)
+      await mountLoaded()
+      const files = () => {
+        const found: unknown[] = []
+        proseMirror().editor.state.doc.descendants((node) => {
+          if (node.type.name === "attachmentReference") found.push([node.attrs.id, node.attrs.status])
+        })
+        return found
+      }
+      const file = new File(["pdf"], "notes.pdf", { type: "application/pdf" })
+      fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } })
+      await userEvent.click(button("Undo"))
+      const afterUndo = files()
+      await act(async () => finish(settle))
+      const seen = [afterUndo]
+      for (const name of ["Redo", "Undo", "Redo"]) {
+        await userEvent.click(button(name))
+        seen.push(files())
+      }
+
+      expect(seen).toEqual([[], redone, [], redone])
+    })
+  })
+
   describe("block landing", () => {
     let scrolled: Element[]
     const originalScrollIntoView = Element.prototype.scrollIntoView

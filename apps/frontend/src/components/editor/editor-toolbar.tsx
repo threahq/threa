@@ -732,9 +732,10 @@ interface ToolbarButtonProps {
   showTooltip?: boolean
   keyboardAccessible?: boolean
   deferActionUntilClick?: boolean
+  unavailable?: boolean
 }
 
-function ToolbarButton({
+export function ToolbarButton({
   onAction,
   icon: Icon,
   label,
@@ -744,22 +745,26 @@ function ToolbarButton({
   showTooltip = true,
   keyboardAccessible = false,
   deferActionUntilClick = false,
+  unavailable = false,
 }: ToolbarButtonProps) {
+  const act = () => {
+    if (!unavailable) onAction()
+  }
   const handlePointerDown = roomy
     ? undefined
     : (e: React.PointerEvent) => {
         e.preventDefault()
         if (!deferActionUntilClick) {
-          onAction()
+          act()
         }
       }
   const handleMouseDown = roomy ? (e: React.MouseEvent) => e.preventDefault() : undefined
   let handleClick: ((e: React.MouseEvent) => void) | (() => void)
   if (roomy || deferActionUntilClick) {
-    handleClick = () => onAction()
+    handleClick = act
   } else {
     handleClick = (e: React.MouseEvent) => {
-      if (e.detail === 0) onAction()
+      if (e.detail === 0) act()
     }
   }
 
@@ -774,11 +779,13 @@ function ToolbarButton({
         "p-0 shrink-0",
         roomy ? "active:bg-muted hover:bg-transparent hover:text-current" : "hover:bg-muted",
         isActive && "bg-muted-foreground/20 text-foreground",
-        isActive && roomy && "hover:bg-muted-foreground/20"
+        isActive && roomy && "hover:bg-muted-foreground/20",
+        unavailable && "opacity-35 hover:bg-transparent hover:text-current active:bg-transparent"
       )}
       tabIndex={keyboardAccessible ? undefined : -1}
       aria-label={label}
       aria-pressed={isActive}
+      aria-disabled={unavailable || undefined}
     >
       <Icon className={cn("h-4 w-4", isActive && "stroke-[2.5px]")} />
     </Button>
