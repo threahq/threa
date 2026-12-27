@@ -223,14 +223,29 @@ export interface VoiceTranscriptionModelOption {
 
 export const VOICE_TRANSCRIPTION_MODELS: readonly VoiceTranscriptionModelOption[] = [
   {
+    id: "elevenlabs/scribe-v3-live",
+    name: "ElevenLabs Scribe v3",
+    description: "Multilingual auto-detect. Newest ElevenLabs model.",
+  },
+  {
     id: "elevenlabs/scribe-v2-realtime",
     name: "ElevenLabs Scribe v2",
-    description: "Multilingual auto-detect. Higher accuracy across languages.",
+    description: "Multilingual auto-detect. The previous ElevenLabs model.",
   },
   {
     id: "deepgram/nova-3",
     name: "Deepgram Nova-3",
     description: "Multilingual auto-detect. Lower latency.",
+  },
+  {
+    id: "assemblyai/stt-3.7-realtime",
+    name: "AssemblyAI 3.7",
+    description: "Multilingual auto-detect. Follows switches between languages mid-sentence.",
+  },
+  {
+    id: "soniox/stt-rt-v6",
+    name: "Soniox v6",
+    description: "Multilingual auto-detect. Ends sentences by meaning as well as silence.",
   },
 ] as const
 

@@ -9,7 +9,7 @@ export const MODEL_OPTIONS: ChoiceOption<string>[] = [
   {
     value: VOICE_DEFAULT_OPTION_ID,
     label: "Automatic",
-    description: "Threa picks the model. Currently ElevenLabs Scribe v2.",
+    description: "Threa picks the model. Currently ElevenLabs Scribe v3.",
   },
   ...VOICE_TRANSCRIPTION_MODELS.map((model) => ({
     value: model.id,

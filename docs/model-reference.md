@@ -560,13 +560,13 @@ relay open time (INV-11).
 Users pick which provider to use via the `voiceTranscriptionModel` preference;
 omitted → server-configured default (`voiceConfig.defaultModel`).
 
-### elevenlabs/scribe-v2-realtime
+### elevenlabs/scribe-v3-live
 
-**Name:** ElevenLabs Scribe v2 Realtime
+**Name:** ElevenLabs Scribe v3 Live
 
-**Description:** Multilingual realtime STT. Audio is sent as base64-wrapped JSON chunks; auto-commits on VAD silence.
+**Description:** Multilingual realtime STT over the same protocol as Scribe v2. Auto-commits on VAD silence.
 
-**Typical cost:** ~$0.39/hour of audio
+**Typical cost:** ~$0.27/hour of audio ($0.22 plus $0.05 for keyterms, which every session sends)
 
 **Env var:** `ELEVENLABS_API_KEY`
 
@@ -574,6 +574,20 @@ omitted → server-configured default (`voiceConfig.defaultModel`).
 
 - Default voice dictation provider
 - Multilingual workspaces (auto-detects language by default)
+
+### elevenlabs/scribe-v2-realtime
+
+**Name:** ElevenLabs Scribe v2 Realtime
+
+**Description:** Multilingual realtime STT. Audio is sent as base64-wrapped JSON chunks; auto-commits on VAD silence.
+
+**Typical cost:** ~$0.27/hour of audio ($0.22 plus $0.05 for keyterms, which every session sends)
+
+**Env var:** `ELEVENLABS_API_KEY`
+
+**When to use:**
+
+- Only for users who prefer it over Scribe v3
 
 ### deepgram/nova-3
 
@@ -589,6 +603,35 @@ omitted → server-configured default (`voiceConfig.defaultModel`).
 
 - Alternative when ElevenLabs is unavailable or a workspace prefers Deepgram for accuracy/latency on specific languages
 - Opt in per user via `voiceTranscriptionModel: "deepgram/nova-3"` preference
+
+### assemblyai/stt-3.7-realtime
+
+**Name:** AssemblyAI STT 3.7 Realtime
+
+**Description:** Multilingual realtime STT with native code-switching. Audio is sent as raw binary PCM16; turns end on silence. The session is billed by connection time until `Terminate` is sent.
+
+**Typical cost:** ~$0.30/hour
+
+**Env var:** `ASSEMBLYAI_API_KEY`
+
+**When to use:**
+
+- Opt in per user via `voiceTranscriptionModel: "assemblyai/stt-3.7-realtime"` preference
+
+### soniox/stt-rt-v6
+
+**Name:** Soniox STT Realtime v6
+
+**Description:** Multilingual realtime STT. Audio is sent as raw binary PCM16; semantic endpoint detection ends utterances within 1 s of silence.
+
+**Typical cost:** ~$0.12/hour of audio
+
+**Env var:** `SONIOX_API_KEY`
+
+**When to use:**
+
+- Cheapest option
+- Opt in per user via `voiceTranscriptionModel: "soniox/stt-rt-v6"` preference
 
 ---
 

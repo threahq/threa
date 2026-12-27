@@ -18,6 +18,8 @@ export interface AIConfig {
   browserbaseApiKey: string
   elevenLabsApiKey: string
   deepgramApiKey: string
+  assemblyAiApiKey: string
+  sonioxApiKey: string
 }
 
 export interface S3Config {
@@ -296,6 +298,8 @@ export function loadConfig(): Config {
       browserbaseApiKey: process.env.BROWSERBASE_API_KEY || "",
       elevenLabsApiKey: process.env.ELEVENLABS_API_KEY || "",
       deepgramApiKey: process.env.DEEPGRAM_API_KEY || "",
+      assemblyAiApiKey: process.env.ASSEMBLYAI_API_KEY || "",
+      sonioxApiKey: process.env.SONIOX_API_KEY || "",
     },
     s3: {
       bucket: process.env.S3_BUCKET || "threa-uploads",

@@ -1,7 +1,7 @@
 import type { ModelRegistry, ReasoningEffort } from "@threahq/agent-runtime"
 import { VOICE_POLISH_FINAL_DEADLINE_MS, VOICE_STEERING_BASE_TERMS, VOICE_STEERING_WORDS_MAX } from "@threahq/types"
 
-export const VOICE_DEFAULT_MODEL = "elevenlabs/scribe-v2-realtime"
+export const VOICE_DEFAULT_MODEL = "elevenlabs/scribe-v3-live"
 
 const VOICE_STEERING_RESOLVED_MAX = VOICE_STEERING_BASE_TERMS.length + 2 * VOICE_STEERING_WORDS_MAX
 

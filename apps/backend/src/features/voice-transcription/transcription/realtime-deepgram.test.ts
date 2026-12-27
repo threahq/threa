@@ -1,71 +1,11 @@
-import { describe, expect, test, beforeEach, afterEach } from "bun:test"
+import { describe, expect, test } from "bun:test"
+import { FakeWebSocket, installFakeWebSocket, openFakeSession } from "./fake-web-socket.test-helper"
 import { RealtimeDeepgramStrategy } from "./realtime-deepgram"
-import type { TranscriptionDelta, TranscriptionError } from "./strategy"
 
-type Listener = (event: unknown) => void
+installFakeWebSocket()
 
-let lastSocket: FakeWebSocket | null = null
-
-class FakeWebSocket {
-  static readonly CONNECTING = 0
-  static readonly OPEN = 1
-  static readonly CLOSING = 2
-  static readonly CLOSED = 3
-
-  readyState = FakeWebSocket.CONNECTING
-  readonly sent: Array<string | Uint8Array> = []
-  readonly url: string
-  readonly options: unknown
-  private readonly listeners = new Map<string, Listener[]>()
-
-  constructor(url: string, options?: unknown) {
-    this.url = url
-    this.options = options
-    lastSocket = this
-  }
-
-  addEventListener(type: string, cb: Listener): void {
-    const list = this.listeners.get(type) ?? []
-    list.push(cb)
-    this.listeners.set(type, list)
-  }
-
-  send(data: string | Uint8Array): void {
-    this.sent.push(data)
-  }
-
-  close(): void {
-    this.readyState = FakeWebSocket.CLOSED
-  }
-
-  dispatch(type: string, event: unknown): void {
-    for (const cb of this.listeners.get(type) ?? []) cb(event)
-  }
-
-  simulateOpen(): void {
-    this.readyState = FakeWebSocket.OPEN
-    this.dispatch("open", {})
-  }
-}
-
-const realWebSocket = globalThis.WebSocket
-
-beforeEach(() => {
-  lastSocket = null
-  ;(globalThis as { WebSocket: unknown }).WebSocket = FakeWebSocket
-})
-
-afterEach(() => {
-  ;(globalThis as { WebSocket: unknown }).WebSocket = realWebSocket
-})
-
-async function openSession() {
-  const strategy = new RealtimeDeepgramStrategy({ apiKey: "secret-key" })
-  const openPromise = strategy.open({ model: "nova-3" })
-  await Promise.resolve()
-  lastSocket!.simulateOpen()
-  return { session: await openPromise, socket: lastSocket! }
-}
+const openSession = (vocabulary?: string[]) =>
+  openFakeSession(new RealtimeDeepgramStrategy({ apiKey: "secret-key" }), { model: "nova-3", vocabulary })
 
 describe("RealtimeDeepgramStrategy connect", () => {
   test("connects with the model and PCM16 params and a Token Authorization header", async () => {
@@ -88,29 +28,22 @@ describe("RealtimeDeepgramStrategy connect", () => {
   })
 
   test("appends a keyterm param per steering word (Nova-3 keyterm prompting)", async () => {
-    const strategy = new RealtimeDeepgramStrategy({ apiKey: "k" })
-    const p = strategy.open({ model: "nova-3", vocabulary: ["Threa", "Ariadne", "  ", "Langfuse"] })
-    await Promise.resolve()
-    lastSocket!.simulateOpen()
-    await p
-    const params = new URLSearchParams(lastSocket!.url.split("?")[1])
-    expect(params.getAll("keyterm")).toEqual(["Threa", "Ariadne", "Langfuse"])
+    const { socket } = await openSession(["Threa", "Ariadne", "  ", "Langfuse"])
+    expect(socket.params.getAll("keyterm")).toEqual(["Threa", "Ariadne", "Langfuse"])
   })
 
   test("rejects if the socket closes before opening", async () => {
     const strategy = new RealtimeDeepgramStrategy({ apiKey: "k" })
     const p = strategy.open({ model: "nova-3" })
     await Promise.resolve()
-    lastSocket!.dispatch("close", { code: 1006 })
+    FakeWebSocket.last!.dispatch("close", { code: 1006 })
     await expect(p).rejects.toThrow(/closed before open/)
   })
 })
 
 describe("RealtimeDeepgramStrategy audio + transcripts", () => {
   test("flush ignores a prior final and resolves at the post-CloseStream Metadata boundary", async () => {
-    const { session, socket } = await openSession()
-    const deltas: TranscriptionDelta[] = []
-    session.onDelta((d) => deltas.push(d))
+    const { session, socket, deltas } = await openSession()
 
     const flushed = session.flush()
     const msg = JSON.parse(socket.sent.at(-1) as string)
@@ -120,23 +53,19 @@ describe("RealtimeDeepgramStrategy audio + transcripts", () => {
     void flushed.then(() => {
       resolved = true
     })
-    socket.dispatch("message", {
-      data: JSON.stringify({
-        type: "Results",
-        is_final: true,
-        channel: { alternatives: [{ transcript: "prior final" }] },
-      }),
+    socket.receive({
+      type: "Results",
+      is_final: true,
+      channel: { alternatives: [{ transcript: "prior final" }] },
     })
     await Promise.resolve()
     expect(resolved).toBe(false)
-    socket.dispatch("message", {
-      data: JSON.stringify({
-        type: "Results",
-        is_final: true,
-        channel: { alternatives: [{ transcript: "last word" }] },
-      }),
+    socket.receive({
+      type: "Results",
+      is_final: true,
+      channel: { alternatives: [{ transcript: "last word" }] },
     })
-    socket.dispatch("message", { data: JSON.stringify({ type: "Metadata" }) })
+    socket.receive({ type: "Metadata" })
 
     await flushed
     expect(deltas).toEqual([
@@ -146,19 +75,15 @@ describe("RealtimeDeepgramStrategy audio + transcripts", () => {
   })
 
   test("a server-initiated close after a successful flush does NOT surface an error", async () => {
-    const { session, socket } = await openSession()
-    const errors: TranscriptionError[] = []
-    session.onError((e) => errors.push(e))
+    const { session, socket, errors } = await openSession()
 
     const flushed = session.flush()
-    socket.dispatch("message", {
-      data: JSON.stringify({
-        type: "Results",
-        is_final: true,
-        channel: { alternatives: [{ transcript: "ok" }] },
-      }),
+    socket.receive({
+      type: "Results",
+      is_final: true,
+      channel: { alternatives: [{ transcript: "ok" }] },
     })
-    socket.dispatch("message", { data: JSON.stringify({ type: "Metadata" }) })
+    socket.receive({ type: "Metadata" })
     await flushed
     socket.dispatch("close", { code: 1000 })
 
@@ -166,23 +91,17 @@ describe("RealtimeDeepgramStrategy audio + transcripts", () => {
   })
 
   test("Results with is_final=false emits an interim delta, is_final=true a final one", async () => {
-    const { session, socket } = await openSession()
-    const deltas: TranscriptionDelta[] = []
-    session.onDelta((d) => deltas.push(d))
+    const { socket, deltas } = await openSession()
 
-    socket.dispatch("message", {
-      data: JSON.stringify({
-        type: "Results",
-        is_final: false,
-        channel: { alternatives: [{ transcript: "hel" }] },
-      }),
+    socket.receive({
+      type: "Results",
+      is_final: false,
+      channel: { alternatives: [{ transcript: "hel" }] },
     })
-    socket.dispatch("message", {
-      data: JSON.stringify({
-        type: "Results",
-        is_final: true,
-        channel: { alternatives: [{ transcript: "hello" }] },
-      }),
+    socket.receive({
+      type: "Results",
+      is_final: true,
+      channel: { alternatives: [{ transcript: "hello" }] },
     })
 
     expect(deltas).toEqual([
@@ -192,25 +111,19 @@ describe("RealtimeDeepgramStrategy audio + transcripts", () => {
   })
 
   test("Results with empty transcript are ignored (keepalive frames)", async () => {
-    const { session, socket } = await openSession()
-    const deltas: TranscriptionDelta[] = []
-    session.onDelta((d) => deltas.push(d))
+    const { socket, deltas } = await openSession()
 
-    socket.dispatch("message", {
-      data: JSON.stringify({
-        type: "Results",
-        is_final: false,
-        channel: { alternatives: [{ transcript: "" }] },
-      }),
+    socket.receive({
+      type: "Results",
+      is_final: false,
+      channel: { alternatives: [{ transcript: "" }] },
     })
 
     expect(deltas).toEqual([])
   })
 
   test("an unsolicited close after open surfaces an UPSTREAM_CLOSED error", async () => {
-    const { session, socket } = await openSession()
-    const errors: TranscriptionError[] = []
-    session.onError((e) => errors.push(e))
+    const { socket, errors } = await openSession()
 
     socket.dispatch("close", { code: 1006 })
 
