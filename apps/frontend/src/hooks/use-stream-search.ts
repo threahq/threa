@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useMemo } from "react"
 import { searchMessages, type SearchFilters, type SearchResultItem } from "@/api"
 import { db, type CachedEvent } from "@/db"
-import { requestDecryption } from "@/lib/crypto/decrypt-cache"
+import { requestDecryption, sealedDecryptionInput } from "@/lib/crypto/decrypt-cache"
 import { readSealedMessageEvent } from "@/lib/crypto/message-envelope"
 import { pickDecryptStreamFields, resolveDecryptContext } from "@/lib/crypto/decrypt-context"
 import { useE2eSession } from "@/stores/e2e-session-store"
@@ -146,16 +146,7 @@ export function useStreamSearch({
       }
       const ctx = resolveDecryptContext(workspaceId, event.streamId, sessionRef.current, streamRowRef.current)
       if (!ctx.ready) return null
-      const entry = await requestDecryption(
-        event.id,
-        {
-          contentMarkdown: sealed.contentMarkdown ?? "",
-          envelope: sealed.envelope,
-          ciphertext: sealed.ciphertext,
-          sealedFor: sealed.sealedFor,
-        },
-        ctx.opts
-      )
+      const entry = await requestDecryption(event.id, sealedDecryptionInput(sealed), ctx.opts)
       return entry.status === "decrypted" && entry.value ? entry.value.contentMarkdown : null
     },
     [workspaceId]

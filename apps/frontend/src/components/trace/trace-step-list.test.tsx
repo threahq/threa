@@ -1,6 +1,6 @@
 import { spyOnExport } from "@/test/spy"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { PI_TOOL_TRACE_FORMAT, PiToolTraceSectionLabels, type AgentSessionStep } from "@threahq/types"
@@ -284,6 +284,29 @@ describe("TraceStepList", () => {
 
     expect(screen.getByText("1 tool call")).toBeInTheDocument()
     expect(screen.getByText("Running shell command")).toBeInTheDocument()
+  })
+
+  it("should chip a sealed step when its decryption lands after the first render", async () => {
+    const sealedContent = (headline: string, label: string) =>
+      JSON.stringify({ format: PI_TOOL_TRACE_FORMAT, headline, sections: [{ label, body: "sealed", lang: null }] })
+    renderList([
+      createStep({ id: "late_use", stepNumber: 1, content: undefined }),
+      createStep({ id: "late_result", stepNumber: 2, content: undefined }),
+    ])
+    expect(screen.queryByText("Running shell command")).not.toBeInTheDocument()
+
+    act(() => {
+      seedDecryption("late_use", {
+        contentMarkdown: sealedContent("Running shell command", PiToolTraceSectionLabels.ARGUMENTS),
+        contentJson: { type: "doc", content: [] },
+      })
+      seedDecryption("late_result", {
+        contentMarkdown: sealedContent("Running shell command", PiToolTraceSectionLabels.OUTPUT),
+        contentJson: { type: "doc", content: [] },
+      })
+    })
+
+    expect(await screen.findByText("Running shell command")).toBeInTheDocument()
   })
 
   it("spins the Working header while a lifecycle row is still running, then shows the summed duration", () => {

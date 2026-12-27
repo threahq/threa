@@ -4,9 +4,9 @@ import {
   classifyDeepLinkScrollTick,
   shouldStartHighlightClear,
   shouldHoldForDeepLink,
-  useConversationListHold,
+  useFirstPaintHold,
   useOwnedNavigationCancel,
-  CONVERSATION_LIST_HOLD_MAX_MS,
+  FIRST_PAINT_HOLD_MAX_MS,
   canActOnDeepLinkNavigation,
   computeScrollEdges,
   shouldPrefetchOlderHistory,
@@ -155,10 +155,10 @@ describe("shouldHoldForDeepLink", () => {
   })
 })
 
-describe("useConversationListHold", () => {
-  const pending = { streamId: "stream_1", enabled: true, streamKnown: true, listPending: true, eventsLoading: false }
+describe("useFirstPaintHold", () => {
+  const pending = { streamId: "stream_1", enabled: true, pending: true, eventsLoading: false, paintable: true }
   const renderHold = (initial: typeof pending) =>
-    renderHook((args: typeof pending) => useConversationListHold(args), { initialProps: initial })
+    renderHook((args: typeof pending) => useFirstPaintHold(args), { initialProps: initial })
 
   afterEach(() => {
     vi.useRealTimers()
@@ -168,21 +168,36 @@ describe("useConversationListHold", () => {
     const hold = renderHold(pending)
     expect(hold.result.current).toBe(true)
 
-    hold.rerender({ ...pending, listPending: false })
+    hold.rerender({ ...pending, pending: false })
     expect(hold.result.current).toBe(false)
   })
 
   it("should stop holding a second after the events are in, however slow the list is", () => {
     vi.useFakeTimers()
     const hold = renderHold({ ...pending, eventsLoading: true })
-    act(() => vi.advanceTimersByTime(CONVERSATION_LIST_HOLD_MAX_MS * 5))
+    act(() => vi.advanceTimersByTime(FIRST_PAINT_HOLD_MAX_MS * 5))
     expect(hold.result.current).toBe(true)
 
     hold.rerender(pending)
-    act(() => vi.advanceTimersByTime(CONVERSATION_LIST_HOLD_MAX_MS - 1))
+    act(() => vi.advanceTimersByTime(FIRST_PAINT_HOLD_MAX_MS - 1))
     expect(hold.result.current).toBe(true)
     act(() => vi.advanceTimersByTime(1))
     expect(hold.result.current).toBe(false)
+  })
+
+  it("should not hold a stream again when decryption becomes possible after its timeline painted", () => {
+    const hold = renderHold({ ...pending, enabled: false })
+    expect(hold.result.current).toBe(false)
+
+    hold.rerender(pending)
+    expect(hold.result.current).toBe(false)
+  })
+
+  it("should hold the first paint of events when nothing painted while decryption was impossible", () => {
+    const hold = renderHold({ ...pending, enabled: false, paintable: false })
+
+    hold.rerender(pending)
+    expect(hold.result.current).toBe(true)
   })
 
   it("should never hold a draft or a stream that failed to load", () => {

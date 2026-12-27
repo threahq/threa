@@ -8,4 +8,13 @@ export const RENDER_BUDGETS = {
   "close the dropped pane": { baseline: 1742, tolerance: 0.15 },
 } as const
 
-export type RenderBudgetAction = keyof typeof RENDER_BUDGETS
+export const ENCRYPTED_RENDER_BUDGETS = {
+  "open encrypted scratchpad (cold)": { baseline: 4001, tolerance: 0.15 },
+  "type 5 characters (encrypted)": { baseline: 1274, tolerance: 0.1 },
+  "send (encrypted)": { baseline: 1265, tolerance: 0.15 },
+} as const
+
+export interface RenderBudget {
+  baseline: number
+  tolerance: number
+}

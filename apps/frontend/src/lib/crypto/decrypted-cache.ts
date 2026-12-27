@@ -8,11 +8,18 @@ interface BaseEntry {
 export interface DecryptedCache<E extends BaseEntry> {
   peek(key: string): E | undefined
   request(key: string, run: () => Promise<E>): Promise<E>
+  requestMany(jobs: readonly DecryptJob<E>[]): Promise<void>
   prime(key: string, entry: E): void
-  invalidate(key: string): void
+  replace(key: string, entry: E): void
   subscribe(key: string | null, listener: () => void): () => void
+  subscribeMany(keys: readonly string[], listener: () => void): () => void
   getVersion(): number
   clear(): void
+}
+
+interface DecryptJob<E> {
+  key: string
+  run: () => Promise<E>
 }
 
 export interface CreateDecryptedCacheOptions<E extends BaseEntry> {
@@ -66,9 +73,11 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
   function touch(key: string, entry: E): void {
     entries.delete(key)
     entries.set(key, entry)
-    if (lru !== undefined && entries.size > lru) {
-      const oldest = entries.keys().next().value
-      if (oldest !== undefined) entries.delete(oldest)
+    if (lru === undefined || entries.size <= lru) return
+    for (const candidate of entries.keys()) {
+      if (keyListeners?.has(candidate)) continue
+      entries.delete(candidate)
+      return
     }
   }
 
@@ -76,12 +85,14 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
     return entries.get(key)
   }
 
+  function isSettled(entry: E | undefined): entry is E {
+    if (!entry) return false
+    return entry.status === "decrypted" || (entry.status === "failed" && !retryFailed)
+  }
+
   function request(key: string, run: () => Promise<E>): Promise<E> {
     const existing = entries.get(key)
-    if (existing) {
-      if (existing.status === "decrypted") return Promise.resolve(existing)
-      if (existing.status === "failed" && !retryFailed) return Promise.resolve(existing)
-    }
+    if (isSettled(existing)) return Promise.resolve(existing)
     const current = inflight.get(key)
     if (current) return current
 
@@ -110,17 +121,39 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
     return holder.promise
   }
 
+  async function requestMany(jobs: readonly DecryptJob<E>[]): Promise<void> {
+    const startGeneration = generation
+    const started: { key: string; promise: Promise<E> }[] = []
+    for (const { key, run } of jobs) {
+      if (isSettled(entries.get(key)) || inflight.has(key)) continue
+      touch(key, pending())
+      const promise = run()
+      inflight.set(key, promise)
+      started.push({ key, promise })
+    }
+    if (started.length === 0) return
+
+    const results = await Promise.allSettled(started.map(({ promise }) => promise))
+    if (startGeneration !== generation) return
+    started.forEach(({ key, promise }, index) => {
+      if (inflight.get(key) !== promise) return
+      inflight.delete(key)
+      const result = results[index]!
+      if (result.status === "fulfilled") touch(key, result.value)
+      else entries.delete(key)
+      emit(key)
+    })
+  }
+
   function prime(key: string, entry: E): void {
     if (skipPrime?.(entries.get(key), entry)) return
+    replace(key, entry)
+  }
+
+  function replace(key: string, entry: E): void {
     touch(key, entry)
     inflight.delete(key)
     emit(key)
-  }
-
-  function invalidate(key: string): void {
-    const had = entries.delete(key)
-    const wasInflight = inflight.delete(key)
-    if (had || wasInflight) emit(key)
   }
 
   function subscribe(key: string | null, listener: () => void): () => void {
@@ -144,6 +177,25 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
     }
   }
 
+  function subscribeMany(keys: readonly string[], listener: () => void): () => void {
+    let scheduled = false
+    let active = true
+    const flush = () => {
+      scheduled = false
+      if (active) listener()
+    }
+    const schedule = () => {
+      if (scheduled) return
+      scheduled = true
+      queueMicrotask(flush)
+    }
+    const unsubscribes = Array.from(new Set(keys), (key) => subscribe(key, schedule))
+    return () => {
+      active = false
+      for (const unsubscribe of unsubscribes) unsubscribe()
+    }
+  }
+
   function getVersion(): number {
     return version
   }
@@ -160,7 +212,17 @@ export function createDecryptedCache<E extends BaseEntry>(options: CreateDecrypt
     }
   }
 
-  const api: DecryptedCache<E> = { peek, request, prime, invalidate, subscribe, getVersion, clear }
+  const api: DecryptedCache<E> = {
+    peek,
+    request,
+    requestMany,
+    prime,
+    replace,
+    subscribe,
+    subscribeMany,
+    getVersion,
+    clear,
+  }
   registerDecryptedCache(clear)
   return api
 }

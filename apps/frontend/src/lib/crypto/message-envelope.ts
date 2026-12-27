@@ -109,7 +109,7 @@ export interface DecryptMessagePayload {
   sealedFor: SealedFor | null
 }
 
-interface SealedMessageEvent {
+export interface SealedMessageEvent {
   ciphertext: string
   envelope: unknown
   contentMarkdown?: string

@@ -587,3 +587,10 @@ export async function openComposerFixture(page: Page): Promise<void> {
   await page.goto("/browser-fixtures/composer.html")
   await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 }
+
+export function messagePosted(page: Page): Promise<unknown> {
+  return page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/messages") && response.ok()
+  )
+}

@@ -23,7 +23,7 @@ import { delegationKeys } from "@/hooks/use-stream-delegations"
 import { subagentKeys } from "@/hooks/use-subagent-run"
 import { agentOutcomeKeys } from "@/hooks/use-agent-outcomes"
 import { commandsApi } from "@/api"
-import { clearDecryptCache, getCachedDecryption } from "@/lib/crypto/decrypt-cache"
+import { clearDecryptCache, getCachedDecryption, subscribeToDecryption } from "@/lib/crypto/decrypt-cache"
 import { applyStreamReadOrdinal } from "./unread-counters"
 import { sharedMessageSlotKey } from "@threahq/types"
 import { resetAgentActivityStore, getAgentSession, upsertAgentSession } from "@/stores/agent-activity-store"
@@ -1104,10 +1104,9 @@ describe("registerStreamSocketHandlers — E2E send reconciliation seeds the dec
     clearDecryptCache()
   })
 
-  it("seeds the server event id with the optimistic plaintext so it renders decrypted on arrival", async () => {
-    const streamId = "stream_e2e_echo"
-    const plaintextJson = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "secret" }] }] }
+  const plaintextJson = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "secret" }] }] }
 
+  async function arrangeOptimisticSend(streamId: string) {
     await db.events.put({
       id: "temp_1",
       workspaceId: "ws_1",
@@ -1133,30 +1132,36 @@ describe("registerStreamSocketHandlers — E2E send reconciliation seeds the dec
     })
 
     const { socket, emit } = createTestSocket()
-    const queryClient = new QueryClient()
-    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, queryClient)
-
-    await emit("message:created", {
-      workspaceId: "ws_1",
-      streamId,
-      event: {
-        id: "evt_server",
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, new QueryClient())
+    const echo = () =>
+      emit("message:created", {
+        workspaceId: "ws_1",
         streamId,
-        sequence: "1000",
-        eventType: "message_created",
-        payload: {
-          messageId: "evt_server",
-          clientMessageId: "temp_1",
-          contentMarkdown: "🔒 Encrypted",
-          contentJson: null,
-          ciphertext: "base64ciphertext",
-          envelope: { v: 2 },
+        event: {
+          id: "evt_server",
+          streamId,
+          sequence: "1000",
+          eventType: "message_created",
+          payload: {
+            messageId: "evt_server",
+            clientMessageId: "temp_1",
+            contentMarkdown: "🔒 Encrypted",
+            contentJson: null,
+            ciphertext: "base64ciphertext",
+            envelope: { v: 2 },
+          },
+          actorId: "user_1",
+          actorType: "user",
+          createdAt: new Date().toISOString(),
         },
-        actorId: "user_1",
-        actorType: "user",
-        createdAt: new Date().toISOString(),
-      },
-    })
+      })
+    return { echo, cleanup }
+  }
+
+  it("seeds the server event id with the optimistic plaintext so it renders decrypted on arrival", async () => {
+    const { echo, cleanup } = await arrangeOptimisticSend("stream_e2e_echo")
+
+    await echo()
 
     expect(await db.events.get(["ws_1", "temp_1"])).toBeUndefined()
     expect(await db.events.get(["ws_1", "evt_server"])).toBeDefined()
@@ -1165,6 +1170,23 @@ describe("registerStreamSocketHandlers — E2E send reconciliation seeds the dec
       value: { contentMarkdown: "secret", contentJson: plaintextJson },
     })
 
+    cleanup()
+  })
+
+  it("should seed the plaintext before writing the server event when the echo of a sealed send arrives", async () => {
+    const { echo, cleanup } = await arrangeOptimisticSend("stream_e2e_order")
+    const order: string[] = []
+    const unsubscribe = subscribeToDecryption("evt_server", () => order.push("seed"))
+    const put = db.events.put.bind(db.events)
+    vi.spyOn(db.events, "put").mockImplementation((row, key) => {
+      if ((row as { id?: string }).id === "evt_server") order.push("write")
+      return put(row, key)
+    })
+
+    await echo()
+
+    expect(order).toEqual(["seed", "write"])
+    unsubscribe()
     cleanup()
   })
 

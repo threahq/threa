@@ -11,6 +11,7 @@ import { generateUIK, type UserIdentityKey } from "../keys"
 import {
   clearStreamKeyCache,
   computeMissingActorWraps,
+  getStreamKeyWraps,
   putStreamKey,
   rekeyStream,
   resolveCurrentStreamKey,
@@ -104,6 +105,156 @@ describe("resolveStreamKey", () => {
     expect(a).toEqual(ssk)
     expect(b).toEqual(ssk)
     expect(spy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("one key-wrap fetch per stream", () => {
+  async function ownerWrap(uik: UserIdentityKey, ssk: Uint8Array, keyGeneration: number) {
+    const wrap = await wrapStreamKey({
+      key: ssk,
+      recipientPublicKey: uik.publicKey,
+      aad: buildWrapAad({ streamId: STREAM, keyGeneration, recipientKeyId: KEY_ID }),
+    })
+    return {
+      keyGeneration,
+      recipientKeyId: KEY_ID,
+      recipientKind: "user" as const,
+      wrapEnc: bytesToBase64(wrap.enc),
+      wrapCt: bytesToBase64(wrap.ct),
+    }
+  }
+
+  it("should fetch wraps once when opening and sending across three key generations, and again only on refresh", async () => {
+    const owner = await generateUIK()
+    const ssks = [generateStreamKey(), generateStreamKey(), generateStreamKey()]
+    const wraps = await Promise.all(ssks.map((ssk, generation) => ownerWrap(owner, ssk, generation)))
+    const get = vi.spyOn(e2eKeyWrapsApi, "get").mockResolvedValue({
+      currentKeyGeneration: 2,
+      wraps: [
+        ...wraps,
+        { keyGeneration: 2, recipientKeyId: "eik_live", recipientKind: "enclave", wrapEnc: "ZW5j", wrapCt: "Y3Q=" },
+      ],
+      ownerUserId: "user_owner",
+      liveActorRecipients: [{ recipientKeyId: "eik_live", recipientKind: "enclave", publicKey: "cHVi" }],
+    })
+    const input = { workspaceId: WS, streamId: STREAM, recipientKeyId: KEY_ID, privateKey: owner.privateKey }
+
+    await getStreamKeyWraps(WS, STREAM)
+    const opened = await Promise.all([0, 1, 2].map((keyGeneration) => resolveStreamKey({ ...input, keyGeneration })))
+    const current = await resolveCurrentStreamKey(input)
+    const revived = await reviveStaleActorWraps({
+      workspaceId: WS,
+      streamId: STREAM,
+      userId: "user_owner",
+      ownerKeyId: KEY_ID,
+      ownerPrivateKey: owner.privateKey,
+    })
+
+    expect(opened).toEqual(ssks)
+    expect(current).toEqual({ keyGeneration: 2, key: ssks[2] })
+    expect(revived).toBe("none-missing")
+    expect(get).toHaveBeenCalledTimes(1)
+
+    await getStreamKeyWraps(WS, STREAM, { refresh: true })
+    await resolveCurrentStreamKey(input)
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it("should re-wrap for a new actor key on the next send when a refresh reveals it", async () => {
+    const owner = await generateUIK()
+    const enclave = await generateUIK()
+    const ssk = generateStreamKey()
+    const base = { currentKeyGeneration: 0, wraps: [await ownerWrap(owner, ssk, 0)], ownerUserId: "user_owner" }
+    vi.spyOn(e2eKeyWrapsApi, "get")
+      .mockResolvedValueOnce({ ...base, liveActorRecipients: [] })
+      .mockResolvedValueOnce({
+        ...base,
+        liveActorRecipients: [
+          { recipientKeyId: "eik_rotated", recipientKind: "enclave", publicKey: bytesToBase64(enclave.publicKey) },
+        ],
+      })
+    const revive = vi.spyOn(e2eKeyWrapsApi, "reviveActorWraps").mockResolvedValue(undefined)
+    const send = () =>
+      reviveStaleActorWraps({
+        workspaceId: WS,
+        streamId: STREAM,
+        userId: "user_owner",
+        ownerKeyId: KEY_ID,
+        ownerPrivateKey: owner.privateKey,
+      })
+
+    expect(await send()).toBe("none-missing")
+    await getStreamKeyWraps(WS, STREAM, { refresh: true })
+
+    expect(await send()).toBe("revived")
+    const [, , body] = revive.mock.calls[0]!
+    expect(body.wraps.map((w) => w.recipientKeyId)).toEqual(["eik_rotated"])
+  })
+
+  it("should seal under the newer generation when a refresh reveals a rekey from another device", async () => {
+    const owner = await generateUIK()
+    const ssks = [generateStreamKey(), generateStreamKey()]
+    const [first, second] = await Promise.all(ssks.map((ssk, generation) => ownerWrap(owner, ssk, generation)))
+    const base = { ownerUserId: "user_owner", liveActorRecipients: [] }
+    vi.spyOn(e2eKeyWrapsApi, "get")
+      .mockResolvedValueOnce({ ...base, currentKeyGeneration: 0, wraps: [first!] })
+      .mockResolvedValueOnce({ ...base, currentKeyGeneration: 1, wraps: [first!, second!] })
+    const input = { workspaceId: WS, streamId: STREAM, recipientKeyId: KEY_ID, privateKey: owner.privateKey }
+
+    expect(await resolveCurrentStreamKey(input)).toEqual({ keyGeneration: 0, key: ssks[0] })
+    await getStreamKeyWraps(WS, STREAM, { refresh: true })
+
+    expect(await resolveCurrentStreamKey(input)).toEqual({ keyGeneration: 1, key: ssks[1] })
+  })
+
+  it("should ignore an in-flight fetch that resolves after a rekey", async () => {
+    const owner = await generateUIK()
+    const ssk = generateStreamKey()
+    const stale = {
+      currentKeyGeneration: 0,
+      wraps: [await ownerWrap(owner, ssk, 0)],
+      ownerUserId: "user_owner",
+      liveActorRecipients: [],
+    }
+    let release!: (value: typeof stale) => void
+    const get = vi
+      .spyOn(e2eKeyWrapsApi, "get")
+      .mockReturnValueOnce(new Promise((resolve) => (release = resolve)))
+      .mockResolvedValue({ ...stale, currentKeyGeneration: 1 })
+    vi.spyOn(e2eKeyWrapsApi, "roll").mockResolvedValue(undefined)
+    const input = { workspaceId: WS, streamId: STREAM, recipientKeyId: KEY_ID, privateKey: owner.privateKey }
+
+    const inflight = getStreamKeyWraps(WS, STREAM)
+    await rekeyStream({
+      workspaceId: WS,
+      streamId: STREAM,
+      nextGeneration: 1,
+      ownerKeyId: KEY_ID,
+      ownerPublicKey: owner.publicKey,
+      actorRecipients: [],
+    })
+    release(stale)
+    await inflight
+
+    expect((await resolveCurrentStreamKey(input))?.keyGeneration).toBe(1)
+    expect((await getStreamKeyWraps(WS, STREAM)).currentKeyGeneration).toBe(1)
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it("should refetch once when a message names a generation newer than the cached wraps", async () => {
+    const owner = await generateUIK()
+    const ssks = [generateStreamKey(), generateStreamKey()]
+    const [first, second] = await Promise.all(ssks.map((ssk, generation) => ownerWrap(owner, ssk, generation)))
+    const base = { ownerUserId: "user_owner", liveActorRecipients: [] }
+    const get = vi
+      .spyOn(e2eKeyWrapsApi, "get")
+      .mockResolvedValueOnce({ ...base, currentKeyGeneration: 0, wraps: [first!] })
+      .mockResolvedValueOnce({ ...base, currentKeyGeneration: 1, wraps: [first!, second!] })
+    const input = { workspaceId: WS, streamId: STREAM, recipientKeyId: KEY_ID, privateKey: owner.privateKey }
+
+    expect(await resolveStreamKey({ ...input, keyGeneration: 0 })).toEqual(ssks[0])
+    expect(await resolveStreamKey({ ...input, keyGeneration: 1 })).toEqual(ssks[1])
+    expect(get).toHaveBeenCalledTimes(2)
   })
 })
 

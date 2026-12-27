@@ -31,7 +31,7 @@ import { serializeToMarkdown } from "@threahq/prosemirror"
 import { EMPTY_DOC, isEmptyContent } from "@/lib/prosemirror-utils"
 import { useE2eSession } from "@/stores/e2e-session-store"
 import { sealDraftContent, type SealedDraftFields } from "@/lib/crypto/seal-draft"
-import { invalidateDecryption, seedDecryption } from "@/lib/crypto/decrypt-cache"
+import { replaceDecryption } from "@/lib/crypto/decrypt-cache"
 import { cachedDraftAttachments, cachedDraftBody } from "@/lib/drafts/decryption"
 import { useCurrentWorkspaceUserId } from "./use-current-workspace-user-id"
 import { useDecryptedDraftContent } from "./use-decrypted-draft-content"
@@ -233,8 +233,7 @@ export async function upsertLoadedDraft(
     }
 
     if (seal) {
-      invalidateDecryption(id)
-      seedDecryption(id, {
+      replaceDecryption(id, {
         contentMarkdown: serializeToMarkdown(fields.contentJson),
         contentJson: fields.contentJson,
         attachmentRefs: sealedAttachmentRefs,

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react"
-import { getCachedDecryption, getDecryptCacheVersion, subscribeDecryptCacheVersion } from "@/lib/crypto/decrypt-cache"
+import { useEffect, useMemo } from "react"
+import { getCachedDecryption } from "@/lib/crypto/decrypt-cache"
 import { useE2eSession } from "@/stores/e2e-session-store"
 import type { CachedDraft } from "@/db"
 import {
@@ -10,6 +10,7 @@ import {
   type DraftPreview,
 } from "@/lib/drafts/decryption"
 import { useCurrentWorkspaceUserId } from "./use-current-workspace-user-id"
+import { useDecryptionsVersion } from "./use-decryptions-version"
 
 export type { DraftPreview, DraftPreviewStatus } from "@/lib/drafts/decryption"
 
@@ -23,11 +24,8 @@ export function useDecryptedDraftPreviews(workspaceId: string, inputs: DraftPrev
   const session = useE2eSession(workspaceId, userId ?? "")
   const unlocked = isE2eUnlocked(session)
 
-  const cacheVersion = useSyncExternalStore(
-    subscribeDecryptCacheVersion,
-    getDecryptCacheVersion,
-    getDecryptCacheVersion
-  )
+  const draftIds = useMemo(() => inputs.map(({ draft }) => draft.id), [inputs])
+  const cacheVersion = useDecryptionsVersion(draftIds)
 
   useEffect(() => {
     for (const { draft, rootStreamId } of inputs) requestDraftDecryption(draft, session, workspaceId, rootStreamId)

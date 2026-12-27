@@ -1,4 +1,4 @@
-import { argon2id } from "hash-wasm"
+import { argon2idOffMainThread } from "./argon2"
 
 export interface KdfParams {
   algorithm: "argon2id"
@@ -27,18 +27,16 @@ export async function deriveKEK(
     throw new Error(`Unsupported KDF algorithm: ${params.algorithm}`)
   }
 
-  const raw = (await argon2id({
+  const raw = await argon2idOffMainThread({
     password: passphrase,
     salt,
     iterations: params.t,
     parallelism: params.p,
     memorySize: params.m,
     hashLength: KEK_LENGTH_BYTES,
-    outputType: "binary",
-  })) as Uint8Array
-  const rawBuf = new Uint8Array(raw)
+  })
 
-  return crypto.subtle.importKey("raw", rawBuf, { name: "AES-GCM" }, false, ["encrypt", "decrypt"])
+  return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"])
 }
 
 export function generateSalt(): Uint8Array {

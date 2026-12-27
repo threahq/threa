@@ -4,8 +4,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { e2eKeyWrapsApi } from "@/api/e2e-key-wraps"
-import { computeMissingActorWraps, provisionOwnerStreamKey, reviveStaleActorWraps } from "@/lib/crypto/stream-key-cache"
+import {
+  computeMissingActorWraps,
+  getStreamKeyWraps,
+  provisionOwnerStreamKey,
+  reviveStaleActorWraps,
+} from "@/lib/crypto/stream-key-cache"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { useStreamFromStore } from "@/stores/stream-store"
 import { useE2eSession } from "@/stores/e2e-session-store"
@@ -18,6 +22,18 @@ type EncryptionAction =
 
 export const e2eKeyWrapKeys = {
   list: (workspaceId: string, streamId: string) => ["e2e-key-wraps", workspaceId, streamId] as const,
+}
+
+function useStreamKeyWrapsQuery(workspaceId: string, streamId: string | undefined, enabled: boolean) {
+  const queryClient = useQueryClient()
+  const queryKey = e2eKeyWrapKeys.list(workspaceId, streamId ?? "")
+  return useQuery({
+    queryKey,
+    queryFn: () =>
+      getStreamKeyWraps(workspaceId, streamId!, { refresh: queryClient.getQueryData(queryKey) !== undefined }),
+    enabled: enabled && !!streamId,
+    staleTime: 60_000,
+  })
 }
 
 function useStreamEncryptionAction(workspaceId: string, encrypted: boolean): EncryptionAction | null {
@@ -51,12 +67,7 @@ function useOwnerWrapRepair(workspaceId: string, streamId: string): OwnerWrapRep
   const isRootScratchpad = stream != null && stream.rootStreamId == null
   const sessionReady = session.status === "unlocked" && !!session.keyId && !!session.publicKey
 
-  const wrapsQuery = useQuery({
-    queryKey: e2eKeyWrapKeys.list(workspaceId, streamId),
-    queryFn: () => e2eKeyWrapsApi.get(workspaceId, streamId),
-    enabled: sessionReady && isRootScratchpad,
-    staleTime: 60_000,
-  })
+  const wrapsQuery = useStreamKeyWrapsQuery(workspaceId, streamId, sessionReady && isRootScratchpad)
 
   const repairMutation = useActionMutation({
     mutationFn: async () => {
@@ -89,12 +100,7 @@ function useActorWrapRevive(workspaceId: string, streamId: string): void {
   const rootStreamId = stream ? (stream.rootStreamId ?? streamId) : undefined
   const sessionReady = session.status === "unlocked" && !!session.keyId && !!session.privateKey
 
-  const wrapsQuery = useQuery({
-    queryKey: e2eKeyWrapKeys.list(workspaceId, rootStreamId ?? streamId),
-    queryFn: () => e2eKeyWrapsApi.get(workspaceId, rootStreamId!),
-    enabled: sessionReady && !!rootStreamId,
-    staleTime: 60_000,
-  })
+  const wrapsQuery = useStreamKeyWrapsQuery(workspaceId, rootStreamId, sessionReady)
 
   const data = wrapsQuery.data
   const ownerKeyId = session.keyId

@@ -18,6 +18,8 @@ interface CachedStreamKey {
 const keys = new Map<string, Uint8Array>()
 const currentGenerations = new Map<string, number>()
 const inflight = new Map<string, Promise<Uint8Array | null>>()
+const wrapsByStream = new Map<string, E2eKeyWrapsResponse>()
+const wrapsInflight = new Map<string, Promise<E2eKeyWrapsResponse>>()
 
 let lifecycle = 0
 
@@ -27,6 +29,46 @@ function keySlot(workspaceId: string, streamId: string, keyGeneration: number): 
 
 function streamSlot(workspaceId: string, streamId: string): string {
   return `${workspaceId}:${streamId}`
+}
+
+export function getStreamKeyWraps(
+  workspaceId: string,
+  streamId: string,
+  options?: { refresh?: boolean }
+): Promise<E2eKeyWrapsResponse> {
+  const slot = streamSlot(workspaceId, streamId)
+  const cached = wrapsByStream.get(slot)
+  if (cached && !options?.refresh) return Promise.resolve(cached)
+  const pending = wrapsInflight.get(slot)
+  if (pending) return pending
+
+  const startLifecycle = lifecycle
+  const holder: { promise?: Promise<E2eKeyWrapsResponse> } = {}
+  holder.promise = e2eKeyWrapsApi
+    .get(workspaceId, streamId)
+    .then((data) => {
+      if (startLifecycle === lifecycle && wrapsInflight.get(slot) === holder.promise) {
+        wrapsByStream.set(slot, data)
+        raiseCurrentGeneration(slot, data.currentKeyGeneration)
+      }
+      return data
+    })
+    .finally(() => {
+      if (wrapsInflight.get(slot) === holder.promise) wrapsInflight.delete(slot)
+    })
+  wrapsInflight.set(slot, holder.promise)
+  return holder.promise
+}
+
+function forgetStreamKeyWraps(workspaceId: string, streamId: string): void {
+  const slot = streamSlot(workspaceId, streamId)
+  wrapsByStream.delete(slot)
+  wrapsInflight.delete(slot)
+}
+
+function raiseCurrentGeneration(slot: string, keyGeneration: number): void {
+  const prior = currentGenerations.get(slot)
+  if (prior === undefined || keyGeneration > prior) currentGenerations.set(slot, keyGeneration)
 }
 
 export interface ResolveStreamKeyInput {
@@ -39,10 +81,7 @@ export interface ResolveStreamKeyInput {
 
 export function putStreamKey(workspaceId: string, streamId: string, keyGeneration: number, key: Uint8Array): void {
   keys.set(keySlot(workspaceId, streamId, keyGeneration), key)
-  const prior = currentGenerations.get(streamSlot(workspaceId, streamId))
-  if (prior === undefined || keyGeneration > prior) {
-    currentGenerations.set(streamSlot(workspaceId, streamId), keyGeneration)
-  }
+  raiseCurrentGeneration(streamSlot(workspaceId, streamId), keyGeneration)
 }
 
 export interface ProvisionOwnerStreamKeyInput {
@@ -65,6 +104,7 @@ export async function provisionOwnerStreamKey(input: ProvisionOwnerStreamKeyInpu
     wrapCt: bytesToBase64(wrap.ct),
   })
   if (startLifecycle !== lifecycle) return
+  forgetStreamKeyWraps(input.workspaceId, input.streamId)
   putStreamKey(input.workspaceId, input.streamId, 0, ssk)
 }
 
@@ -111,6 +151,7 @@ export async function rekeyStream(input: RekeyStreamInput): Promise<void> {
 
   await e2eKeyWrapsApi.roll(input.workspaceId, input.streamId, { keyGeneration: input.nextGeneration, wraps })
   if (startLifecycle !== lifecycle) return
+  forgetStreamKeyWraps(input.workspaceId, input.streamId)
   putStreamKey(input.workspaceId, input.streamId, input.nextGeneration, ssk)
 }
 
@@ -120,6 +161,7 @@ export interface ReviveActorWrapsInput {
   userId: string
   ownerKeyId: string
   ownerPrivateKey: CryptoKey
+  refresh?: boolean
 }
 
 export type ReviveActorWrapsResult = "revived" | "none-missing" | "not-owner" | "no-key" | "retired"
@@ -180,10 +222,9 @@ async function doReviveStaleActorWraps(
   input: ReviveActorWrapsInput,
   startLifecycle: number
 ): Promise<ReviveActorWrapsResult> {
-  const data = await e2eKeyWrapsApi.get(input.workspaceId, input.streamId)
+  const data = await getStreamKeyWraps(input.workspaceId, input.streamId, { refresh: input.refresh })
   if (startLifecycle !== lifecycle) return "retired"
   const { currentKeyGeneration, ownerUserId } = data
-  currentGenerations.set(streamSlot(input.workspaceId, input.streamId), currentKeyGeneration)
 
   if (ownerUserId !== input.userId) return "not-owner"
 
@@ -225,6 +266,7 @@ async function doReviveStaleActorWraps(
     keyGeneration: currentKeyGeneration,
     wraps: rewraps,
   })
+  forgetStreamKeyWraps(input.workspaceId, input.streamId)
   return "revived"
 }
 
@@ -283,21 +325,24 @@ export async function resolveCurrentStreamKey(
     if (cachedKey) return { keyGeneration: cachedGen, key: cachedKey }
   }
 
-  const { keyGeneration, key } = await fetchAndUnwrap(input, lifecycle)
+  const { keyGeneration, key } = await fetchAndUnwrap(input, lifecycle, undefined, options?.refresh)
   return key ? { keyGeneration, key } : null
 }
 
 async function fetchAndUnwrap(
   input: Omit<ResolveStreamKeyInput, "keyGeneration">,
   startLifecycle: number,
-  keyGeneration?: number
+  keyGeneration?: number,
+  refresh = false
 ): Promise<{ keyGeneration: number; key: Uint8Array | null }> {
-  const { currentKeyGeneration, wraps } = await e2eKeyWrapsApi.get(input.workspaceId, input.streamId)
-  if (startLifecycle !== lifecycle) return { keyGeneration: keyGeneration ?? currentKeyGeneration, key: null }
-  currentGenerations.set(streamSlot(input.workspaceId, input.streamId), currentKeyGeneration)
+  let data = await getStreamKeyWraps(input.workspaceId, input.streamId, { refresh })
+  if (!refresh && keyGeneration !== undefined && keyGeneration > data.currentKeyGeneration) {
+    data = await getStreamKeyWraps(input.workspaceId, input.streamId, { refresh: true })
+  }
+  const generation = keyGeneration ?? data.currentKeyGeneration
+  if (startLifecycle !== lifecycle) return { keyGeneration: generation, key: null }
 
-  const generation = keyGeneration ?? currentKeyGeneration
-  const wrap = wraps.find((w) => w.keyGeneration === generation && w.recipientKeyId === input.recipientKeyId)
+  const wrap = data.wraps.find((w) => w.keyGeneration === generation && w.recipientKeyId === input.recipientKeyId)
   if (!wrap) return { keyGeneration: generation, key: null }
 
   const key = await unwrapStreamKey({
@@ -317,6 +362,8 @@ export function clearStreamKeyCache(): void {
   currentGenerations.clear()
   inflight.clear()
   reviveInflight.clear()
+  wrapsByStream.clear()
+  wrapsInflight.clear()
 }
 
 registerDecryptedCache(clearStreamKeyCache)
