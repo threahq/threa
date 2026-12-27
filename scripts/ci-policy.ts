@@ -259,6 +259,7 @@ const browserHarness = [
   `${specDir}account-fixtures.ts`,
   `${specDir}global-setup.ts`,
   `${specDir}setup-infra.ts`,
+  `${specDir}router-runner.ts`,
   ".github/workflows/browser-tests.yml",
 ]
 
