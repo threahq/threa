@@ -16,7 +16,7 @@ import { EditorBehaviors, handleBeforeInput } from "@/components/editor/editor-b
 import { isProseMirrorClipboardEvent } from "@/components/editor/editor-markdown"
 import { serializeClipboardSlice } from "@/components/editor/clipboard-copy"
 import { insertPlainText, isPlainTextPaste } from "@/components/editor/plain-text-paste"
-import { insertFilesIntoEditor, namePastedImages } from "@/components/editor/insert-files"
+import { insertFilesIntoEditor, namePastedImages, settleUpload } from "@/components/editor/insert-files"
 import { insertPastedText } from "@/components/editor/multiline-blocks"
 import {
   useMentionSuggestion,
@@ -54,6 +54,7 @@ import { useWorkspaceStream, type CachedStream } from "@/stores/workspace-store"
 import type { DocSyncView } from "./use-doc-sync"
 import { useDocBlockThreads } from "./use-doc-block-threads"
 import { DocBlockGutter } from "./doc-block-gutter"
+import { DocHistoryButtons } from "./doc-history-buttons"
 import { DocTitle } from "./doc-title"
 import { DocBacklinks } from "./doc-backlinks"
 import { useDocBlockLanding } from "./use-doc-block-landing"
@@ -186,14 +187,16 @@ function DocEditor({
       mediaDisplay: "inline",
       onPlaceholdersInserted: (tempIds) => tempIds.forEach((id) => placeholderIdsRef.current.add(id)),
       onUploadFailed: (tempId, error) => {
-        editor
-          .chain()
-          .command(({ tr }) => {
-            tr.setMeta("addToHistory", false)
-            return true
-          })
-          .removeAttachmentReferences(tempId)
-          .run()
+        settleUpload(editor, () =>
+          editor
+            .chain()
+            .command(({ tr }) => {
+              tr.setMeta("addToHistory", false)
+              return true
+            })
+            .removeAttachmentReferences(tempId)
+            .run()
+        )
         toast.error("Couldn't upload the file", { description: error instanceof Error ? error.message : undefined })
       },
     })
@@ -386,12 +389,18 @@ function DocEditor({
                 showSpecialInputControls={isMobile}
                 touch={isTouch}
                 trailingContent={
-                  <AttachButton
-                    touch={isTouch}
-                    onAttach={() =>
-                      openFilesFor(fileInputRef.current, { onChange: onFilesPicked, preferInput: isMobile || isTouch })
-                    }
-                  />
+                  <>
+                    <DocHistoryButtons editor={editor} ydoc={ydoc} docId={docId} touch={isTouch} />
+                    <AttachButton
+                      touch={isTouch}
+                      onAttach={() =>
+                        openFilesFor(fileInputRef.current, {
+                          onChange: onFilesPicked,
+                          preferInput: isMobile || isTouch,
+                        })
+                      }
+                    />
+                  </>
                 }
               />
               <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFilesPicked} />

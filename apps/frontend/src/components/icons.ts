@@ -202,6 +202,7 @@ export {
   Quote,
   RefreshCw,
   MessageSquareReply as ReplyIcon,
+  Redo2,
   Rewind,
   RotateCcw,
   Route,

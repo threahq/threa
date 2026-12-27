@@ -7,7 +7,7 @@ order: 8
 
 # Keyboard shortcuts
 
-These are the default shortcuts. Each is shown as Ctrl on Windows and Linux with the Mac key in parentheses. You can rebind any of them on the **Keyboard & composer** page of your settings (see [Composer and keyboard settings](/guide/composer-settings)).
+These are the default shortcuts. Each is shown as Ctrl on Windows and Linux with the Mac key in parentheses. You can rebind those in the tables on the **Keyboard & composer** page of your settings (see [Composer and keyboard settings](/guide/composer-settings)).
 
 ## Navigation
 
@@ -43,6 +43,8 @@ These are the default shortcuts. Each is shown as Ctrl on Windows and Linux with
 | Strikethrough | Ctrl+Shift+S (⌘⇧S on Mac) | Strike through the selection.                                                                                                                              |
 | Code Block    | Ctrl+Shift+C (⌘⇧C on Mac) | Insert a code block.                                                                                                                                       |
 | Save Draft    | Ctrl+S (⌘S on Mac)        | Stash the current composer content into your saved drafts and clear the editor. See [Drafts and scheduled messages](/guide/drafts-and-scheduled-messages). |
+
+In a doc, Ctrl+Z (⌘Z on Mac) undoes your last change and Ctrl+Shift+Z (⌘⇧Z on Mac) brings it back. The arrows in the doc's toolbar do the same, also on your phone. They only step through your own changes since you opened the doc. These two can't be rebound.
 
 Editing shortcuts apply when the composer is focused. Inline Code has no default shortcut. You can set one on the **Keyboard & composer** page. For formatting, see [Formatting](/guide/formatting).
 
