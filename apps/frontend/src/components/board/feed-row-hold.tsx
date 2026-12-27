@@ -29,10 +29,10 @@ export function useFeedRowHolds(): { held: ReadonlySet<string>; hold: Hold } {
   return { held, hold }
 }
 
-export function useHoldFeedRow(active: boolean) {
+export function useHoldFeedRow() {
   const hold = useContext(FeedRowHoldContext)
   const rowKey = useContext(FeedRowKeyContext)
   useEffect(() => {
-    if (active && hold && rowKey) return hold(rowKey)
-  }, [active, hold, rowKey])
+    if (hold && rowKey) return hold(rowKey)
+  }, [hold, rowKey])
 }

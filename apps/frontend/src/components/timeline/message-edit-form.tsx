@@ -36,6 +36,7 @@ import { unstampedMarkdown } from "@/lib/display-stamps"
 import { useStreamFromStore } from "@/stores/stream-store"
 import { useStableCallback } from "@/hooks/use-stable-callback"
 import { useStagedEdit } from "@/hooks/use-staged-edit"
+import { useHoldFeedRow } from "@/components/board/feed-row-hold"
 import { DiscardEditDialog } from "./discard-edit-dialog"
 import { RestoredEditNotice } from "./restored-edit-notice"
 
@@ -62,6 +63,7 @@ export function MessageEditForm({
   onDelete,
   authorName,
 }: MessageEditFormProps) {
+  useHoldFeedRow()
   const queryClient = useQueryClient()
   const messageService = useMessageService()
   const stream = useStreamFromStore(workspaceId, streamId)

@@ -16,17 +16,28 @@ export interface PlacedView {
   activityById: ReadonlyMap<string, number>
   settledById: ReadonlyMap<string, number>
   newestMs: number
+  ownNewest: string | null
+  unseen: ReadonlySet<string>
+  unseenDismissed: boolean
 }
 
 export interface BoardArrival {
-  kind: "new" | "moved" | "gap"
+  kind: "new" | "moved" | "gap" | "own"
   post: BoardViewPost
   activityMs: number
 }
 
 const NO_ARRIVALS: readonly BoardArrival[] = []
 
-const EMPTY_VIEW: PlacedView = { order: [], activityById: new Map(), settledById: new Map(), newestMs: 0 }
+export const EMPTY_VIEW: PlacedView = {
+  order: [],
+  activityById: new Map(),
+  settledById: new Map(),
+  newestMs: 0,
+  ownNewest: null,
+  unseen: new Set(),
+  unseenDismissed: false,
+}
 
 export interface BoardScope {
   key: string
@@ -147,6 +158,7 @@ function postMs(post: CachedBoardPost): number {
 function snapshot(live: CachedBoardPost[]): PlacedView {
   const activityById = new Map(live.map((post) => [postId(post), postMs(post)]))
   return {
+    ...EMPTY_VIEW,
     order: live.map(postId),
     activityById,
     settledById: activityById,
@@ -175,12 +187,16 @@ export function reconcilePlacedView(view: PlacedView, live: CachedBoardPost[]): 
   return {
     ...view,
     order: [...own.map(postId), ...view.order, ...paged.map(postId)],
+    ownNewest: own.length > 0 ? postId(own[0]) : view.ownNewest,
     activityById,
     settledById,
   }
 }
 
-export function findArrivals(view: PlacedView, live: CachedBoardPost[]): BoardArrival[] {
+export function findArrivals(
+  view: Pick<PlacedView, "settledById" | "newestMs">,
+  live: CachedBoardPost[]
+): BoardArrival[] {
   const arrivals: BoardArrival[] = []
   for (const post of live) {
     const activityMs = postMs(post)
@@ -218,12 +234,23 @@ export function placeArrivals(
     order.splice(index, 0, postId(post))
   }
   const settled = settleArrivals(view, arrivals).settledById
+  const counted = arrivals.filter(({ kind }) => kind === "new" || kind === "moved").map(({ post }) => postId(post))
+  const own = arrivals.find(({ kind }) => kind === "own")
   return {
     ...view,
     order,
     activityById,
     settledById: new Map(order.map((id) => [id, settled.get(id) ?? placedMs(id)])),
+    ownNewest: own ? postId(own.post) : view.ownNewest,
+    unseen: new Set([...order.filter((id) => view.unseen.has(id)), ...counted]),
+    unseenDismissed: view.unseenDismissed && counted.length === 0,
   }
+}
+
+export function markSeen(view: PlacedView, ids: Iterable<string>): PlacedView {
+  const unseen = new Set(view.unseen)
+  for (const id of ids) unseen.delete(id)
+  return unseen.size === view.unseen.size ? view : { ...view, unseen }
 }
 
 export interface RemovedSuccessor {
@@ -238,6 +265,11 @@ export interface StableBoardView {
   arrivals: readonly BoardArrival[]
   settle: (arrivals: readonly BoardArrival[]) => void
   place: (arrivals: readonly BoardArrival[], above: string | null, stays: (id: string) => boolean) => void
+  ownNewest: string | null
+  unseen: ReadonlySet<string>
+  unseenDismissed: boolean
+  see: (ids: Iterable<string>) => void
+  dismissUnseen: () => void
   isLoading: boolean
   hasRawPosts: boolean
   removedIds: ReadonlySet<string>
@@ -356,9 +388,10 @@ export function useStableBoardView(
   }
   if (view !== placed) setPlaced(view)
 
+  const { order, settledById, newestMs } = placed
   const arrivals = useMemo(
-    () => (live && placed.order.length > 0 ? findArrivals(placed, live) : NO_ARRIVALS),
-    [placed, live]
+    () => (live && order.length > 0 ? findArrivals({ settledById, newestMs }, live) : NO_ARRIVALS),
+    [order, settledById, newestMs, live]
   )
   const settle = useCallback(
     (handled: readonly BoardArrival[]) => setPlaced((current) => settleArrivals(current, handled)),
@@ -368,6 +401,8 @@ export function useStableBoardView(
     const liveIds = new Set(liveRef.current.map(postId))
     setPlaced((current) => placeArrivals(current, ready, { above, keeps: (id) => liveIds.has(id) || stays(id) }))
   }, [])
+  const see = useCallback((ids: Iterable<string>) => setPlaced((current) => markSeen(current, ids)), [])
+  const dismissUnseen = useCallback(() => setPlaced((current) => ({ ...current, unseenDismissed: true })), [])
 
   const { posts, removedIds, removedSuccessorById, draftResolvedIds } = useMemo(() => {
     const liveById = new Map((live ?? []).map((post) => [postId(post), post]))
@@ -376,7 +411,7 @@ export function useStableBoardView(
     const removed = new Set<string>()
     const gone = new Set<string>()
     const draftResolved = new Set<string>()
-    for (const id of placed.order) {
+    for (const id of order) {
       const post = liveById.get(id) ?? retainedRef.current.get(id)
       if (!post) continue
       if (isExcluded(post)) continue
@@ -417,7 +452,7 @@ export function useStableBoardView(
       removedSuccessorById: successorById as ReadonlyMap<string, RemovedSuccessor | null>,
       draftResolvedIds: draftResolved as ReadonlySet<string>,
     }
-  }, [placed, live, rawLive, unread, drafts, isExcluded])
+  }, [order, live, rawLive, unread, drafts, isExcluded])
 
   return {
     posts,
@@ -425,6 +460,11 @@ export function useStableBoardView(
     arrivals,
     settle,
     place,
+    ownNewest: placed.ownNewest,
+    unseen: placed.unseen,
+    unseenDismissed: placed.unseenDismissed,
+    see,
+    dismissUnseen,
     isLoading: live === undefined || holdingForSeed,
     hasRawPosts: (rawLive?.length ?? 0) > 0,
     removedIds,

@@ -28,6 +28,11 @@ function newestMessageId({ post }: BoardArrival): string {
   return (post.conversation.messageIds ?? []).reduce((newest, id) => (id > newest ? id : newest), "")
 }
 
+function byViewer(arrival: BoardArrival): BoardArrival {
+  const startedNow = newestMessageId(arrival) === arrival.post.openingMessage?.id
+  return { ...arrival, kind: startedNow ? "own" : "gap" }
+}
+
 function useScrollIdle(scrollerRef: RefObject<HTMLElement | null>): () => boolean {
   const scrolledAtRef = useRef(-Infinity)
   const touchesRef = useRef(0)
@@ -68,17 +73,17 @@ export function useBoardArrivals({
   scrollerRef,
   readCardsOnScreen,
 }: BoardArrivalsOptions): void {
-  const movedBy = useMemo(
+  const newestMessages = useMemo(
     () =>
       arrivals
-        .filter((arrival) => arrival.kind === "moved")
+        .filter((arrival) => arrival.kind !== "gap")
         .map((arrival) => ({
           messageId: newestMessageId(arrival),
           streamIds: [arrival.post.conversation.streamId, ...(arrival.post.streamIds ?? [])],
         })),
     [arrivals]
   )
-  const authors = useBoardMessageAuthors(workspaceId, movedBy)
+  const authors = useBoardMessageAuthors(workspaceId, newestMessages)
   const scrollIsIdle = useScrollIdle(scrollerRef)
   const waitingSinceRef = useRef<ReadonlyMap<string, number>>(new Map())
 
@@ -103,10 +108,10 @@ export function useBoardArrivals({
         const id = arrivalId(arrival)
         const author = authors.get(newestMessageId(arrival))
         const limit = (waitingSince.get(id) ?? now) + READY_LIMIT_MS
-        const settled = ready.has(id) && (arrival.kind !== "moved" || author !== undefined)
-        if (arrival.kind === "moved" && (inUse(id) || (author !== undefined && author === viewerId))) {
-          staying.push(arrival)
-        } else if (settled || now >= limit) due.push(arrival)
+        const own = author !== undefined && author === viewerId
+        const settled = ready.has(id) && (arrival.kind === "gap" || author !== undefined)
+        if (arrival.kind === "moved" && (inUse(id) || own)) staying.push(arrival)
+        else if (settled || now >= limit) due.push(own ? byViewer(arrival) : arrival)
         else nextTry = Math.min(nextTry, limit)
       }
       if (staying.length > 0) {

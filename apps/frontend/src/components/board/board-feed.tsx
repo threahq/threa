@@ -45,7 +45,9 @@ import { STREAM_COMPOSER_HEIGHT_VAR, readVirtualViewport, scrollByScreen } from 
 import type { FeedStripRow } from "@/components/timeline/conversation-overlay/strip-model"
 import type { FeedStripSource } from "@/components/timeline/conversation-overlay/conversation-strip"
 import { BoardCard, BoardCardSkeleton } from "@/components/board/board-card"
-import { BoardFeedList, readCardsOnScreen, type FeedRowPlace } from "@/components/board/board-feed-list"
+import { BoardFeedList, BUFFER_SIZE_PX, readCardsOnScreen, type FeedRowPlace } from "@/components/board/board-feed-list"
+import { BoardNewAbove } from "@/components/board/board-new-above"
+import { prefersReducedMotion } from "@/components/panes/pane-glide"
 import { FeedRowHoldContext, FeedRowKeyContext, useFeedRowHolds } from "@/components/board/feed-row-hold"
 import { BoardRemovedCard } from "@/components/board/board-removed-card"
 import { BoardUnreadLatchContext, createBoardUnreadLatchStorage } from "@/stores/board-unread-latch-store"
@@ -356,6 +358,11 @@ export function BoardFeed({
     arrivals,
     settle,
     place,
+    ownNewest,
+    unseen,
+    unseenDismissed,
+    see,
+    dismissUnseen,
     isLoading: viewLoading,
     hasRawPosts,
     removedIds,
@@ -395,6 +402,18 @@ export function BoardFeed({
     closeRevealWindows(scrollerRef)
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0
   }, [])
+  const glideToTop = useCallback(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    see(unseen)
+    if (prefersReducedMotion()) {
+      scrollToTop()
+      return
+    }
+    closeRevealWindows(scrollerRef)
+    scroller.scrollTop = Math.min(scroller.scrollTop, BUFFER_SIZE_PX)
+    requestAnimationFrame(() => listRef.current?.scrollToIndex(0, { smooth: true }))
+  }, [see, unseen, scrollToTop])
   const cardRevealRef = useRef<CardReveal | null>(null)
   const [cardRevealVersion, setCardRevealVersion] = useState(0)
   const revealCard = useCallback(
@@ -731,7 +750,7 @@ export function BoardFeed({
                     viewKey={resetKey}
                     rows={rowPlaces}
                     held={heldRows}
-                    ownTopKey={posts[0]._status === "pending" ? posts[0].conversation.id : null}
+                    ownTopKey={ownNewest}
                     onRowShown={markRowShown}
                   >
                     {renderedRows}
@@ -744,6 +763,18 @@ export function BoardFeed({
           </div>
           {children}
         </FloatingComposerAnchorProvider>
+        {showFeed && (
+          <BoardNewAbove
+            unseen={unseen}
+            dismissed={unseenDismissed}
+            rows={rowPlaces}
+            listRef={listRef}
+            scrollerRef={scrollerRef}
+            onSeen={see}
+            onJump={glideToTop}
+            onDismiss={dismissUnseen}
+          />
+        )}
       </div>
       {strip && renderStrip?.(strip)}
     </BoardUnreadLatchContext.Provider>

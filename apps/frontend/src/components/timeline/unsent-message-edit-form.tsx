@@ -26,6 +26,7 @@ import { EMPTY_ENQUEUE_ERROR } from "@/components/composer/use-composer-command-
 import { useStreamCommands } from "@/hooks/use-stream-commands"
 import { useStreamFromStore } from "@/stores/stream-store"
 import { useStagedEdit } from "@/hooks/use-staged-edit"
+import { useHoldFeedRow } from "@/components/board/feed-row-hold"
 import { DiscardEditDialog } from "./discard-edit-dialog"
 import { RestoredEditNotice } from "./restored-edit-notice"
 
@@ -48,6 +49,7 @@ export function UnsentMessageEditForm({
   onDone,
   authorName,
 }: UnsentMessageEditFormProps) {
+  useHoldFeedRow()
   const { saveEditedMessage, cancelEditing, deleteMessage, isEditingEnqueued } = usePendingMessages()
   const stream = useStreamFromStore(workspaceId, streamId)
   const streamContext = useMentionStreamContext(workspaceId, stream)

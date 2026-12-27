@@ -32,6 +32,11 @@ describe("UnreadJumpControl", () => {
     expect(onJump).toHaveBeenCalledTimes(1)
   })
 
+  it("should count in the caller's own word", () => {
+    render(<UnreadJumpControl unreadCount={3} word="new" onJump={vi.fn()} onDismiss={vi.fn()} dismissLabel="Dismiss" />)
+    expect(screen.getByRole("button", { name: "3 new" })).toBeInTheDocument()
+  })
+
   it("joins label and X inside one pill on a fine pointer", () => {
     const { container } = renderUnread(false)
     const label = screen.getByRole("button", { name: "24 unread" })

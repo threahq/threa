@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
-import { Fragment, createElement } from "react"
+import userEvent from "@testing-library/user-event"
+import type { VirtualizerHandle } from "virtua"
+import { Fragment, createElement, useLayoutEffect } from "react"
 import * as boardFeedListModule from "@/components/board/board-feed-list"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -338,32 +340,73 @@ describe("BoardPage", () => {
     expect(screen.queryByText("Nothing on the board yet")).toBeNull()
   })
 
-  it("does not show the new pill for activity on cards already in the view", async () => {
-    const first = makePost(
-      { id: "conv_first", messageIds: ["m_first"], lastActivityAt: "2026-06-22T12:00:00.000Z" },
-      { id: "m_first", contentMarkdown: "First card body." }
-    )
-    const second = makePost(
-      { id: "conv_second", messageIds: ["m_second"], lastActivityAt: "2026-06-22T11:00:00.000Z" },
-      { id: "m_second", contentMarkdown: "Second card body." }
-    )
-    const { rerenderWith } = mountBoard([first, second])
-    await screen.findByText("First card body.")
-    await screen.findByText("Second card body.")
+  describe("when a reply lands on the second of two cards", () => {
+    const ROW_PX = 300
 
-    await act(async () => {
-      rerenderWith([
+    async function replyToSecondCard(screenPx: number) {
+      vi.mocked(boardFeedListModule.BoardFeedList).mockImplementation(({ listRef, scrollRef, rows, children }) => {
+        useLayoutEffect(() => {
+          const scroller = scrollRef.current!
+          Object.defineProperty(scroller, "clientHeight", { configurable: true, value: screenPx })
+          const top = rows.findIndex((row) => row.key === "conv_first") * ROW_PX
+          scroller.scrollTop = top
+          listRef.current = {
+            findItemIndex: (offset: number) => Math.floor(offset / ROW_PX),
+            getItemOffset: (index: number) => index * ROW_PX,
+            getItemSize: () => ROW_PX,
+          } as unknown as VirtualizerHandle
+        }, [rows])
+        return createElement(Fragment, null, children)
+      })
+      const first = makePost(
+        { id: "conv_first", messageIds: ["m_first"], lastActivityAt: "2026-06-22T12:00:00.000Z" },
+        { id: "m_first", contentMarkdown: "First card body." }
+      )
+      const second = (messageIds: string[], lastActivityAt: string) =>
         makePost(
-          { id: "conv_second", messageIds: ["m_second"], lastActivityAt: "2026-06-22T14:00:00.000Z" },
+          { id: "conv_second", messageIds, lastActivityAt },
           { id: "m_second", contentMarkdown: "Second card body." }
-        ),
-        first,
-      ])
+        )
+      const { rerenderWith } = mountBoard([first, second(["m_second"], "2026-06-22T11:00:00.000Z")])
+      await screen.findByText("First card body.")
+      await db.events.put({
+        id: "evt_reply",
+        workspaceId: WORKSPACE_ID,
+        streamId: "stream_1",
+        sequence: "60",
+        _sequenceNum: 60,
+        eventType: "message_created",
+        payload: { messageId: "m_second_reply", contentMarkdown: "A reply.", reactions: {} },
+        actorId: "usr_other",
+        actorType: "user",
+        createdAt: "2026-06-22T14:00:00.020Z",
+        _cachedAt: 60,
+      })
+      await act(async () => {
+        rerenderWith([second(["m_second", "m_second_reply"], "2026-06-22T14:00:00.000Z"), first])
+      })
+    }
+
+    const cardOrder = () => screen.getAllByText(/^(First|Second) card body\.$/).map((body) => body.textContent)
+
+    it("should leave the card in place and count nothing while it is on screen", async () => {
+      await replyToSecondCard(ROW_PX * 2)
+      await screen.findByText("A reply.")
+      expect(cardOrder()).toEqual(["First card body.", "Second card body."])
+      expect(screen.queryByRole("button", { name: /new$/ })).toBeNull()
     })
 
-    expect(screen.queryByText(/update available/)).toBeNull()
-    expect(screen.getByText("First card body.")).toBeTruthy()
-    expect(screen.getByText("Second card body.")).toBeTruthy()
+    it("should move the card above and count it when it is off screen, until dismissed", async () => {
+      const user = userEvent.setup()
+      await replyToSecondCard(ROW_PX)
+      expect(await screen.findByRole("button", { name: "1 new" })).toBeInTheDocument()
+      expect(screen.getByText("1 update above")).toHaveAttribute("role", "status")
+      expect(cardOrder()).toEqual(["Second card body.", "First card body."])
+
+      await user.click(screen.getByRole("button", { name: "Dismiss new marker" }))
+      expect(screen.queryByRole("button", { name: "1 new" })).toBeNull()
+      expect(cardOrder()).toEqual(["Second card body.", "First card body."])
+    })
   })
 })
 

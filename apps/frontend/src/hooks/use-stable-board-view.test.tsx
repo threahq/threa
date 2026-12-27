@@ -5,7 +5,9 @@ import * as boardStoreModule from "@/stores/board-store"
 import * as graphModule from "./use-conversation-graph"
 import type { CachedBoardPost } from "@/db"
 import {
+  EMPTY_VIEW,
   findArrivals,
+  markSeen,
   placeArrivals,
   reconcilePlacedView,
   settleArrivals,
@@ -103,9 +105,7 @@ function feed(...posts: CachedBoardPost[]): CachedBoardPost[] {
   return [...posts].sort((a, b) => b._lastActivityMs - a._lastActivityMs)
 }
 
-const EMPTY: PlacedView = { order: [], activityById: new Map(), settledById: new Map(), newestMs: 0 }
-
-const viewOf = (...posts: CachedBoardPost[]) => reconcilePlacedView(EMPTY, feed(...posts))
+const viewOf = (...posts: CachedBoardPost[]) => reconcilePlacedView(EMPTY_VIEW, feed(...posts))
 
 function placeAll({ arrivals, place }: StableBoardView) {
   place(arrivals, null, () => false)
@@ -174,6 +174,26 @@ describe("placing arrivals", () => {
     expect(settled.activityById.get("c")).toBe(300)
     expect(findArrivals(settled, once)).toEqual([])
     expect(arrive(settled, feed(a, b, post("c", 950)), "a").order).toEqual(["c", "a", "b"])
+  })
+
+  it("counts new and moved cards until they are seen, but not settled ones, older ones or the viewer's own", () => {
+    const view = viewOf(a, b, d)
+    const settled = settleArrivals(view, findArrivals(view, feed(a, post("b", 700), d)))
+    const placed = arrive(settled, feed(post("new", 900), post("d", 800), post("b", 700), a, c), "a")
+    expect(placed.unseen).toEqual(new Set(["new", "d"]))
+    expect(reconcilePlacedView(placed, feed(pendingPost("own", 950), a)).unseen).toEqual(new Set(["new", "d"]))
+    expect(markSeen(placed, ["d"]).unseen).toEqual(new Set(["new"]))
+  })
+
+  it("puts a conversation the viewer started on top without counting it", () => {
+    const mine = { kind: "own" as const, post: post("mine", 900), activityMs: 900 }
+    const placed = placeArrivals(viewOf(a, b), [mine], { above: "b", keeps: () => true })
+    expect(placed).toMatchObject({ order: ["mine", "a", "b"], ownNewest: "mine", unseen: new Set() })
+  })
+
+  it("stops counting an unseen card that left the feed", () => {
+    const placed = arrive(viewOf(a), feed(post("n1", 900), a), "a")
+    expect(arrive(placed, feed(post("n2", 950), a), "a").unseen).toEqual(new Set(["n2"]))
   })
 
   it("drops cards that left the feed when it places, except the ones still in use", () => {

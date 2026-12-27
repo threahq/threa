@@ -15,6 +15,7 @@ function arrival(kind: BoardArrival["kind"], id: string, messageIds: string[]): 
     activityMs: REPLIED_AT,
     post: {
       streamIds: [],
+      openingMessage: { id: messageIds[0] },
       conversation: { id, streamId: `stream_${id}`, messageIds, lastActivityAt: new Date(REPLIED_AT).toISOString() },
     } as unknown as BoardViewPost,
   }
@@ -91,13 +92,24 @@ describe("useBoardArrivals", () => {
     expect(place).not.toHaveBeenCalled()
   })
 
-  it("should wait for a new card to load, and place it anyway when that takes too long", () => {
-    vi.useFakeTimers()
+  it.each([
+    ["a conversation the viewer just started as their own", ["msg_2"], "own"],
+    ["an older one the viewer replied to without counting it", ["msg_1", "msg_2"], "gap"],
+  ])("should add %s", async (_, messageIds, kind) => {
+    await db.events.put(reply("msg_2", "own", VIEWER))
+    const own = arrival("new", "own", messageIds)
+    const { place } = mount([own], { ready: ["own"], onScreen: ["top"] })
+    await waitFor(() => expect(place).toHaveBeenCalledWith([{ ...own, kind }], "top", expect.any(Function)))
+  })
+
+  it("should wait for a new card to load, and place it anyway when that takes too long", async () => {
+    await db.events.put(reply("msg_1", "loaded", "usr_other"))
     const loaded = arrival("new", "loaded", ["msg_1"])
     const slow = arrival("new", "slow", ["msg_2"])
     const { place } = mount([slow, loaded], { ready: ["loaded"], onScreen: ["top"] })
-    expect(place.mock.calls.map(([arrivals]) => arrivals)).toEqual([[loaded]])
+    await waitFor(() => expect(place.mock.calls.map(([arrivals]) => arrivals)).toEqual([[loaded]]))
 
+    vi.useFakeTimers()
     const waiting = mount([slow], { onScreen: ["top"] })
     act(() => void vi.advanceTimersByTime(4_900))
     expect(waiting.place).not.toHaveBeenCalled()

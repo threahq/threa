@@ -18,7 +18,7 @@ export interface BoardFeedListProps {
   children: ReactNode
 }
 
-const BUFFER_SIZE_PX = 800
+export const BUFFER_SIZE_PX = 800
 const CARD_GAP_PX = 12
 
 const RowShownContext = createContext<(() => void) | undefined>(undefined)
@@ -54,6 +54,28 @@ export function readCardsOnScreen(
     ids.add(rows[index].key)
   }
   return { ids, first }
+}
+
+export function readUnseenCards(
+  list: VirtualizerHandle | null,
+  scroller: HTMLElement,
+  rows: readonly FeedRowPlace[],
+  unseen: ReadonlySet<string>
+): { shown: string[]; above: number } {
+  const shown: string[] = []
+  let above = 0
+  if (!list) return { shown, above }
+  const top = scroller.scrollTop
+  const bottom = top + scroller.clientHeight
+  rows.forEach((row, index) => {
+    if (!unseen.has(row.key)) return
+    const start = list.getItemOffset(index)
+    const end = start + list.getItemSize(index) - CARD_GAP_PX
+    const visible = Math.min(end, bottom) - Math.max(start, top)
+    if ((start >= top - 1 && start < bottom - 1) || visible >= scroller.clientHeight / 2) shown.push(row.key)
+    else if (start < top) above += 1
+  })
+  return { shown, above }
 }
 
 function pickAnchor(
