@@ -64,6 +64,22 @@ function collectRevealFallbacks(page: Page): string[] {
   return messages
 }
 
+async function fakeIPhoneViewport(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "platform", { value: "iPhone" })
+    const viewport = Object.assign(new EventTarget(), {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      offsetTop: 0,
+      offsetLeft: 0,
+      pageTop: 0,
+      pageLeft: 0,
+      scale: 1,
+    })
+    Object.defineProperty(window, "visualViewport", { value: viewport })
+  })
+}
+
 test.describe("Doc pane", () => {
   test("should create a doc beside its channel, converge two members' edits and show who is in it", async ({
     browser,
@@ -464,6 +480,72 @@ test.describe("Doc pane", () => {
       await expect(box).not.toBeChecked()
       await expect(editor).not.toBeFocused()
     })
+
+    for (const phone of [
+      { name: "Android, which shrinks the app", panned: 0 },
+      { name: "iPhone, which covers and pans it", panned: 120 },
+    ]) {
+      test(`should keep the toolbar and the caret above the keyboard on ${phone.name}`, async ({ page }) => {
+        const { testId } = await loginAndCreateWorkspace(page, "doc-keyboard")
+        const workspaceId = workspaceIdFromUrl(page)
+        const channelId = await createChannelViaApi(page, workspaceId, `keyboard-${testId}`, "public")
+        const docId = await createDocViaApi(page, workspaceId, channelId)
+        const full = { width: 390, height: 780 }
+        const keyboard = 340
+        await page.setViewportSize(full)
+        if (phone.panned > 0) await fakeIPhoneViewport(page)
+        await page.goto(`/w/${workspaceId}/s/${channelId}?panel=${docId}`)
+        const editor = docEditor(page, docId)
+        await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 15000 })
+        const undo = pane(page, docId).getByRole("button", { name: "Undo" })
+        const bottomOf = async (target: Locator) => {
+          const box = await target.boundingBox()
+          return box ? box.y + box.height : Number.NaN
+        }
+        const gapBelowToolbar = async (visibleBottom: number) => visibleBottom - (await bottomOf(undo))
+        const nearEdge = async (visibleBottom: number) => {
+          const gap = await gapBelowToolbar(visibleBottom)
+          return gap >= 0 && gap <= 16
+        }
+        await expect.poll(() => nearEdge(full.height)).toBe(true)
+
+        await editor.tap()
+        for (let line = 1; line <= 24; line++) {
+          await page.keyboard.type(`Line ${line}`)
+          await page.keyboard.press("Enter")
+        }
+        await page.keyboard.type("Last line")
+
+        const visibleBottom = full.height - keyboard + phone.panned
+        if (phone.panned > 0) {
+          await page.evaluate(
+            (viewport) => {
+              Object.assign(window.visualViewport!, viewport)
+              window.visualViewport!.dispatchEvent(new Event("resize"))
+            },
+            { height: full.height - keyboard, offsetTop: phone.panned }
+          )
+        } else {
+          await page.setViewportSize({ width: full.width, height: visibleBottom })
+        }
+        await expect.poll(() => nearEdge(visibleBottom)).toBe(true)
+        const lastLineShowsAbove = async (bar: Locator) => {
+          const [line, below, above] = await Promise.all([
+            editor.getByText("Last line").boundingBox(),
+            bar.boundingBox(),
+            pane(page, docId).boundingBox(),
+          ])
+          return !!line && !!below && !!above && line.y > above.y && line.y + line.height <= below.y
+        }
+        await expect.poll(() => lastLineShowsAbove(undo)).toBe(true)
+        await expect(editor).toBeFocused()
+
+        await pane(page, docId).getByRole("button", { name: "Link", exact: true }).tap()
+        const linkField = pane(page, docId).getByPlaceholder("https://example.com")
+        await expect(linkField).toBeFocused()
+        await expect.poll(() => lastLineShowsAbove(linkField)).toBe(true)
+      })
+    }
 
     test("should open the doc full-screen from the anchor row and go back to the channel", async ({ page }) => {
       const { testId } = await loginAndCreateWorkspace(page, "doc-phone")

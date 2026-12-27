@@ -4,6 +4,7 @@ export const scrollPositioningEffectAllowlist = {
   "apps/frontend/src/components/board/board-new-posts-row.tsx": 1,
   "apps/frontend/src/components/composer/message-composer.tsx": 2,
   "apps/frontend/src/components/conversations/conversation-panel.tsx": 1,
+  "apps/frontend/src/components/docs/use-caret-above-toolbar.ts": 1,
   "apps/frontend/src/components/editor/triggers/emoji-grid.tsx": 1,
   "apps/frontend/src/components/editor/triggers/suggestion-list.tsx": 1,
   "apps/frontend/src/components/image-gallery.tsx": 1,

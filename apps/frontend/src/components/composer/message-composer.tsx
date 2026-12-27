@@ -19,6 +19,7 @@ import {
   isEditableFocused,
   KEYBOARD_VIEWPORT_THRESHOLD_PX,
   VIEWPORT_RECONCILE_TOLERANCE_PX,
+  effectiveViewportHeight,
 } from "@/hooks/use-visual-viewport"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useStableCallback } from "@/hooks/use-stable-callback"
@@ -420,16 +421,13 @@ export function MessageComposer({
       clearTimeout(keyboardSettleId)
       keyboardSettleId = window.setTimeout(() => {
         if (isEditableFocused()) return
-        const height = visibleViewportHeight()
         closedViewportHeightRef.current = closedViewportHeightEstimate()
-        applyViewportGeometry(height)
+        applyViewportGeometry()
         applyKeyboardState(false)
       }, MOBILE_KEYBOARD_SETTLE_MS)
     }
-    const applyViewportGeometry = (height: number) => {
-      const phantomShrink =
-        !!visualViewport && !isEditableFocused() && height < window.innerHeight - KEYBOARD_VIEWPORT_THRESHOLD_PX
-      const effectiveHeight = phantomShrink ? window.innerHeight : height
+    const applyViewportGeometry = () => {
+      const effectiveHeight = Math.round(effectiveViewportHeight())
       setMobileViewportHeight((current) => (current === effectiveHeight ? current : effectiveHeight))
       const viewportTop = visualViewport?.offsetTop ?? 0
       const viewportBottom = viewportTop + effectiveHeight
@@ -448,7 +446,7 @@ export function MessageComposer({
     const measureKeyboardState = () => {
       const height = visibleViewportHeight()
       const focusedInside = !!root?.contains(document.activeElement)
-      applyViewportGeometry(height)
+      applyViewportGeometry()
       if (!focusedInside) {
         if (mobileKeyboardOpenRef.current) settleClosedViewport()
         else applyKeyboardState(false)
@@ -479,7 +477,7 @@ export function MessageComposer({
         closedViewportHeightRef.current =
           keyboardOpen || anotherEditorOwnsFocus ? expectedClosedHeight : closedViewportHeightEstimate()
         committedOrientationRef.current = { angle: orientationAngle(), width }
-        applyViewportGeometry(height)
+        applyViewportGeometry()
         refreshMobileGeometry((version) => version + 1)
         applyKeyboardState(keyboardOpen)
       }, MOBILE_ORIENTATION_SETTLE_MS)
@@ -490,7 +488,7 @@ export function MessageComposer({
         committed.angle !== orientationAngle() ||
         (committed.width > 0 && visibleViewportWidth() > 0 && committed.width !== visibleViewportWidth())
       if (geometryChanged) {
-        applyViewportGeometry(visibleViewportHeight())
+        applyViewportGeometry()
         settleGeometry()
         return
       }
