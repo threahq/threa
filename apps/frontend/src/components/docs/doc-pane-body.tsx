@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { Archive, Paperclip } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { SCROLL_FADE_PX } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PaneAttachTarget, carriesAttachment } from "@/components/panes/pane-drop"
 import { createDocumentExtensions } from "@/components/editor/editor-extensions"
@@ -46,8 +47,11 @@ import type { EffectiveArchived } from "@/hooks/use-effective-archived"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { useAttachments } from "@/hooks/use-attachments"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
+import { useKeyboardLift } from "@/hooks/use-keyboard-lift"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useLatest } from "@/hooks/use-latest"
+import { keepEditorFocusProps } from "@/lib/keep-editor-focus"
 import { getEffectiveEditorBindings } from "@/lib/keyboard-shortcuts"
 import { cn } from "@/lib/utils"
 import { useWorkspaceStream, type CachedStream } from "@/stores/workspace-store"
@@ -57,6 +61,7 @@ import { DocBlockGutter } from "./doc-block-gutter"
 import { DocHistoryButtons } from "./doc-history-buttons"
 import { DocTitle } from "./doc-title"
 import { DocBacklinks } from "./doc-backlinks"
+import { useCaretAboveToolbar } from "./use-caret-above-toolbar"
 import { useDocBlockLanding } from "./use-doc-block-landing"
 import { droppedFilesWithHandles, openFilesFor } from "@/lib/uploads/file-handles"
 
@@ -150,6 +155,7 @@ function DocEditor({
 }: DocEditorProps) {
   const isMobile = useIsMobile()
   const isTouch = useInputMode() === "touch"
+  const toolbarAtBottom = useIsMobileOrCoarse()
   const { openMedia } = useMediaGallery()
   const mediaViewer = useMemo<MediaViewer>(() => ({ open: openMedia, readOnly: !canWrite }), [openMedia, canWrite])
   const threads = useDocBlockThreads(workspaceId, docId, joinCount)
@@ -173,6 +179,7 @@ function DocEditor({
   const latestUpload = useLatest({ uploadFile, imageCount })
   const editorRef = useRef<Editor | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const scrollerRef = useRef<HTMLDivElement>(null)
   const placeholderIdsRef = useRef(new Set<string>())
   const { preferences } = usePreferences()
   const customBindings = preferences?.keyboardShortcuts
@@ -263,6 +270,8 @@ function DocEditor({
     editable: canWrite,
     onBlur,
     editorProps: {
+      scrollMargin: toolbarAtBottom ? SCROLL_FADE_PX : undefined,
+      scrollThreshold: toolbarAtBottom ? SCROLL_FADE_PX : undefined,
       attributes: { class: EDITOR_SURFACE_CLASS, "aria-label": "Doc" },
       clipboardTextSerializer: serializeClipboardSlice,
       handlePaste: (view, event) => {
@@ -318,6 +327,8 @@ function DocEditor({
   })
   editorRef.current = editor
   useDocBlockLanding(editor, docId)
+  useKeyboardLift(rootRef, toolbarAtBottom)
+  useCaretAboveToolbar(editor, scrollerRef, toolbarAtBottom)
 
   useEffect(() => {
     if (editor && editor.isEditable !== canWrite) editor.setEditable(canWrite)
@@ -365,6 +376,46 @@ function DocEditor({
     if (!DROPPABLE_TEXT_TYPES.some((type) => event.dataTransfer.getData(type))) event.preventDefault()
   }
 
+  const toolbar = canWrite && (
+    <div
+      className={cn(COLUMN_CLASS, "shrink-0", toolbarAtBottom && "relative py-1.5")}
+      {...keepEditorFocusProps(toolbarAtBottom)}
+    >
+      {toolbarAtBottom && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-full bg-gradient-to-t from-background to-transparent"
+          style={{ height: SCROLL_FADE_PX }}
+        />
+      )}
+      <EditorToolbar
+        editor={editor}
+        isVisible
+        inline
+        inlinePosition={toolbarAtBottom ? "foot" : "above"}
+        linkPopoverOpen={linkPopoverOpen}
+        onLinkPopoverOpenChange={setLinkPopoverOpen}
+        showSpecialInputControls={isMobile}
+        touch={isTouch}
+        trailingContent={
+          <>
+            <DocHistoryButtons editor={editor} ydoc={ydoc} docId={docId} touch={isTouch} />
+            <AttachButton
+              touch={isTouch}
+              onAttach={() =>
+                openFilesFor(fileInputRef.current, {
+                  onChange: onFilesPicked,
+                  preferInput: isMobile || isTouch,
+                })
+              }
+            />
+          </>
+        }
+      />
+      <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFilesPicked} />
+    </div>
+  )
+
   return (
     <MediaViewerContext.Provider value={mediaViewer}>
       <ComposerPillDndProvider editor={editor}>
@@ -377,35 +428,7 @@ function DocEditor({
           onDrop={onDrop}
         >
           {isMobile && <HistoryBackClose open={focused} onClose={() => editor?.commands.blur()} />}
-          {canWrite && (
-            <div className={cn(COLUMN_CLASS, "shrink-0")}>
-              <EditorToolbar
-                editor={editor}
-                isVisible
-                inline
-                inlinePosition="above"
-                linkPopoverOpen={linkPopoverOpen}
-                onLinkPopoverOpenChange={setLinkPopoverOpen}
-                showSpecialInputControls={isMobile}
-                touch={isTouch}
-                trailingContent={
-                  <>
-                    <DocHistoryButtons editor={editor} ydoc={ydoc} docId={docId} touch={isTouch} />
-                    <AttachButton
-                      touch={isTouch}
-                      onAttach={() =>
-                        openFilesFor(fileInputRef.current, {
-                          onChange: onFilesPicked,
-                          preferInput: isMobile || isTouch,
-                        })
-                      }
-                    />
-                  </>
-                }
-              />
-              <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFilesPicked} />
-            </div>
-          )}
+          {!toolbarAtBottom && toolbar}
           {archived.isArchived && (
             <DocArchivedBar
               workspaceId={workspaceId}
@@ -413,7 +436,7 @@ function DocEditor({
               onUnarchive={onUnarchive}
             />
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+          <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
             <div
               ref={setColumn}
               className={cn(
@@ -455,6 +478,7 @@ function DocEditor({
               )}
             </div>
           </div>
+          {toolbarAtBottom && toolbar}
         </div>
         <PaneAttachTarget root={rootRef} attach={canWrite && editor ? attachAtEnd : null} />
         {canWrite && <ComposerPillActions editor={editor} />}

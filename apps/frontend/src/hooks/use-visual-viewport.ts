@@ -58,15 +58,6 @@ export function useVisualViewport(enabled: boolean): boolean {
     let optimisticCloseTimeoutId = 0
     let reconcileTimeoutId = 0
 
-    const measureEffectiveHeight = () => {
-      const vvHeight = vv ? vv.height : window.innerHeight
-
-      const editableFocused = isEditableFocused()
-      const looksLikePhantomShrink =
-        !!vv && !editableFocused && vvHeight < window.innerHeight - KEYBOARD_VIEWPORT_THRESHOLD_PX
-      return looksLikePhantomShrink ? window.innerHeight : vvHeight
-    }
-
     const applyHeight = (px: number) => {
       docEl.style.setProperty(VIEWPORT_HEIGHT_VAR, `${px}px`)
       lastWrittenHeight = px
@@ -78,7 +69,7 @@ export function useVisualViewport(enabled: boolean): boolean {
     }
 
     const update = () => {
-      const effectiveHeight = measureEffectiveHeight()
+      const effectiveHeight = effectiveViewportHeight()
       const frozen = performance.now() < suppressWritesUntil
 
       let keyboardOpen = vv ? effectiveHeight < window.innerHeight - KEYBOARD_VIEWPORT_THRESHOLD_PX : false
@@ -103,7 +94,7 @@ export function useVisualViewport(enabled: boolean): boolean {
           pendingGrowthHeight = effectiveHeight
           growthTimerId = window.setTimeout(() => {
             pendingGrowthHeight = Number.NaN
-            const settled = measureEffectiveHeight()
+            const settled = effectiveViewportHeight()
             if (settled !== lastWrittenHeight) applyHeight(settled)
           }, GROWTH_DEBOUNCE_MS)
         }
@@ -153,7 +144,7 @@ export function useVisualViewport(enabled: boolean): boolean {
             setIsKeyboardOpen(false)
             clearTimeout(reconcileTimeoutId)
             reconcileTimeoutId = window.setTimeout(() => {
-              const settled = measureEffectiveHeight()
+              const settled = effectiveViewportHeight()
               if (Math.abs(settled - lastWrittenHeight) > VIEWPORT_RECONCILE_TOLERANCE_PX) applyHeight(settled)
             }, OPTIMISTIC_CLOSE_SUPPRESS_MS)
           }
@@ -221,6 +212,13 @@ function isEditable(el: HTMLElement): boolean {
 export function isEditableFocused(): boolean {
   const el = document.activeElement
   return el instanceof HTMLElement && isEditable(el)
+}
+
+export function effectiveViewportHeight(): number {
+  const vv = window.visualViewport
+  if (!vv) return window.innerHeight
+  const phantomShrink = !isEditableFocused() && vv.height < window.innerHeight - KEYBOARD_VIEWPORT_THRESHOLD_PX
+  return phantomShrink ? window.innerHeight : vv.height
 }
 
 function isIOS(): boolean {
