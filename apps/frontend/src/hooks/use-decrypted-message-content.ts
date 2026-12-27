@@ -69,25 +69,41 @@ export function useDecryptedMessageContent(
     eventId,
   ])
 
-  if (!envelopePayload) {
-    const payload = event.payload as { contentMarkdown?: unknown; contentJson?: unknown } | undefined
-    return {
-      status: "plaintext",
-      contentMarkdown: typeof payload?.contentMarkdown === "string" ? payload.contentMarkdown : "",
-      contentJson: payload?.contentJson as JSONContent | undefined,
-    }
-  }
+  const plaintext = useMemo(() => (envelopePayload ? null : plaintextContent(event)), [envelopePayload, event])
 
-  if (!ctx.ready && ctx.reason === "locked") return { status: "locked" }
-  if (cached?.status === "decrypted" && cached.value) {
-    return {
+  if (plaintext) return plaintext
+  if (!ctx.ready && ctx.reason === "locked") return LOCKED
+  if (cached?.status === "decrypted" && cached.value) return decryptedContent(cached, cached.value)
+  if (cached?.status === "failed") return FAILED
+  return PENDING
+}
+
+const LOCKED: DecryptedMessageContent = { status: "locked" }
+const PENDING: DecryptedMessageContent = { status: "pending" }
+const FAILED: DecryptedMessageContent = { status: "failed" }
+
+const decryptedByEntry = new WeakMap<DecryptCacheEntry, DecryptedMessageContent>()
+
+function decryptedContent(entry: DecryptCacheEntry, value: NonNullable<DecryptCacheEntry["value"]>) {
+  let content = decryptedByEntry.get(entry)
+  if (!content) {
+    content = {
       status: "decrypted",
-      contentMarkdown: cached.value.contentMarkdown,
-      contentJson: cached.value.contentJson,
-      attachmentRefs: cached.value.attachmentRefs ?? [],
-      sources: cached.value.sources ?? [],
+      contentMarkdown: value.contentMarkdown,
+      contentJson: value.contentJson,
+      attachmentRefs: value.attachmentRefs ?? [],
+      sources: value.sources ?? [],
     }
+    decryptedByEntry.set(entry, content)
   }
-  if (cached?.status === "failed") return { status: "failed" }
-  return { status: "pending" }
+  return content
+}
+
+function plaintextContent(event: StreamEvent): DecryptedMessageContent {
+  const payload = event.payload as { contentMarkdown?: unknown; contentJson?: unknown } | undefined
+  return {
+    status: "plaintext",
+    contentMarkdown: typeof payload?.contentMarkdown === "string" ? payload.contentMarkdown : "",
+    contentJson: payload?.contentJson as JSONContent | undefined,
+  }
 }

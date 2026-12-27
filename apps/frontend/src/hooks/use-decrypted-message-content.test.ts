@@ -76,4 +76,22 @@ describe("useDecryptedMessageContent", () => {
       senderId: "persona_system_ariadne",
     })
   })
+
+  it("should return the same payload object across re-renders when the cache entry is unchanged", () => {
+    unlockedSession()
+    mockStreamRow({ rootStreamId: "stream_root" })
+    decryptCacheModule.clearDecryptCache()
+    decryptCacheModule.seedDecryption("evt_1", {
+      contentMarkdown: "sealed body",
+      contentJson: { type: "doc", content: [] },
+    })
+    const event = sealedEvent()
+
+    const { result, rerender } = renderHook(() => useDecryptedMessageContent(event, WORKSPACE_ID, USER_ID))
+    const first = result.current
+    rerender()
+
+    expect(first).toMatchObject({ status: "decrypted", contentMarkdown: "sealed body" })
+    expect(result.current).toBe(first)
+  })
 })
