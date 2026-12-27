@@ -12,7 +12,7 @@ import type { CachedStream } from "@/stores/workspace-store"
 import { streamFallbackLabel } from "@/lib/streams"
 import { cn } from "@/lib/utils"
 
-const TITLE_CLASS = "text-3xl font-semibold tracking-tight"
+const TITLE_CLASS = "text-3xl font-semibold tracking-tight break-words"
 const MAX_TITLE_LENGTH = 100
 const UNTITLED = streamFallbackLabel(StreamTypes.DOC, "generic")
 
@@ -72,9 +72,10 @@ export function DocTitle({ workspaceId, docId, canWrite, onSubmit, className }: 
         label="Doc title"
         placeholder={UNTITLED}
         maxLength={MAX_TITLE_LENGTH}
+        wrap
         className={cn(TITLE_CLASS, "-my-1")}
       >
-        <h1 className={cn("min-w-0 truncate", !current && "text-muted-foreground")}>{current || UNTITLED}</h1>
+        <h1 className={cn("min-w-0", !current && "text-muted-foreground")}>{current || UNTITLED}</h1>
       </InlineEdit>
       {isProtectedRegenerableTitle(stream.displayName, stream.displayNameSource) && (
         <Tooltip>

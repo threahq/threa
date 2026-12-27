@@ -481,6 +481,32 @@ test.describe("Doc pane", () => {
       await expect(editor).not.toBeFocused()
     })
 
+    test("should show a long title in full, on the same lines while it is edited", async ({ page }) => {
+      const { testId } = await loginAndCreateWorkspace(page, "doc-title")
+      const workspaceId = workspaceIdFromUrl(page)
+      const channelId = await createChannelViaApi(page, workspaceId, `title-${testId}`, "public")
+      const docId = await createDocViaApi(page, workspaceId, channelId)
+      await page.setViewportSize({ width: 390, height: 780 })
+      await page.goto(`/w/${workspaceId}/s/${channelId}?panel=${docId}`)
+      await expect(docEditor(page, docId)).toHaveAttribute("contenteditable", "true", { timeout: 15000 })
+      const heading = pane(page, docId).getByRole("heading", { level: 1 })
+      const field = pane(page, docId).getByRole("textbox", { name: "Doc title" })
+      const heightOf = async (target: Locator) => (await target.boundingBox())?.height
+      const oneLine = await heightOf(heading)
+
+      for (const title of ["American pancakes with saffron and cloudberry jam", "Saffranspannkaksfrukosttallrikar"]) {
+        await heading.tap()
+        await field.fill(title)
+        const editedHeight = await heightOf(field)
+        expect(editedHeight).toBeGreaterThan(oneLine!)
+        expect(await field.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+        await field.press("Enter")
+        await expect(heading).toHaveText(title)
+        expect(await heightOf(heading)).toBe(editedHeight)
+        expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      }
+    })
+
     for (const phone of [
       { name: "Android, which shrinks the app", panned: 0 },
       { name: "iPhone, which covers and pans it", panned: 120 },

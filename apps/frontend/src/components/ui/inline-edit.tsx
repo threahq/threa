@@ -12,6 +12,7 @@ interface InlineEditProps extends Omit<ComponentProps<"div">, "children"> {
   placeholder?: string
   maxLength?: number
   canEdit?: boolean
+  wrap?: boolean
   suffix?: ReactNode
   children: ReactNode
 }
@@ -28,6 +29,7 @@ export function InlineEdit({
   placeholder,
   maxLength,
   canEdit = true,
+  wrap = false,
   suffix,
   children,
   className,
@@ -41,6 +43,7 @@ export function InlineEdit({
         label={label}
         placeholder={placeholder}
         maxLength={maxLength}
+        wrap={wrap}
         suffix={suffix}
         className={className}
         onCommit={onCommit}
@@ -72,7 +75,7 @@ export function InlineEdit({
         <button
           type="button"
           aria-label={`Edit ${label.toLowerCase()}`}
-          className="reveal-actions shrink-0 self-center rounded-inline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="reveal-actions flex h-[1lh] shrink-0 items-center self-start rounded-inline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           <EditIcon className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -86,6 +89,7 @@ interface InlineEditFieldProps {
   label: string
   placeholder?: string
   maxLength?: number
+  wrap: boolean
   suffix?: ReactNode
   className?: string
   onCommit: (value: string) => void | Promise<void>
@@ -98,6 +102,7 @@ function InlineEditField({
   label,
   placeholder,
   maxLength,
+  wrap,
   suffix,
   className,
   onCommit,
@@ -125,7 +130,7 @@ function InlineEditField({
     onDone()
   }
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (saving || event.nativeEvent.isComposing) return
     if (event.key === "Enter") {
       event.preventDefault()
@@ -139,30 +144,40 @@ function InlineEditField({
     }
   }
 
+  const Field = wrap ? "textarea" : "input"
+
   return (
     <div className={cn(box, "bg-background ring-1 ring-inset ring-ring", className)}>
       <span className="inline-grid min-w-0 grid-cols-[minmax(0,max-content)]">
-        <span aria-hidden="true" className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "invisible col-start-1 row-start-1 overflow-hidden",
+            wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre"
+          )}
+        >
           {draft || placeholder}
         </span>
-        <input
+        <Field
           aria-label={label}
           value={draft}
           placeholder={placeholder}
           maxLength={maxLength}
           readOnly={saving}
-          size={1}
+          {...(wrap ? { rows: 1, enterKeyHint: "done" } : { size: 1 })}
           autoFocus
           onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => setDraft(event.target.value.replace(/\s*\n\s*/g, " "))}
           onBlur={() => void finish()}
           onKeyDown={handleKeyDown}
           style={{ font: "inherit", letterSpacing: "inherit" }}
-          className="col-start-1 row-start-1 w-full min-w-0 border-0 bg-transparent p-0 outline-none placeholder:text-muted-foreground"
+          className="col-start-1 row-start-1 h-full w-full min-w-0 resize-none overflow-hidden border-0 bg-transparent p-0 outline-none placeholder:text-muted-foreground"
         />
       </span>
       {suffix}
-      <EditIcon className="h-3.5 w-3.5 shrink-0 self-center" aria-hidden="true" />
+      <span aria-hidden="true" className="flex h-[1lh] shrink-0 items-center self-start">
+        <EditIcon className="h-3.5 w-3.5" />
+      </span>
     </div>
   )
 }

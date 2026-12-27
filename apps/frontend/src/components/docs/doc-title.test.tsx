@@ -53,7 +53,7 @@ describe("DocTitle", () => {
 
   async function startEditing() {
     await userEvent.click(screen.getByRole("heading", { level: 1 }))
-    return screen.getByRole("textbox", { name: "Doc title" }) as HTMLInputElement
+    return screen.getByRole("textbox", { name: "Doc title" }) as HTMLTextAreaElement
   }
 
   it("should rename and hand focus to the body when the writer presses Enter", async () => {
@@ -63,6 +63,14 @@ describe("DocTitle", () => {
       renames: [["Launch plan"]],
       submits: 1,
     })
+  })
+
+  it("should keep the title one paragraph when pasted text has line breaks", async () => {
+    renderTitle()
+    await startEditing()
+    await userEvent.paste("Launch plan\nfor spring")
+    await userEvent.keyboard("{Enter}")
+    expect(rename.mock.calls).toEqual([["Launch plan for spring"]])
   })
 
   it("should restore the saved title when the writer presses Escape", async () => {
