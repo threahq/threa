@@ -1,5 +1,5 @@
 import type { Pool } from "pg"
-import type { AI, WebSearchEngine, ConfigResolver } from "@threahq/agent-runtime"
+import type { AI, WebSearchEngine, ConfigResolver, UsageWithCost } from "@threahq/agent-runtime"
 import type { ComponentOverrides } from "./config-types"
 import type { SimClock } from "./sim-clock"
 
@@ -72,6 +72,11 @@ export function createSpendGuard(limitUsd?: number): SpendGuard {
   }
 }
 
+export type ModelCallTracker = <T extends { usage?: UsageWithCost }>(
+  model: string | undefined,
+  call: () => Promise<T>
+) => Promise<T>
+
 export interface EvalContext {
   pool: Pool
   ai: AI
@@ -79,6 +84,7 @@ export interface EvalContext {
   userId: string
   permutation: EvalPermutation
   usage: UsageAccumulator
+  trackModelCall: ModelCallTracker
   signal: AbortSignal
   credentials: {
     webSearchEngines: WebSearchEngine[]

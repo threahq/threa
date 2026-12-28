@@ -87,6 +87,8 @@
         "zod": "^4.2.0",
       },
       "devDependencies": {
+        "@threahq/crypto": "workspace:*",
+        "@threahq/enclave": "workspace:*",
         "@types/compression": "^1.8.1",
         "@types/cookie-parser": "^1",
         "@types/cors": "^2",

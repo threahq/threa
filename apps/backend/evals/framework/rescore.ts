@@ -1,7 +1,7 @@
 import type { EvalSuite, EvalContext, CaseResult, SuiteResult, PermutationResult } from "./types"
 import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { createSpendGuard, createUsageAccumulator, type SpendGuard } from "./types"
-import { createEvalAI, createUsageTrackingAI, printSummary } from "./runner"
+import { createEvalAI, createModelCallTracker, createUsageTrackingAI, printSummary } from "./runner"
 import type { Pool } from "pg"
 
 interface StoredReport {
@@ -72,6 +72,7 @@ export async function rescoreReport(
         userId: "rescore",
         permutation: { model: storedPerm.model, temperature: storedPerm.temperature ?? undefined },
         usage,
+        trackModelCall: createModelCallTracker(usage, credit, spend),
         signal: spend.signal,
         credentials: { webSearchEngines: [] },
         judgeModel: options.judgeModel,

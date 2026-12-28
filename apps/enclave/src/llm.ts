@@ -80,7 +80,7 @@ interface OpenRouterResponse {
   usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }
 }
 
-export function createOpenRouterChat(config: EnclaveConfig): RawChatFn {
+export function createOpenRouterChat(config: Pick<EnclaveConfig, "openRouterApiKey" | "openRouterBaseUrl">): RawChatFn {
   return async (req) => {
     const res = await fetch(`${config.openRouterBaseUrl}/chat/completions`, {
       method: "POST",
