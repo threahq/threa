@@ -181,6 +181,19 @@ describe("fetchGenericMetadata", () => {
 
     expect({ status: result.status, title: result.title }).toEqual({ status: "failed", title: undefined })
   })
+
+  test("should fetch a share link without its fragment, which can hold a decryption key", async () => {
+    const requested: string[] = []
+    spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL) => {
+      requested.push(String(input))
+      throw new Error("Unable to connect")
+    }) as unknown as typeof fetch)
+
+    const result = await fetchGenericMetadata("https://share.example.com/s/abc?lang=en#synthetic-key")
+
+    expect(result.status).toBe("failed")
+    expect(requested).toEqual(["https://share.example.com/s/abc?lang=en"])
+  })
 })
 
 describe("createLinkPreviewWorker", () => {
