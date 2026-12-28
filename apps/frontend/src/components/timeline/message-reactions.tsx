@@ -167,7 +167,7 @@ function ReactionRow({
   )
 
   return (
-    <div className="flex flex-wrap items-center gap-3 pt-1">
+    <div className="flex flex-wrap items-center gap-1.5 pt-1">
       {shown.map(({ shortcode, userIds, arrivedAt, leaving }) => (
         <PopIn key={shortcode} axis="x" arrivedAt={arrivedAt} leaving={leaving}>
           <ReactionPillDetails emoji={shortcode} reactions={reactions} workspaceId={workspaceId}>
@@ -233,7 +233,7 @@ export const ReactionPill = forwardRef<
       ref={ref}
       type="button"
       className={cn(
-        "reveal-host relative inline-flex min-h-8 min-w-8 items-center justify-center gap-0.5 rounded-control px-1 transition-colors",
+        "reveal-host relative inline-flex min-h-8 items-center justify-center gap-1 rounded-control px-2 transition-colors",
         onToggle ? "hover:bg-muted" : "cursor-default",
         hasReacted && reactedByMeClass,
         hasReacted && onToggle && "hover:bg-primary/20"
@@ -249,7 +249,7 @@ export const ReactionPill = forwardRef<
         </span>
         {hasReacted && onToggle && <X className="reveal-actions-hover-only absolute inset-0 h-4 w-4 text-primary/70" />}
       </span>
-      <span className="-translate-y-1.5 text-[11px] leading-none tabular-nums text-muted-foreground">
+      <span className="text-xs leading-none tabular-nums text-muted-foreground">
         <RollingNumber value={userIds.length} />
       </span>
     </button>
