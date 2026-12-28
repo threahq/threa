@@ -30,6 +30,8 @@ A line labelled **New** marks where your unread messages begin. Where a stream o
 - **At the latest message** (the default): the stream opens at the bottom, and an **N new messages** button jumps up to where you left off.
 - **At the first unread**: the stream opens where you left off, and a **Jump to latest** button takes you to the bottom.
 
+If you had scrolled up in a channel, direct message or scratchpad, it reopens at the message you were reading, however far back that is, when you go back to it, switch to **Timeline** from its Board view or restart Threa within 12 hours. **Jump to latest** takes you to the bottom. Choosing the stream in the sidebar always opens it as described above.
+
 ## Mark as read and unread
 
 In a message's menu:

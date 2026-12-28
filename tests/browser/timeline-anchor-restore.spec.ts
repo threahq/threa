@@ -1,9 +1,18 @@
 import { test, expect, type Page } from "@playwright/test"
-import { loginAndCreateWorkspaceViaApi, createChannelViaApi, sendApiOk, waitForScrollIdle } from "./helpers"
+import {
+  loginAndCreateWorkspaceViaApi,
+  createChannelViaApi,
+  expandCollapsedSidebarSections,
+  openPhoneSidebar,
+  sendApiOk,
+  waitForScrollIdle,
+} from "./helpers"
 
 test.describe.configure({ timeout: 120_000 })
 
 const MESSAGE_COUNT = 55
+const FAR_MESSAGE_COUNT = 100
+const ROW_REGROUP_PX = 40
 
 async function seedMessages(
   page: Page,
@@ -35,6 +44,26 @@ async function seedMessages(
   expect(labelsInSequenceOrder, "seeded rows must land in label order").toEqual(
     Array.from({ length: count }, (_, i) => String(i + 1).padStart(3, "0"))
   )
+}
+
+async function seedHistory(page: Page, workspaceId: string, streamId: string, count: number, prefix: string) {
+  const post = (num: number) =>
+    sendApiOk(
+      () =>
+        page.request.post(`/api/workspaces/${workspaceId}/messages`, {
+          data: {
+            streamId,
+            content: `${prefix} msg-${String(num).padStart(3, "0")}`,
+            clientMessageId: crypto.randomUUID(),
+          },
+        }),
+      `Send message ${num}`
+    )
+  const BATCH = 8
+  for (let start = 1; start < count; start += BATCH) {
+    await Promise.all(Array.from({ length: Math.min(BATCH, count - start) }, (_, i) => post(start + i)))
+  }
+  await post(count)
 }
 
 function messageLocator(page: Page, prefix: string, num: number) {
@@ -85,6 +114,74 @@ async function topVisibleMessageNum(page: Page, { startingInView = false } = {})
     }
     return best?.num ?? null
   }, startingInView)
+}
+
+interface Place {
+  num: number
+  top: number
+}
+
+function recordFirstPaints() {
+  const state = window as unknown as { __firstPaint: Place[] | null; __rowsStartingInView: () => Place[] }
+  state.__firstPaint = null
+  state.__rowsStartingInView = () => {
+    const scroller = document.querySelector("[data-stream-scroller]")
+    if (!scroller || document.querySelector("[data-testid='settle-mask']")) return []
+    const view = scroller.getBoundingClientRect()
+    return Array.from(scroller.querySelectorAll<HTMLElement>(".message-item")).flatMap((row) => {
+      const top = row.getBoundingClientRect().top - view.top
+      const match = row.innerText.match(/msg-(\d+)/)
+      return match && top >= -1 && top < view.height ? [{ num: Number(match[1]), top }] : []
+    })
+  }
+  const sample = () => {
+    requestAnimationFrame(sample)
+    if (state.__firstPaint) return
+    const rows = state.__rowsStartingInView()
+    if (rows.length > 0) state.__firstPaint = rows
+  }
+  requestAnimationFrame(sample)
+}
+
+const forgetFirstPaint = (page: Page) =>
+  page.evaluate(() => {
+    ;(window as unknown as { __firstPaint: null }).__firstPaint = null
+  })
+
+const rowsStartingInView = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __rowsStartingInView: () => Place[] }).__rowsStartingInView())
+
+async function pointAtTimeline(page: Page): Promise<void> {
+  const box = await page.locator("[data-suppress-pull-refresh]").boundingBox()
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + 80)
+}
+
+async function readBackPast(page: Page, num: number): Promise<Place> {
+  await pointAtTimeline(page)
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.wheel(0, -1200)
+        await waitForScrollRest(page)
+        return (await topVisibleMessageNum(page)) ?? Infinity
+      },
+      { timeout: 40000, message: `should read back past message ${num}` }
+    )
+    .toBeLessThan(num)
+  await waitForScrollIdle(page, "[data-suppress-pull-refresh]", 30)
+  return (await rowsStartingInView(page))[0]
+}
+
+async function expectReopenedAt(page: Page, place: Place): Promise<Place> {
+  const distanceMoved = (rows: Place[]) =>
+    Math.abs((rows.find((row) => row.num === place.num)?.top ?? Infinity) - place.top)
+  const firstPaint = () => page.evaluate(() => (window as unknown as { __firstPaint: Place[] | null }).__firstPaint)
+  await expect.poll(firstPaint, { timeout: 20000, message: "the stream should reopen" }).not.toBeNull()
+  expect(distanceMoved((await firstPaint())!), "the row in the first paint").toBeLessThan(ROW_REGROUP_PX)
+  await waitForScrollIdle(page, "[data-suppress-pull-refresh]", 40)
+  const rows = await rowsStartingInView(page)
+  expect(distanceMoved(rows), "the row once settled").toBeLessThan(ROW_REGROUP_PX)
+  return rows[0]
 }
 
 test.describe("Timeline anchor restore", () => {
@@ -223,5 +320,124 @@ test.describe("Timeline anchor restore", () => {
     await expect
       .poll(() => distanceFromBottom(page), { timeout: 10000, message: "reload at the tail should land at the tail" })
       .toBeLessThan(150)
+  })
+
+  for (const viewport of [
+    { name: "desktop", width: 1024, height: 500 },
+    { name: "phone", width: 388, height: 854 },
+  ]) {
+    test(`a place far back in the history is where the stream reopens on ${viewport.name}`, async ({ page }) => {
+      const streamId = await createChannelViaApi(page, workspaceId, `far-${testId}`, "public")
+      const otherStreamId = await createChannelViaApi(page, workspaceId, `other-${testId}`, "public")
+      const prefix = `[${testId}]`
+      await seedHistory(page, workspaceId, streamId, FAR_MESSAGE_COUNT, prefix)
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
+      await page.addInitScript(recordFirstPaints)
+
+      await page.goto(`/w/${workspaceId}/s/${streamId}`)
+      await expect(messageLocator(page, prefix, FAR_MESSAGE_COUNT)).toBeVisible({ timeout: 20000 })
+      await expect(page.getByTestId("settle-mask")).toHaveCount(0, { timeout: 20000 })
+      let place = await readBackPast(page, 40)
+
+      await test.step("after a reload", async () => {
+        await page.reload()
+        place = await expectReopenedAt(page, place)
+
+        const row = messageLocator(page, prefix, place.num)
+        const messageId = await row.evaluate((el) => el.closest("[data-message-id]")?.getAttribute("data-message-id"))
+        await sendApiOk(
+          () =>
+            page.request.post(`/api/workspaces/${workspaceId}/messages/${messageId}/reactions`, {
+              data: { emoji: "👍" },
+            }),
+          "React to the message at the restored place"
+        )
+        await expect(row.getByRole("button", { name: "👍 1" })).toBeVisible({ timeout: 10000 })
+      })
+
+      await test.step("coming back from another stream", async () => {
+        if (viewport.name === "phone") await openPhoneSidebar(page)
+        await expandCollapsedSidebarSections(page)
+        await page
+          .getByRole("navigation", { name: "Sidebar navigation" })
+          .locator(`a[href="/w/${workspaceId}/s/${otherStreamId}"]`)
+          .first()
+          .click()
+        await expect(page).toHaveURL(new RegExp(otherStreamId))
+        await expect(messageLocator(page, prefix, place.num)).toHaveCount(0)
+        await forgetFirstPaint(page)
+        await page.goBack()
+        place = await expectReopenedAt(page, place)
+      })
+
+      await test.step("coming back from the stream's Board", async () => {
+        const viewUrl = (view: "Board" | "Timeline") =>
+          page.getByRole("group", { name: "Stream view" }).getByRole("link", { name: view })
+        if (viewport.name === "phone") {
+          await page.goto(`/w/${workspaceId}/s/${streamId}?board=${streamId}`)
+        } else {
+          await viewUrl("Board").click()
+        }
+        await expect(page.locator("[data-stream-scroller]")).toHaveCount(0)
+        await forgetFirstPaint(page)
+        if (viewport.name === "phone") await page.goBack()
+        else await viewUrl("Timeline").click()
+        await expectReopenedAt(page, place)
+      })
+
+      await test.step("reading on to the end is live again", async () => {
+        await pointAtTimeline(page)
+        await expect
+          .poll(
+            async () => {
+              await page.mouse.wheel(0, 3000)
+              await waitForScrollRest(page)
+              if (!(await messageLocator(page, prefix, FAR_MESSAGE_COUNT).isVisible())) return false
+              return (await distanceFromBottom(page))! < 5
+            },
+            { timeout: 30000, message: "should read down to the newest message" }
+          )
+          .toBe(true)
+        await sendApiOk(
+          () =>
+            page.request.post(`/api/workspaces/${workspaceId}/messages`, {
+              data: { streamId, content: `${prefix} msg-999`, clientMessageId: crypto.randomUUID() },
+            }),
+          "Send a message after returning to the end"
+        )
+        await expect(messageLocator(page, prefix, 999)).toBeInViewport({ timeout: 10000 })
+      })
+    })
+  }
+
+  test("jumping to the latest message leaves the reopened place, and a place that never loads opens at the latest", async ({
+    page,
+  }) => {
+    const streamId = await createChannelViaApi(page, workspaceId, `lost-${testId}`, "public")
+    const prefix = `[${testId}]`
+    await seedHistory(page, workspaceId, streamId, FAR_MESSAGE_COUNT, prefix)
+    await page.setViewportSize({ width: 1024, height: 500 })
+    await page.addInitScript(recordFirstPaints)
+
+    await page.goto(`/w/${workspaceId}/s/${streamId}`)
+    await expect(messageLocator(page, prefix, FAR_MESSAGE_COUNT)).toBeVisible({ timeout: 20000 })
+    await expect(page.getByTestId("settle-mask")).toHaveCount(0, { timeout: 20000 })
+    const place = await readBackPast(page, 40)
+    await page.reload()
+    await expectReopenedAt(page, place)
+
+    await page.getByRole("button", { name: "Jump to latest" }).click()
+    await expect(messageLocator(page, prefix, FAR_MESSAGE_COUNT)).toBeInViewport({ timeout: 10000 })
+
+    await readBackPast(page, 40)
+    let asked = false
+    await page.route("**/events/around*", () => {
+      asked = true
+    })
+    await page.reload()
+    await expect(messageLocator(page, prefix, FAR_MESSAGE_COUNT)).toBeInViewport({ timeout: 20000 })
+    await expect(page.getByTestId("settle-mask")).toHaveCount(0)
+    expect(asked, "the stream should have asked for the history around the place").toBe(true)
+    await page.unrouteAll({ behavior: "ignoreErrors" })
   })
 })

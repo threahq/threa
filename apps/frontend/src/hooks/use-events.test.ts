@@ -20,6 +20,7 @@ import {
   useEvents,
 } from "./use-events"
 import * as streamStoreModule from "@/stores/stream-store"
+import { streamKeys } from "./use-streams"
 
 describe("useEvents helpers", () => {
   it("uses the lower older-page floor when scrollback extends past bootstrap", () => {
@@ -189,6 +190,7 @@ describe("useEvents live-tail jump bridge", () => {
   const workspaceId = "ws_push"
   const streamId = "stream_push"
   const getEventsAround = vi.fn<StreamService["getEventsAround"]>()
+  const getEvents = vi.fn<StreamService["getEvents"]>()
 
   function event(id: string, sequence: number, targetStreamId = streamId): CachedEvent {
     return {
@@ -212,14 +214,13 @@ describe("useEvents live-tail jump bridge", () => {
       requestedWorkspaceId === workspaceId && requestedStreamId ? (rowsByStream[requestedStreamId] ?? []) : []
   }
 
-  function wrapper() {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  function wrapper(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
     return function Wrapper({ children }: { children: ReactNode }) {
       return createElement(
         QueryClientProvider,
         { client: queryClient },
         createElement(ServicesProvider, {
-          services: { streams: { getEventsAround } as unknown as StreamService },
+          services: { streams: { getEventsAround, getEvents } as unknown as StreamService },
           children: createElement(PendingMessagesProvider, undefined, children),
         })
       )
@@ -229,6 +230,7 @@ describe("useEvents live-tail jump bridge", () => {
   beforeEach(async () => {
     vi.restoreAllMocks()
     getEventsAround.mockReset()
+    getEvents.mockReset()
     await db.events.clear()
   })
 
@@ -274,6 +276,105 @@ describe("useEvents live-tail jump bridge", () => {
     })
 
     expect(result.current.timeline.events.map((candidate) => candidate.id)).toEqual([stale.id, echo.id])
+  })
+
+  it("keeps a jumped-to window current and rejoins the live tail once its newer pages reach the end", async () => {
+    const [target, between, latest] = [event("target", 2), event("between", 3), event("latest", 4)]
+    vi.spyOn(streamStoreModule, "useStreamEvents").mockImplementation(cachedRowsFor({ [streamId]: [latest] }))
+    getEventsAround.mockResolvedValue({ events: [target], hasOlder: true, hasNewer: true })
+    getEvents.mockResolvedValue({ events: [between, latest] })
+
+    const { result } = renderHook(() => useEvents(workspaceId, streamId), { wrapper: wrapper() })
+    await act(async () => {
+      await result.current.jumpToEvent("msg_target")
+    })
+    expect(result.current.isJumpMode).toBe(true)
+
+    await act(async () => {
+      await db.events.update([workspaceId, target.id], {
+        payload: { messageId: "msg_target", contentMarkdown: "edited" },
+        _patchedAt: 2,
+      })
+    })
+    await waitFor(() =>
+      expect(result.current.events.map((candidate) => candidate.payload)).toEqual([
+        { messageId: "msg_target", contentMarkdown: "edited" },
+      ])
+    )
+
+    act(() => void result.current.fetchNewerEvents())
+    await waitFor(() => expect(result.current.isJumpMode).toBe(false))
+    expect(result.current.events.map((candidate) => candidate.id)).toEqual([target.id, between.id, latest.id])
+    expect(getEvents).toHaveBeenCalledWith(workspaceId, streamId, { after: "2", limit: 50 })
+  })
+
+  async function rejoinedHistory() {
+    const history = Array.from({ length: 250 }, (_, index) => event(`${index + 1}`, index + 1))
+    const span = (from: number, to: number) => history.slice(Math.max(0, from - 1), to)
+    const sequences = (from: number, to: number) => span(from, to).map((row) => row._sequenceNum)
+    getEventsAround.mockResolvedValue({ events: span(15, 64), hasOlder: true, hasNewer: true })
+    getEvents.mockImplementation(async (_workspaceId, _streamId, params) => ({
+      events: params?.before
+        ? span(Number(params.before) - 50, Number(params.before) - 1)
+        : span(Number(params?.after) + 1, Math.min(110, Number(params?.after) + 50)),
+    }))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const replaceLiveWindow = async (from: number, to: number, windowVersion: number) => {
+      await db.events.bulkPut(span(from, to))
+      queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), {
+        events: span(from, to),
+        latestSequence: String(to),
+        hasOlderEvents: true,
+        windowFloor: String(from),
+        windowVersion,
+      })
+    }
+    await replaceLiveWindow(61, 110, 0)
+    const { result } = renderHook(() => useEvents(workspaceId, streamId), { wrapper: wrapper(queryClient) })
+    const shown = () => result.current.events.map((candidate) => Number(candidate.sequence))
+    await waitFor(() => expect(shown()).toEqual(sequences(61, 110)))
+
+    await act(async () => {
+      await result.current.jumpToEvent("msg_40")
+    })
+    act(() => void result.current.fetchOlderEvents())
+    await waitFor(() => expect(shown()).toEqual(sequences(1, 64)))
+    act(() => void result.current.fetchNewerEvents())
+    await waitFor(() => expect(result.current.isJumpMode).toBe(false))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    })
+    expect(shown()).toEqual(sequences(1, 110))
+    return { result, shown, sequences, replaceLiveWindow }
+  }
+
+  it("keeps the older pages after rejoining the live tail, without a row that moved to another stream", async () => {
+    const { shown, sequences } = await rejoinedHistory()
+    const withoutMoved = sequences(1, 110).filter((sequence) => sequence !== 50 && sequence !== 105)
+
+    await act(async () => {
+      await db.events.bulkDelete([
+        [workspaceId, "event_50"],
+        [workspaceId, "event_105"],
+      ])
+    })
+    await waitFor(() => expect(shown()).toEqual(withoutMoved))
+
+    await act(async () => {
+      await db.events.put({ ...event("50", 3, "stream_thread"), _cachedAt: 2 })
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    })
+    expect(shown()).toEqual(withoutMoved)
+  })
+
+  it("lets go of the rejoined history when a reconnect replaces the live window beyond it", async () => {
+    const { result, shown, sequences, replaceLiveWindow } = await rejoinedHistory()
+
+    await act(async () => {
+      await replaceLiveWindow(201, 250, 1)
+    })
+    await waitFor(() => expect(shown()).toEqual(sequences(201, 250)))
+    expect(result.current.holes).toEqual([])
   })
 
   it("should not show the previous stream's jump window when the stream switches mid-jump", async () => {
