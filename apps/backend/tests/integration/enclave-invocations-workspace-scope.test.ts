@@ -6,7 +6,7 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { E2eStreamsRepository, StreamE2eKeyWrapsRepository } from "../../src/features/e2e-streams"
 import { MessageRepository } from "../../src/features/messaging"
-import { EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
+import { EnclaveInvocationsRepository, EnclaveRuntimesRepository } from "../../src/features/enclave-runtimes"
 import { enclaveInvocationId, enclaveRuntimeId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 const EMPTY_DOC = { type: "doc", content: [] }
@@ -100,6 +100,12 @@ describe("Enclave invocations workspace scope (INV-8)", () => {
 
   async function seedScope(aGens: Generations = {}) {
     const keyId = `eik_scope_${enclaveRuntimeId()}`
+    await EnclaveRuntimesRepository.registerKey(pool, {
+      id: enclaveRuntimeId(),
+      instanceId: `inst_${keyId}`,
+      keyId,
+      publicKey: new Uint8Array(32),
+    })
     return { keyId, a: await seedWorkspace("a", keyId, aGens), b: await seedWorkspace("b", keyId) }
   }
 

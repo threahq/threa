@@ -29,7 +29,11 @@ import {
   E2eStreamsRepository,
   StreamE2eKeyWrapsRepository,
 } from "../../../src/features/e2e-streams"
-import { EnclaveClaimService, EnclaveInvocationsRepository } from "../../../src/features/enclave-runtimes"
+import {
+  EnclaveClaimService,
+  EnclaveInvocationsRepository,
+  EnclaveRuntimesService,
+} from "../../../src/features/enclave-runtimes"
 import { EventService } from "../../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../../src/features/streams"
 import { UserPreferencesService } from "../../../src/features/user-preferences"
@@ -215,6 +219,7 @@ export async function runSealedCompanionTask(
   try {
     assertWebSearchEngines(ctx)
     const keyPair = await createEvalEnclaveKeyPair()
+    await new EnclaveRuntimesService(ctx.pool).registerKey(keyPair)
     const stream = await seedSealedScratchpad(input, ctx, keyPair)
     const user = { id: ctx.userId, type: AuthorTypes.USER }
     const ariadne = { id: ARIADNE_AGENT_ID, type: AuthorTypes.PERSONA }

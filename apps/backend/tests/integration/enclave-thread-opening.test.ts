@@ -12,8 +12,12 @@ import {
   StreamE2eKeyWrapsRepository,
 } from "../../src/features/e2e-streams"
 import { AISpendGate, WorkspaceAIResidencyPolicy } from "../../src/features/ai-usage"
-import { EnclaveClaimService, EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
-import { enclaveInvocationId, streamId, userId, workspaceId } from "../../src/lib/id"
+import {
+  EnclaveClaimService,
+  EnclaveInvocationsRepository,
+  EnclaveRuntimesRepository,
+} from "../../src/features/enclave-runtimes"
+import { enclaveInvocationId, enclaveRuntimeId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 const GENERATION = 3
 
@@ -90,7 +94,7 @@ describe("an enclave turn in an encrypted thread", () => {
     return message
   }
 
-  async function claimFirstThreadReply() {
+  async function claimFirstThreadReply(options: { revokeKey?: boolean } = {}) {
     const { workspace, memberId, channel } = await seedEncryptedChannel()
     const opening = await sealedMessage(workspace, channel, memberId, "sealed opening")
     const thread = streamId()
@@ -112,6 +116,13 @@ describe("an enclave turn in an encrypted thread", () => {
     const reply = await sealedMessage(workspace, thread, memberId, "sealed first reply")
 
     const keyId = `eik_${crypto.randomUUID()}`
+    await EnclaveRuntimesRepository.registerKey(pool, {
+      id: enclaveRuntimeId(),
+      instanceId: `inst_${keyId}`,
+      keyId,
+      publicKey: new Uint8Array(32),
+    })
+    if (options.revokeKey) await EnclaveRuntimesRepository.revoke(pool, keyId)
     await StreamE2eKeyWrapsRepository.insertMany(pool, [
       {
         workspaceId: workspace,
@@ -168,5 +179,9 @@ describe("an enclave turn in an encrypted thread", () => {
       "## Context\n\nYou are in a thread. This is a focused thread branching from a parent conversation."
     )
     expect(assignment?.systemVolatile).not.toContain("You are in a personal scratchpad")
+  })
+
+  test("should hand no turn to an enclave whose key was revoked while its claim poll was open", async () => {
+    expect(await claimFirstThreadReply({ revokeKey: true })).toBeNull()
   })
 })
