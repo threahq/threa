@@ -7,6 +7,7 @@ import {
   buildMessageAad,
   buildNameAad,
   buildSummaryAad,
+  buildTranscriptAad,
   buildWrapAad,
   bytesToBase64,
   decryptAttachmentBytes,
@@ -17,20 +18,23 @@ import {
   sealMessage,
   serializeSealedPayload,
   unwrapStreamKey,
+  utf8Encode,
   type AttachmentRef,
 } from "@threahq/crypto"
-import type {
-  EnclaveMidTurnMessage,
-  EnclaveSealedStreamMessage,
-  EnclaveSessionAssignment,
-  EnclaveSessionResult,
-  SealedReply,
-  SealedStep,
-  SealedStepStart,
-  EnclaveSealedSubstep,
-  EnclaveSealedSummary,
-  EnclaveNamingDecision,
-  EnclaveSskWrap,
+import {
+  ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES,
+  type EnclaveMidTurnMessage,
+  type EnclaveSealedMessage,
+  type EnclaveSealedStreamMessage,
+  type EnclaveSessionAssignment,
+  type EnclaveSessionResult,
+  type SealedReply,
+  type SealedStep,
+  type SealedStepStart,
+  type EnclaveSealedSubstep,
+  type EnclaveSealedSummary,
+  type EnclaveNamingDecision,
+  type EnclaveSskWrap,
 } from "@threahq/types"
 import {
   EnclaveTurnDriver,
@@ -46,6 +50,7 @@ import {
   formatMessagesWithTemporal,
   ROLLING_SUMMARY_BATCH_SIZE,
   ROLLING_SUMMARY_MAX_BATCHES,
+  replayableTranscript,
   type NewMessageAwareness,
   type FormattableMessage,
   type NewMessageInfo,
@@ -518,6 +523,19 @@ export async function runEnclaveTurn(
     } catch {}
   }
 
+  const sealedTranscript =
+    abortSignal?.aborted || !request.triggerStreamId
+      ? null
+      : await sealTurnTranscript({
+          rootStreamId: request.streamId,
+          streamId: request.triggerStreamId,
+          sessionId: request.sessionId,
+          keyGeneration: request.reply.keyGeneration,
+          key: replySsk,
+          input: replayableTranscript(messages),
+          turn: loopResult.transcript,
+        })
+
   return {
     messageIds,
     model: modelFallback.activeModel(),
@@ -525,6 +543,56 @@ export async function runEnclaveTurn(
     ...(loopResult.lastProcessedSequence > 0n
       ? { lastProcessedSequence: loopResult.lastProcessedSequence.toString() }
       : {}),
+    ...(sealedTranscript ? { sealedTranscript } : {}),
+  }
+}
+
+const TRANSCRIPT_FORMAT_VERSION = 1
+const AES_GCM_TAG_BYTES = 16
+const EMPTY_TRANSCRIPT_BYTES = utf8Encode(JSON.stringify({ v: TRANSCRIPT_FORMAT_VERSION, messages: [] })).length
+
+async function sealTurnTranscript(params: {
+  rootStreamId: string
+  streamId: string
+  sessionId: string
+  keyGeneration: number
+  key: Uint8Array
+  input: ModelMessage[]
+  turn: ModelMessage[]
+}): Promise<EnclaveSealedMessage | null> {
+  const { rootStreamId, streamId, sessionId, keyGeneration, input, turn } = params
+  const sizes = [...input, ...turn].map((message) => utf8Encode(JSON.stringify(message)).length + 1)
+  let sealedBytes = AES_GCM_TAG_BYTES + EMPTY_TRANSCRIPT_BYTES + sizes.reduce((sum, size) => sum + size, 0)
+  let dropped = 0
+  while (sealedBytes > ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES && dropped < input.length) {
+    sealedBytes -= sizes[dropped]
+    dropped++
+  }
+  try {
+    const sealed = await sealMessage({
+      key: params.key,
+      keyGeneration,
+      payload: JSON.stringify({ v: TRANSCRIPT_FORMAT_VERSION, messages: [...input.slice(dropped), ...turn] }),
+      aad: buildTranscriptAad({ rootStreamId, streamId, sessionId, keyGeneration }),
+    })
+    if (sealed.ciphertext.length > ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES) {
+      logger.warn(
+        { sessionId, ciphertextBytes: sealed.ciphertext.length, droppedInputMessages: dropped },
+        "Turn transcript exceeds the sealed transcript cap; the turn completes without it"
+      )
+      return null
+    }
+    if (dropped > 0) {
+      logger.warn(
+        { sessionId, droppedInputMessages: dropped },
+        "Turn transcript dropped its oldest input to fit the cap"
+      )
+    }
+    return { ciphertext: bytesToBase64(sealed.ciphertext), envelope: sealed.envelope }
+  } catch (err) {
+    const errorName = err instanceof Error ? err.name : typeof err
+    logger.warn({ sessionId, errorName }, "Turn transcript could not be sealed; the turn completes without it")
+    return null
   }
 }
 

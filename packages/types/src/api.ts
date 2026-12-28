@@ -468,6 +468,7 @@ export interface EnclaveSessionAssignment {
   sessionId: string
   workspaceId: string
   streamId: string
+  triggerStreamId?: string
   callbackToken: string
   wraps: EnclaveSskWrap[]
   history: (EnclaveSealedStreamMessage & { sequence: string })[]
@@ -506,6 +507,7 @@ export interface EnclaveSessionResult {
   model: string
   usage?: { promptTokens?: number; completionTokens?: number; cost?: number }
   lastProcessedSequence?: string
+  sealedTranscript?: EnclaveSealedMessage
 }
 
 export interface EnclaveSessionFailure {

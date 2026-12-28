@@ -611,6 +611,7 @@ export class EnclaveClaimService {
       eikKeyId: keyId,
       wraps,
       trigger,
+      triggerStreamId: streamId,
       authorNames,
       ...(systemPrompt.temporal ? { temporal: systemPrompt.temporal } : {}),
       priorMessages: surrounding.filter((m) => m.id !== triggerId),
@@ -649,7 +650,7 @@ export class EnclaveClaimService {
         serverId: keyId,
         callbackTokenHash: hashCallbackToken(claimToken),
         replyKeyGeneration: assignment.reply.keyGeneration,
-        initialSequence: 0n,
+        initialSequence: trigger.sequence,
       })
       if (!created) return null
 

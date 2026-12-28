@@ -54,6 +54,7 @@ describe("sessionAssignmentSchema field retention", () => {
   }
   const FULL: Required<EnclaveSessionAssignment> = {
     ...BASE,
+    triggerStreamId: "thread_x",
     history: [{ ...sealed, ...meta, clientMessageId: "client_1", sequence: "41" }],
     threadOpening: { ...sealed, ...meta },
     temporal: { timezone: "Europe/Stockholm", dateFormat: "YYYY-MM-DD", timeFormat: "24h" },

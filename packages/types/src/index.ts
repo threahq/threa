@@ -867,6 +867,7 @@ export {
   ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
   ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
   ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
+  ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES,
 } from "./enclave-assignment-limits"
 
 export type { Slot, SharedMessageSlot, SlotMap, SharedMessageRef } from "./slots"

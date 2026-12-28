@@ -24,6 +24,7 @@ export interface BuildInvokeInputs {
   eikKeyId: string
   wraps: StreamE2eKeyWrap[]
   trigger: Message
+  triggerStreamId: string
   authorNames: ReadonlyMap<string, string>
   temporal?: EnclaveMessageTemporal
   priorMessages: Message[]
@@ -71,6 +72,7 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     callbackToken: inputs.callbackToken,
     workspaceId: e2e.workspaceId,
     streamId: e2e.streamId,
+    triggerStreamId: inputs.triggerStreamId,
     wraps: chosenWraps,
     history,
     ...(threadOpening && { threadOpening }),

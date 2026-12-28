@@ -5,6 +5,7 @@ import {
   ATTACHMENT_KEY_GENERATION,
   buildMessageAad,
   buildSummaryAad,
+  buildTranscriptAad,
   buildWrapAad,
   bytesToBase64,
   generateStreamKey,
@@ -24,7 +25,9 @@ import type {
   SealedStepStart,
   EnclaveSealedSubstep,
   EnclaveSessionAssignment,
+  EnclaveSessionResult,
 } from "@threahq/types"
+import { ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES } from "@threahq/types"
 import { createEnclaveKeyPair, type EnclaveKeyPair } from "../keystore"
 import { OpenRouterRequestError, type RawChatFn, type RawChatRequest, type RawChatResult } from "../llm"
 import { InvokeError, runEnclaveTurn } from "./run-turn"
@@ -181,6 +184,7 @@ function baseRequest(over: Partial<EnclaveSessionAssignment>): EnclaveSessionAss
     callbackToken: "cbtok_test",
     workspaceId: "ws_test",
     streamId: STREAM_ID,
+    triggerStreamId: STREAM_ID,
     wraps: [],
     history: [],
     prompt: {
@@ -724,6 +728,118 @@ describe("runEnclaveTurn", () => {
 
     expect(result.messageIds[0]).toMatch(/^msg_/)
     expect(sent.find((m) => m.messageId === result.messageIds[0])).toBeDefined()
+  })
+
+  describe("when a turn completes", () => {
+    async function openTranscript(
+      ssk: Uint8Array,
+      sealed: EnclaveSessionResult["sealedTranscript"],
+      sessionStreamId = STREAM_ID
+    ) {
+      expect(sealed).toBeDefined()
+      expect(sealed!.envelope.aad).toBe(
+        bytesToBase64(
+          buildTranscriptAad({
+            rootStreamId: STREAM_ID,
+            streamId: sessionStreamId,
+            sessionId: "session_test",
+            keyGeneration: GEN,
+          })
+        )
+      )
+      const raw = await openMessageAsString({
+        key: ssk,
+        envelope: sealed!.envelope,
+        ciphertext: Buffer.from(sealed!.ciphertext, "base64"),
+      })
+      return JSON.parse(raw) as { v: number; messages: { role: string; content: unknown }[] }
+    }
+
+    it("should return the turn's tool call and tool result sealed under the reply key", async () => {
+      await withStubbedWeb(async () => {
+        const keyPair = await createEnclaveKeyPair()
+        const ssk = generateStreamKey()
+        const wrap = await wrapSskToEnclave(keyPair, ssk)
+        const shared = "https://93.184.216.34/docs"
+        const prompt = await sealUnder(ssk, `Summarise ${shared} for me.`, "msg_user", "usr_owner")
+        const chat = stubChat([
+          toolCallReply("read_url", { url: shared }, "call_read"),
+          textReply("It is about tides."),
+        ])
+
+        const result = await runEnclaveTurn(
+          {
+            keyPair,
+            rawChat: chat.fn,
+            ...collector(),
+            tools: { webSearchEngines: createWebSearchEngines({ exa: "exa-test" }) },
+          },
+          baseRequest({ wraps: [wrap], prompt })
+        )
+
+        const transcript = await openTranscript(ssk, result.sealedTranscript)
+        expect(transcript.v).toBe(1)
+        expect(transcript.messages[0]).toEqual({
+          role: "user",
+          content: `[msg:msg_user author:usr_owner] [@Owner] Summarise ${shared} for me.`,
+        })
+        expect(transcript.messages).toContainEqual({
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "call_read", toolName: "read_url", input: { url: shared } }],
+        })
+        const toolMessage = transcript.messages.find((m) => m.role === "tool")
+        expect(JSON.stringify(toolMessage)).toContain("Tides follow the moon.")
+      })
+    })
+
+    it("should seal the transcript for the thread when the turn answers in a thread", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "In the thread.", "msg_user", "usr_owner")
+
+      const result = await runEnclaveTurn(
+        { keyPair, rawChat: stubChat(textReply("Answered.")).fn, ...collector() },
+        baseRequest({ wraps: [wrap], prompt, triggerStreamId: "thread_test" })
+      )
+
+      expect((await openTranscript(ssk, result.sealedTranscript, "thread_test")).v).toBe(1)
+    })
+
+    it("should seal no transcript when the assignment does not name the session's stream", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "Hello.", "msg_user", "usr_owner")
+
+      const result = await runEnclaveTurn(
+        { keyPair, rawChat: stubChat(textReply("Answered.")).fn, ...collector() },
+        baseRequest({ wraps: [wrap], prompt, triggerStreamId: undefined })
+      )
+
+      expect(result.sealedTranscript).toBeUndefined()
+    })
+
+    it("should drop the oldest input when the transcript would exceed the cap", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const bulky = await sealUnder(ssk, "x".repeat(ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES), "msg_1", "usr_owner")
+      const prompt = await sealUnder(ssk, "Now answer.", "msg_user", "usr_owner")
+      const chat = stubChat(textReply("Answered."))
+
+      const result = await runEnclaveTurn(
+        { keyPair, rawChat: chat.fn, ...collector() },
+        baseRequest({ wraps: [wrap], prompt, history: [{ ...bulky, sequence: "1" }] })
+      )
+
+      const transcript = await openTranscript(ssk, result.sealedTranscript)
+      expect(JSON.stringify(transcript)).not.toContain("xxxx")
+      expect(transcript.messages[0]).toEqual({
+        role: "user",
+        content: "[msg:msg_user author:usr_owner] [@Owner] Now answer.",
+      })
+    })
   })
 
   it("should refuse read_url when the URL carries text that never appeared as a link", async () => {

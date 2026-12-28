@@ -2,6 +2,7 @@ import type {
   AgentSessionStatus,
   AgentStepType,
   AgentToolEffect,
+  EnclaveSealedMessage,
   ToolVerificationStatus,
   TraceSource,
 } from "@threahq/types"
@@ -829,6 +830,7 @@ export const AgentSessionRepository = {
       responseMessageId?: string | null
       sentMessageIds?: string[]
       transcript?: SessionTranscript | null
+      sealedTranscript?: EnclaveSealedMessage | null
       recoverFromFailed?: boolean
     }
   ): Promise<AgentSession | null> {
@@ -845,6 +847,8 @@ export const AgentSessionRepository = {
           response_message_id = ${params.responseMessageId ?? null},
           sent_message_ids = ${params.sentMessageIds ?? null},
           transcript = ${params.transcript ? serializeTranscript(params.transcript) : null},
+          sealed_transcript_ciphertext = ${params.sealedTranscript ? Buffer.from(params.sealedTranscript.ciphertext, "base64") : null},
+          sealed_transcript_envelope = ${params.sealedTranscript ? JSON.stringify(params.sealedTranscript.envelope) : null},
           current_step_type = NULL,
           error = NULL,
           completed_at = NOW()

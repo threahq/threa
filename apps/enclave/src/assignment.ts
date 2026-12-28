@@ -47,6 +47,7 @@ export const sessionAssignmentSchema = z
     callbackToken: z.string().min(1),
     workspaceId: z.string().min(1),
     streamId: z.string().min(1),
+    triggerStreamId: z.string().min(1).optional(),
     wraps: z
       .array(
         z.object({

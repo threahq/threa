@@ -40,6 +40,7 @@ export {
   buildWrapAad,
   buildNameAad,
   buildSummaryAad,
+  buildTranscriptAad,
   buildDecisionAad,
   buildDecisionNoteAad,
   type StreamEnvelope,

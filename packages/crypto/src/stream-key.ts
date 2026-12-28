@@ -243,3 +243,33 @@ export function buildSummaryAad(parts: { streamId: string; keyGeneration: number
     utf8Encode(String(parts.keyGeneration))
   )
 }
+
+export function buildTranscriptAad(parts: {
+  rootStreamId: string
+  streamId: string
+  sessionId: string
+  keyGeneration: number
+}): Uint8Array<ArrayBuffer> {
+  for (const [name, value] of [
+    ["rootStreamId", parts.rootStreamId],
+    ["streamId", parts.streamId],
+    ["sessionId", parts.sessionId],
+  ] as const) {
+    if (value.length === 0) throw new Error(`buildTranscriptAad: ${name} must be non-empty`)
+    if (value.includes("|")) throw new Error(`buildTranscriptAad: ${name} must not contain '|'`)
+  }
+  if (!Number.isInteger(parts.keyGeneration) || parts.keyGeneration < 0) {
+    throw new Error("buildTranscriptAad: keyGeneration must be a non-negative integer")
+  }
+  return concatBytes(
+    utf8Encode(parts.rootStreamId),
+    utf8Encode("|"),
+    utf8Encode("transcript"),
+    utf8Encode("|"),
+    utf8Encode(parts.streamId),
+    utf8Encode("|"),
+    utf8Encode(parts.sessionId),
+    utf8Encode("|"),
+    utf8Encode(String(parts.keyGeneration))
+  )
+}
