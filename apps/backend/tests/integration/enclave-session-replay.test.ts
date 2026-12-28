@@ -1,59 +1,28 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import type { Request, Response } from "express"
 import type { Pool } from "pg"
-import { createModelRegistry } from "@threahq/agent-runtime"
-import {
-  AgentSessionStatuses,
-  AuthorTypes,
-  ENCLAVE_CALLBACK_TOKEN_HEADER,
-  type EnclaveSessionAssignment,
-} from "@threahq/types"
+import { AgentSessionStatuses, type EnclaveSessionAssignment } from "@threahq/types"
 import type { RawChatFn, RawChatRequest, RawChatResult } from "@threahq/enclave/src/llm"
-import { runEnclaveTurn } from "@threahq/enclave/src/agent/run-turn"
 import type { EnclaveKeyPair } from "@threahq/enclave/src/keystore"
 import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { AgentSessionRepository } from "../../src/features/agents"
 import { EventService } from "../../src/features/messaging"
-import { AISpendGate, WorkspaceAIResidencyPolicy } from "../../src/features/ai-usage"
-import {
-  EnclaveClaimService,
-  EnclaveInvocationsRepository,
-  EnclaveRuntimesService,
-  createEnclaveSessionHandlers,
-} from "../../src/features/enclave-runtimes"
-import { UserPreferencesService } from "../../src/features/user-preferences"
-import { enclaveInvocationId, messageId, sessionId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { EnclaveRuntimesService } from "../../src/features/enclave-runtimes"
+import { messageId, sessionId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { createModelCallTracker } from "../../evals/framework/runner"
 import { createUsageAccumulator, type EvalContext } from "../../evals/framework/types"
-import { stubStorage } from "../../evals/suites/companion/shared"
 import type { CompanionInput } from "../../evals/suites/companion/cases"
 import {
   createEvalEnclaveKeyPair,
   pinAriadneToEvalModel,
-  postSealedMessage,
+  runSealedTurn,
   seedSealedScratchpad,
+  type SealedStream,
 } from "../../evals/suites/companion/sealed-delivery"
+import { readUrlCall, textReply, withStubbedPage } from "./sealed-turn-stubs"
 
 const PAGE_URL = "https://93.184.216.34/tide-tables"
 const PAGE_MARKER = "TIDE-MARKER-4b7e"
-
-function textReply(text: string): RawChatResult {
-  return { message: { content: text }, model: "stub/model", usage: { prompt_tokens: 10, completion_tokens: 5 } }
-}
-
-function readUrlCall(url: string): RawChatResult {
-  return {
-    message: {
-      content: null,
-      tool_calls: [
-        { id: "call_tides", type: "function", function: { name: "read_url", arguments: JSON.stringify({ url }) } },
-      ],
-    },
-    model: "stub/model",
-    usage: { prompt_tokens: 10, completion_tokens: 5 },
-  }
-}
 
 function scriptedChat(script: RawChatResult[]): { rawChat: RawChatFn; seen: RawChatRequest[] } {
   const seen: RawChatRequest[] = []
@@ -62,20 +31,6 @@ function scriptedChat(script: RawChatResult[]): { rawChat: RawChatFn; seen: RawC
     return script.shift() ?? textReply("{}")
   }
   return { rawChat, seen }
-}
-
-async function withStubbedPage<T>(run: () => Promise<T>): Promise<T> {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = (async () =>
-    new Response(`<html><body><p>Spring tides tonight. ${PAGE_MARKER}</p></body></html>`, {
-      status: 200,
-      headers: { "content-type": "text/html" },
-    })) as unknown as typeof fetch
-  try {
-    return await run()
-  } finally {
-    globalThis.fetch = originalFetch
-  }
 }
 
 describe("an encrypted scratchpad's next turn", () => {
@@ -117,69 +72,19 @@ describe("an encrypted scratchpad's next turn", () => {
   async function runTurn(
     ctx: EvalContext,
     keyPair: EnclaveKeyPair,
-    stream: { streamId: string; ssk: Uint8Array },
+    stream: SealedStream,
     text: string,
     rawChat: RawChatFn
   ): Promise<EnclaveSessionAssignment> {
-    const triggerId = await postSealedMessage(ctx, stream, { id: ctx.userId, type: AuthorTypes.USER }, text)
-    await EnclaveInvocationsRepository.insertPending(pool, {
-      id: enclaveInvocationId(),
-      workspaceId: ctx.workspaceId,
-      streamId: stream.streamId,
-      rootStreamId: stream.streamId,
-      messageId: triggerId,
-      triggeredBy: ctx.userId,
-    })
-    const claims = new EnclaveClaimService({
-      pool,
-      storage: stubStorage,
-      userPreferencesService: new UserPreferencesService(pool),
-      spendGate: new AISpendGate({ pool }),
-      modelPlacement: {
-        modelRegistry: createModelRegistry(),
-        aiResidency: new WorkspaceAIResidencyPolicy({ pool }),
-        loadModelEntitlements: async () => ({ premiumModels: true, lockedModels: true }),
-      },
-    })
-    const assignment = await claims.claimTurn(keyPair.keyId)
-    if (!assignment) throw new Error("expected the enclave key to claim the turn")
-
-    const handlers = createEnclaveSessionHandlers({
-      pool,
-      io: { to: () => ({ emit: () => undefined }) } as never,
-      eventService: new EventService(pool),
-      costService: { recordUsage: async () => undefined } as never,
-      modelRegistry: createModelRegistry(),
-    })
-    const callback = (body: unknown) => {
-      const req = {
-        params: { id: assignment.sessionId },
-        header: (name: string) => (name === ENCLAVE_CALLBACK_TOKEN_HEADER ? assignment.callbackToken : undefined),
-        body,
-      } as unknown as Request
-      const res = { status: () => res, json: () => res, end: () => res } as unknown as Response
-      return { req, res }
-    }
-
-    const result = await withStubbedPage(() =>
-      runEnclaveTurn(
-        {
-          keyPair,
-          rawChat,
-          onMessage: async (reply) => {
-            const { req, res } = callback(reply)
-            await handlers.message(req, res)
-          },
-          onStepStarted: async () => {},
-          onStep: async () => {},
-          onSubstep: async () => {},
-        },
-        assignment
-      )
+    return withStubbedPage(PAGE_MARKER, () =>
+      runSealedTurn(ctx, { keyPair, stream }, text, {
+        rawChat,
+        onMessage: async () => {},
+        onStepStarted: async () => {},
+        onStep: async () => {},
+        onSubstep: async () => {},
+      })
     )
-    const { req, res } = callback(result)
-    await handlers.complete(req, res)
-    return assignment
   }
 
   test("should show Ariadne her previous turn's tool result when she answers the next message in an encrypted scratchpad", async () => {
@@ -189,7 +94,7 @@ describe("an encrypted scratchpad's next turn", () => {
     await new EnclaveRuntimesService(pool).registerKey(keyPair)
     const stream = await seedSealedScratchpad({ timezone: "UTC" } as CompanionInput, ctx, keyPair)
 
-    const first = scriptedChat([readUrlCall(PAGE_URL), textReply("Spring tides are tonight.")])
+    const first = scriptedChat([readUrlCall(PAGE_URL, "call_tides"), textReply("Spring tides are tonight.")])
     await runTurn(ctx, keyPair, stream, `What do the tide tables at ${PAGE_URL} say?`, first.rawChat)
     expect(JSON.stringify(first.seen[1]?.messages)).toContain(PAGE_MARKER)
 
@@ -211,7 +116,7 @@ describe("an encrypted scratchpad's next turn", () => {
     await new EnclaveRuntimesService(pool).registerKey(keyPair)
     const stream = await seedSealedScratchpad({ timezone: "UTC" } as CompanionInput, ctx, keyPair)
 
-    const first = scriptedChat([readUrlCall(PAGE_URL), textReply("Spring tides are tonight.")])
+    const first = scriptedChat([readUrlCall(PAGE_URL, "call_tides"), textReply("Spring tides are tonight.")])
     const firstAssignment = await runTurn(
       ctx,
       keyPair,
