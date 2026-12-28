@@ -719,17 +719,21 @@ describe("a file picked while the previous message is sending", () => {
       return reservation(input)
     })
     const writesOfSentFile: string[] = []
-    let watchSentFile = false
-    const recordWrite = (row: { id?: string; attachments?: Array<{ id: string }> }) => {
-      if (watchSentFile && row.attachments?.some((attachment) => attachment.id === "attach_second")) {
-        writesOfSentFile.push(row.id ?? "?")
-      }
+    let sentFileDraftRemoved = false
+    const holdsSentFile = (row: Partial<CachedDraft>) =>
+      row.attachments?.some((attachment) => attachment.id === "attach_second") ?? false
+    const recordWrite = (row: Partial<CachedDraft>) => {
+      if (sentFileDraftRemoved && holdsSentFile(row)) writesOfSentFile.push(row.id ?? "?")
     }
     const onCreating = (_key: unknown, row: CachedDraft) => recordWrite(row)
     const onUpdating = (changes: Partial<CachedDraft>, _key: unknown, row: CachedDraft) =>
       recordWrite({ ...row, ...changes })
+    const onDeleting = (_key: unknown, row: CachedDraft) => {
+      if (holdsSentFile(row)) sentFileDraftRemoved = true
+    }
     db.drafts.hook("creating", onCreating)
     db.drafts.hook("updating", onUpdating)
+    db.drafts.hook("deleting", onDeleting)
     try {
       mount()
       await settle()
@@ -740,7 +744,6 @@ describe("a file picked while the previous message is sending", () => {
       await userEvent.click(screen.getByRole("button", { name: "type" }))
       await userEvent.click(screen.getByRole("button", { name: "send" }))
       const secondSubmit = lastSubmit
-      watchSentFile = true
       beginApplyWindow()
       try {
         await userEvent.upload(screen.getByLabelText("attach"), new File(["c"], "third.png", { type: "image/png" }))
@@ -770,15 +773,18 @@ describe("a file picked while the previous message is sending", () => {
       expect({
         sent: [0, 1, 2].map(sentAttachmentIds),
         chips: chips(),
+        sentFileDraftRemoved,
         writesOfSentFile,
       }).toEqual({
         sent: [undefined, ["attach_second"], ["attach_third"]],
         chips: [],
+        sentFileDraftRemoved: true,
         writesOfSentFile: [],
       })
     } finally {
       db.drafts.hook("creating").unsubscribe(onCreating)
       db.drafts.hook("updating").unsubscribe(onUpdating)
+      db.drafts.hook("deleting").unsubscribe(onDeleting)
     }
   })
 })
