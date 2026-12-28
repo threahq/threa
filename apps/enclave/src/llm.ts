@@ -1,3 +1,4 @@
+import { logger } from "@threahq/agent-runtime/logger"
 import type { EnclaveConfig } from "./config"
 import type { OpenAiMessage, OpenAiTool } from "./agent/openai-format"
 
@@ -26,6 +27,47 @@ export interface RawChatResult {
 export type RawChatFn = (req: RawChatRequest) => Promise<RawChatResult>
 
 const OPENROUTER_TIMEOUT_MS = 100_000
+
+export class OpenRouterRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`OpenRouter request failed: ${status}`)
+  }
+}
+
+function isProviderFailure(err: unknown): boolean {
+  if (err instanceof OpenRouterRequestError) return err.status === 429 || err.status >= 500
+  return err instanceof Error && err.name === "TimeoutError"
+}
+
+export interface ModelFallback {
+  rawChat: RawChatFn
+  activeModel: () => string
+}
+
+export function withModelFallback(rawChat: RawChatFn, models: string[], canSwitch: () => boolean): ModelFallback {
+  let active = 0
+  return {
+    rawChat: async (req) => {
+      for (;;) {
+        try {
+          return await rawChat({ ...req, model: models[active]! })
+        } catch (err) {
+          if (active + 1 >= models.length || !canSwitch() || !isProviderFailure(err)) throw err
+          logger.warn(
+            {
+              fromModel: models[active],
+              toModel: models[active + 1],
+              status: err instanceof OpenRouterRequestError ? err.status : "timeout",
+            },
+            "Enclave model failed; switching to the fallback model"
+          )
+          active++
+        }
+      }
+    },
+    activeModel: () => models[active]!,
+  }
+}
 
 interface OpenRouterResponse {
   model?: string
@@ -63,7 +105,7 @@ export function createOpenRouterChat(config: EnclaveConfig): RawChatFn {
     })
 
     if (!res.ok) {
-      throw new Error(`OpenRouter request failed: ${res.status}`)
+      throw new OpenRouterRequestError(res.status)
     }
 
     const data = (await res.json()) as OpenRouterResponse

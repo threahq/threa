@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test"
 import { createModelRegistry } from "@threahq/agent-runtime"
-import { fallbackModelFor, resolveTurnModel, type ResolvedTurnModel, type TurnModelContext } from "./turn-model"
+import {
+  fallbackModelFor,
+  resolveModelChain,
+  resolveTurnModel,
+  type ResolvedTurnModel,
+  type TurnModelContext,
+} from "./turn-model"
 import type { TurnPurpose } from "./turn-purpose"
 
 const SONNET = "anthropic/claude-sonnet-4.6"
@@ -433,5 +439,43 @@ describe("fallbackModelFor", () => {
       { model: HAIKU, known: true, singleRegion: false, tier: "standard" },
       { model: LUNA, known: true, singleRegion: false, tier: "standard" },
     ])
+  })
+})
+
+describe("resolveModelChain", () => {
+  const catchUp = { purpose: { kind: "catch_up" } as TurnPurpose, supersededSession: null }
+
+  it("should never place a single-region model when the workspace is residency-pinned", () => {
+    const isSingleRegion = (model: string) => model === SAVANT || model === LUNA
+    expect({
+      pinned: resolveModelChain(
+        { model: SAVANT, escalationModel: null },
+        { ...catchUp, ...unpinned, residencyPinned: true, isSingleRegion }
+      ),
+      unpinned: resolveModelChain(
+        { model: SAVANT, escalationModel: null },
+        { ...catchUp, ...unpinned, isSingleRegion }
+      ),
+    }).toEqual({
+      pinned: [via(HAIKU)],
+      unpinned: [via(SAVANT), via(HAIKU), via(LUNA)],
+    })
+  })
+
+  it("should follow the placed model with its fallbacks in order when the chain is built", () => {
+    expect({
+      sonnet: resolveModelChain(persona, { ...catchUp, ...unpinned }),
+      haiku: resolveModelChain({ model: HAIKU, escalationModel: null }, { ...catchUp, ...unpinned }),
+      luna: resolveModelChain({ model: LUNA, escalationModel: null }, { ...catchUp, ...unpinned }),
+    }).toEqual({
+      sonnet: [via(SONNET), via(HAIKU), via(LUNA)],
+      haiku: [via(HAIKU), via(LUNA)],
+      luna: [via(LUNA), via(HAIKU)],
+    })
+  })
+
+  it("should leave out fallbacks the workspace cannot run when the chain is built", () => {
+    const routesFor = (model: string) => (model === LUNA ? [] : oneRoute(model))
+    expect(resolveModelChain(persona, { ...catchUp, ...unpinned, routesFor })).toEqual([via(SONNET), via(HAIKU)])
   })
 })

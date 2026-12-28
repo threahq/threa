@@ -54,7 +54,7 @@ import {
   type TurnSink,
 } from "@threahq/agent-runtime/runtime"
 import type { EnclaveKeyPair } from "../keystore"
-import type { RawChatFn } from "../llm"
+import { withModelFallback, type RawChatFn } from "../llm"
 import { mintMessageId } from "../ids"
 import { createEnclaveAI, type UsageAccumulator } from "./enclave-ai"
 import { EnclaveTraceObserver } from "./trace-observer"
@@ -238,7 +238,12 @@ export async function runEnclaveTurn(
   const namingInterjections = new Map<string, string>()
   let lastReplyText: string | null = null
 
-  const ai = createEnclaveAI(rawChat, usage)
+  const modelFallback = withModelFallback(
+    rawChat,
+    [request.model, ...(request.fallbackModels ?? [])],
+    () => messageIds.length === 0
+  )
+  const ai = createEnclaveAI(modelFallback.rawChat, usage)
   const model = request.model as unknown as LanguageModel
   const costContext = { workspaceId: request.workspaceId, sessionId: request.sessionId }
 
@@ -422,7 +427,7 @@ export async function runEnclaveTurn(
         request.naming.messageCount + Math.max(0, messageIds.length - 1) + namingInterjections.size
       const effectiveInstruction = advanceNamingInstruction(request.naming, observedMessageCount)
       const evaluated = await evaluateNaming({
-        rawChat,
+        rawChat: modelFallback.rawChat,
         usage,
         model: request.model,
         instruction: effectiveInstruction,
@@ -495,7 +500,7 @@ export async function runEnclaveTurn(
 
   return {
     messageIds,
-    model: request.model,
+    model: modelFallback.activeModel(),
     usage: { promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, cost: usage.cost },
     ...(loopResult.lastProcessedSequence > 0n
       ? { lastProcessedSequence: loopResult.lastProcessedSequence.toString() }

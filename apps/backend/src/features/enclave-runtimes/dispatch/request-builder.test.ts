@@ -43,6 +43,7 @@ const PERSONA = {
   systemPrompt: "You are Ariadne.",
   systemVolatilePrompt: "",
   model: "anthropic/claude-sonnet-4.6",
+  fallbackModels: ["anthropic/claude-haiku-5.5"],
   temperature: 0.7,
   maxTokens: null,
 }
@@ -74,6 +75,7 @@ describe("buildEnclaveSessionAssignment", () => {
       callbackToken: "cbtok_test",
       workspaceId: "ws_1",
       model: "anthropic/claude-sonnet-4.6",
+      fallbackModels: ["anthropic/claude-haiku-5.5"],
       system: "You are Ariadne.",
       temperature: 0.7,
       reply: { keyGeneration: 1, senderId: "persona_ariadne" },

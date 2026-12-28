@@ -58,6 +58,7 @@ describe("sessionAssignmentSchema field retention", () => {
     threadOpening: { ...sealed, ...meta },
     temporal: { timezone: "Europe/Stockholm", dateFormat: "YYYY-MM-DD", timeFormat: "24h" },
     systemVolatile: "Today is Tuesday.",
+    fallbackModels: ["anthropic/claude-haiku-5.5"],
     temperature: 0.3,
     maxTokens: 1024,
     trigger: { messageId: "msg_1", authorName: "Ada", authorType: "user", createdAt: "2026-01-01T00:00:00.000Z" },
@@ -79,6 +80,12 @@ describe("sessionAssignmentSchema field retention", () => {
 
   it("should keep every declared assignment field when the backend ships all of them", () => {
     expect(sessionAssignmentSchema.parse(FULL)).toEqual(FULL)
+  })
+})
+
+describe("sessionAssignmentSchema fallback models", () => {
+  it("should default to no fallback models when an older backend omits them", () => {
+    expect(sessionAssignmentSchema.parse(BASE).fallbackModels).toEqual([])
   })
 })
 

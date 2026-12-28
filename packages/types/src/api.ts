@@ -477,6 +477,7 @@ export interface EnclaveSessionAssignment {
   system: string
   systemVolatile?: string
   model: string
+  fallbackModels?: string[]
   temperature?: number
   maxTokens?: number
   reply: { keyGeneration: number; senderId: string }

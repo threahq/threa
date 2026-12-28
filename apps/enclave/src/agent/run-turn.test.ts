@@ -26,7 +26,7 @@ import type {
   EnclaveSessionAssignment,
 } from "@threahq/types"
 import { createEnclaveKeyPair, type EnclaveKeyPair } from "../keystore"
-import type { RawChatFn, RawChatRequest, RawChatResult } from "../llm"
+import { OpenRouterRequestError, type RawChatFn, type RawChatRequest, type RawChatResult } from "../llm"
 import { InvokeError, runEnclaveTurn } from "./run-turn"
 
 const STREAM_ID = "stream_journal"
@@ -287,6 +287,83 @@ describe("runEnclaveTurn", () => {
       ciphertext: Buffer.from(messageStep!.ciphertext, "base64"),
     })
     expect(stepText).toBe("Paris.")
+  })
+
+  describe("when a model fails", () => {
+    const PRIMARY = "anthropic/claude-sonnet-4.6"
+    const FALLBACK = "anthropic/claude-haiku-5.5"
+
+    function failingChat(failures: Record<string, number>, reply: (req: RawChatRequest) => RawChatResult) {
+      const models: string[] = []
+      const fn: RawChatFn = async (req) => {
+        models.push(req.model)
+        const status = failures[req.model]
+        if (status) throw new OpenRouterRequestError(status)
+        return reply(req)
+      }
+      return { fn, models }
+    }
+
+    async function runWith(chat: { fn: RawChatFn }) {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "Are you there?", "msg_user", "usr_owner")
+      const collected = collector()
+      const run = runEnclaveTurn(
+        { keyPair, rawChat: chat.fn, ...collected },
+        baseRequest({ wraps: [wrap], prompt, model: PRIMARY, fallbackModels: [FALLBACK] })
+      )
+      return { run, sent: collected.sent }
+    }
+
+    it("should answer with the fallback model when the first model returns 503", async () => {
+      const chat = failingChat({ [PRIMARY]: 503 }, () => textReply("Here."))
+      const { run, sent } = await runWith(chat)
+
+      const result = await run
+
+      expect(chat.models).toEqual([PRIMARY, FALLBACK])
+      expect(sent).toHaveLength(1)
+      expect(result.model).toBe(FALLBACK)
+      expect(result.usage).toEqual({ promptTokens: 11, completionTokens: 7, cost: 0.002 })
+    })
+
+    it("should fail the turn when the model rejects the request with 400", async () => {
+      const chat = failingChat({ [PRIMARY]: 400 }, () => textReply("Here."))
+      const { run, sent } = await runWith(chat)
+
+      await expect(run).rejects.toThrow("OpenRouter request failed: 400")
+      expect(chat.models).toEqual([PRIMARY])
+      expect(sent).toHaveLength(0)
+    })
+
+    it("should keep the first model when it fails after a message was sent", async () => {
+      const models: string[] = []
+      const fn: RawChatFn = async (req) => {
+        models.push(req.model)
+        if (models.length > 1) throw new OpenRouterRequestError(503)
+        const sendThenRead = sendMessageReply("On it.")
+        return {
+          ...sendThenRead,
+          message: {
+            ...sendThenRead.message,
+            tool_calls: [
+              ...sendThenRead.message.tool_calls!,
+              ...toolCallReply("read_url", { url: "http://localhost/notes" }).message.tool_calls!,
+            ],
+          },
+        }
+      }
+      const { run, sent } = await runWith({ fn })
+
+      const result = await run
+
+      expect(models.length).toBeGreaterThan(1)
+      expect(new Set(models)).toEqual(new Set([PRIMARY]))
+      expect(sent).toHaveLength(1)
+      expect(result.model).toBe(PRIMARY)
+    })
   })
 
   it("pulls a mid-turn message, reconsiders the draft, and reports the advanced boundary (UX-12)", async () => {

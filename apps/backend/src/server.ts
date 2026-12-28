@@ -906,7 +906,13 @@ export async function startServer(): Promise<ServerInstance> {
 
   const enclaveRuntimesService = new EnclaveRuntimesService(pool)
 
-  const enclaveClaimService = new EnclaveClaimService({ pool, storage, userPreferencesService, spendGate })
+  const enclaveClaimService = new EnclaveClaimService({
+    pool,
+    storage,
+    userPreferencesService,
+    spendGate,
+    modelPlacement: { modelRegistry, aiResidency, loadModelEntitlements },
+  })
 
   const enclaveClaimNudge = config.enclaveInternalApiKey ? new EnclaveClaimNudge({ listenPool: pools.listen }) : null
 

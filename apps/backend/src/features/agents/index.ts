@@ -6,7 +6,8 @@ export type { PersonaAgentDeps, PersonaAgentInput } from "./persona-agent"
 
 export { resolveTurnPurpose } from "./turn-purpose"
 
-export { loadModelOffer, modelEntitlementsLoader } from "./turn-model"
+export { loadModelOffer, loadModelPlacement, modelEntitlementsLoader, resolveModelChain } from "./turn-model"
+export type { ModelPlacementDeps } from "./turn-model"
 
 export { createSessionTraceProjector } from "./runtime"
 

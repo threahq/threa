@@ -8,7 +8,13 @@ import {
   type EnclaveStreamEnvelope,
   AgentSessionStatuses,
 } from "@threahq/types"
-import { AISpendDeniedError, TURN_DIGEST_INJECT_COUNT, type SpendGate } from "@threahq/agent-runtime"
+import {
+  AISpendDeniedError,
+  TURN_DIGEST_INJECT_COUNT,
+  parseModelId,
+  type ModelRegistry,
+  type SpendGate,
+} from "@threahq/agent-runtime"
 import { sessionId as newSessionId, eventId, enclaveInvocationId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 import { withTransaction, type Querier } from "../../db"
@@ -37,7 +43,10 @@ import {
   failSessionWithLifecycleInTransaction,
   hashCallbackToken,
   isE2eCapablePersona,
+  loadModelPlacement,
   resolveActorNames,
+  resolveModelChain,
+  type ModelPlacementDeps,
 } from "../agents"
 import { buildEnclaveSessionAssignment } from "./dispatch/request-builder"
 import { ENCLAVE_RUNTIME_STALENESS_MS } from "./service"
@@ -57,6 +66,9 @@ export const MAX_INLINE_ATTACHMENT_COUNT = 64
 
 const MAX_NO_OP_CLAIMS_PER_POLL = 20
 
+export const ENCLAVE_NO_PLACEABLE_MODEL_ERROR =
+  "Ariadne can't answer in this encrypted chat right now: none of the models it can use is available to this workspace."
+
 export const STALE_RUNNING_HEARTBEAT_MS = 60_000
 
 export const REWRAP_WEBPUSH_REEMIT_MS = 10 * 60 * 1000
@@ -70,7 +82,14 @@ export interface EnclaveClaimServiceDeps {
   storage: StorageProvider
   userPreferencesService: UserPreferencesService
   spendGate: SpendGate
+  modelPlacement: EnclaveModelPlacementDeps
 }
+
+export type EnclaveModelPlacementDeps = Omit<ModelPlacementDeps, "routesFor" | "modelRegistry"> & {
+  modelRegistry: ModelPlacementDeps["modelRegistry"] & Pick<ModelRegistry, "getRoutes">
+}
+
+const ENCLAVE_MODEL_PROVIDER = "openrouter"
 
 export const ENCLAVE_AGENT_FUNCTION_ID = "enclave-agent-loop"
 
@@ -79,12 +98,38 @@ export class EnclaveClaimService {
   private readonly storage: StorageProvider
   private readonly userPreferencesService: UserPreferencesService
   private readonly spendGate: SpendGate
+  private readonly modelPlacement: EnclaveModelPlacementDeps
 
   constructor(deps: EnclaveClaimServiceDeps) {
     this.pool = deps.pool
     this.storage = deps.storage
     this.userPreferencesService = deps.userPreferencesService
     this.spendGate = deps.spendGate
+    this.modelPlacement = deps.modelPlacement
+  }
+
+  private async placeModels(
+    workspaceId: string,
+    persona: { model: string; escalationModel: string | null }
+  ): Promise<{ model: string; fallbackModels: string[] } | null> {
+    const { modelRegistry } = this.modelPlacement
+    const placement = await loadModelPlacement(
+      {
+        ...this.modelPlacement,
+        routesFor: (model) =>
+          modelRegistry
+            .getRoutes(model)
+            .filter((route) => route.provider === ENCLAVE_MODEL_PROVIDER)
+            .map((route) => route.route),
+      },
+      workspaceId
+    )
+    const [model, ...fallbackModels] = resolveModelChain(persona, {
+      ...placement,
+      purpose: { kind: "catch_up" },
+      supersededSession: null,
+    }).map((route) => parseModelId(route).modelId)
+    return model ? { model, fallbackModels } : null
   }
 
   async claimTurn(keyId: string): Promise<EnclaveSessionAssignment | null> {
@@ -313,15 +358,16 @@ export class EnclaveClaimService {
       return true
     }
 
-    const admission = { workspaceId, userId: trigger.authorId, functionId: ENCLAVE_AGENT_FUNCTION_ID }
-    const decision = await this.spendGate.admit(admission)
-    if (!decision.allowed) {
-      const denial = new AISpendDeniedError(admission, decision.reason)
-      const outcome = await withTransaction(pool, async (tx) => {
+    const failTurnVisibly = (params: {
+      error: string
+      claimError: string
+      options?: Parameters<typeof failSessionWithLifecycleInTransaction>[5]
+    }) =>
+      withTransaction(pool, async (tx) => {
         if (!(await ensureTriggerWritable(tx))) return "refused" as const
-        const deniedSessionId = newSessionId()
+        const failedSessionId = newSessionId()
         const created = await AgentSessionRepository.insertRunningOrSkip(tx, {
-          id: deniedSessionId,
+          id: failedSessionId,
           workspaceId,
           streamId,
           personaId: ARIADNE_AGENT_ID,
@@ -333,32 +379,58 @@ export class EnclaveClaimService {
         await EnclaveInvocationsRepository.attachSession(tx, {
           workspaceId,
           id: invocation.id,
-          sessionId: deniedSessionId,
+          sessionId: failedSessionId,
         })
         await this.insertStartedEvent(tx, {
           workspaceId,
           stream: triggerStream,
-          sessionId: deniedSessionId,
+          sessionId: failedSessionId,
           personaName: persona.name,
           triggerMessageId: triggerId,
           startedAt: created.createdAt,
         })
         await failSessionWithLifecycleInTransaction(
           tx,
-          { id: deniedSessionId, workspaceId, streamId, personaId: ARIADNE_AGENT_ID },
+          { id: failedSessionId, workspaceId, streamId, personaId: ARIADNE_AGENT_ID },
           triggerStream,
-          denial.message,
+          params.error,
           (failTx) =>
             EnclaveInvocationsRepository.failClaimed(failTx, {
               workspaceId,
               id: invocation.id,
               keyId,
               claimToken,
-              errorMessage: `AI_SPEND_DENIED:${decision.reason}`,
+              errorMessage: params.claimError,
             }),
-          { spendDenial: decision.reason }
+          params.options
         )
         return "failed" as const
+      })
+
+    const models = await this.placeModels(workspaceId, persona)
+    if (!models) {
+      const outcome = await failTurnVisibly({
+        error: ENCLAVE_NO_PLACEABLE_MODEL_ERROR,
+        claimError: "NO_PLACEABLE_MODEL",
+      })
+      if (outcome === "busy") return completeAsNoOp("another session is running for this stream")
+      if (outcome === "failed") {
+        logger.warn(
+          { invocationId: invocation.id, workspaceId, streamId, model: persona.model },
+          "Enclave turn failed: no placeable model"
+        )
+      }
+      return { kind: "no_op" }
+    }
+
+    const admission = { workspaceId, userId: trigger.authorId, functionId: ENCLAVE_AGENT_FUNCTION_ID }
+    const decision = await this.spendGate.admit(admission)
+    if (!decision.allowed) {
+      const denial = new AISpendDeniedError(admission, decision.reason)
+      const outcome = await failTurnVisibly({
+        error: denial.message,
+        claimError: `AI_SPEND_DENIED:${decision.reason}`,
+        options: { spendDenial: decision.reason },
       })
       if (outcome === "busy") return completeAsNoOp("another session is running for this stream")
       if (outcome === "failed") {
@@ -448,7 +520,8 @@ export class EnclaveClaimService {
       persona: {
         systemPrompt: systemPrompt.stable,
         systemVolatilePrompt: systemPrompt.volatile,
-        model: persona.model,
+        model: models.model,
+        fallbackModels: models.fallbackModels,
         temperature: persona.temperature,
         maxTokens: persona.maxTokens,
       },

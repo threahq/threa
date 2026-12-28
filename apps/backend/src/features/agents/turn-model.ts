@@ -85,6 +85,17 @@ export function resolveTurnModel(
   return { ...placed, route: routes[0]! }
 }
 
+export function resolveModelChain(
+  persona: { model: string; escalationModel: string | null },
+  turnContext: TurnModelContext
+): string[] {
+  const placed = resolveTurnModel(persona, turnContext)
+  const next = fallbackModelFor(placed.model)
+  return [...new Set([placed.model, next, fallbackModelFor(next)])]
+    .filter((model) => modelBlockCause(model, turnContext) === null)
+    .map((model) => routesOf(model, turnContext)[0]!)
+}
+
 function routesOf(model: string, placement: Pick<ModelPlacement, "routesFor">): string[] {
   const routes = placement.routesFor(model)
   if (routes.length === 0) throw new Error(`No provider is configured for any route of ${model}`)

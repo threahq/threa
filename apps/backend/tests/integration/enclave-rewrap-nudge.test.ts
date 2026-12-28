@@ -1,7 +1,9 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
+import { createModelRegistry } from "@threahq/agent-runtime"
 import { StreamTypes } from "@threahq/types"
 import { setupTestDatabase, withTransaction, addTestMember } from "./setup"
+import { WorkspaceAIResidencyPolicy } from "../../src/features/ai-usage"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository } from "../../src/features/streams"
 import { E2eStreamsRepository, StreamE2eKeyWrapsRepository } from "../../src/features/e2e-streams"
@@ -164,6 +166,11 @@ describe("findUnservablePending", () => {
         storage: { getObject: async () => Buffer.alloc(0) } as never,
         userPreferencesService: { getPreferences: async () => ({}) } as never,
         spendGate: { admit: async () => ({ allowed: true }) },
+        modelPlacement: {
+          modelRegistry: createModelRegistry(),
+          aiResidency: new WorkspaceAIResidencyPolicy({ pool: db }),
+          loadModelEntitlements: async () => ({ premiumModels: false, lockedModels: false }),
+        },
       })
     }
 

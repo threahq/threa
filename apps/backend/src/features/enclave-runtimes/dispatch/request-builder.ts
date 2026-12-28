@@ -13,6 +13,7 @@ export interface PersonaInvokeConfig {
   systemPrompt: string
   systemVolatilePrompt: string
   model: string
+  fallbackModels: string[]
   temperature: number | null
   maxTokens: number | null
 }
@@ -78,6 +79,7 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     system: persona.systemPrompt,
     ...(persona.systemVolatilePrompt ? { systemVolatile: persona.systemVolatilePrompt } : {}),
     model: persona.model,
+    fallbackModels: persona.fallbackModels,
     ...(persona.temperature !== null ? { temperature: persona.temperature } : {}),
     ...(persona.maxTokens !== null
       ? { maxTokens: Math.min(persona.maxTokens, ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS) }
