@@ -204,6 +204,41 @@ describe("an encrypted scratchpad's next turn", () => {
     expect(turnTwo.split("What do the tide tables at")).toHaveLength(2)
   }, 60_000)
 
+  test("should leave a message the user deleted after Ariadne's turn out of her next turn in an encrypted scratchpad", async () => {
+    const ctx = await evalContext()
+    await pinAriadneToEvalModel(ctx)
+    const keyPair = await createEvalEnclaveKeyPair()
+    await new EnclaveRuntimesService(pool).registerKey(keyPair)
+    const stream = await seedSealedScratchpad({ timezone: "UTC" } as CompanionInput, ctx, keyPair)
+
+    const first = scriptedChat([readUrlCall(PAGE_URL), textReply("Spring tides are tonight.")])
+    const firstAssignment = await runTurn(
+      ctx,
+      keyPair,
+      stream,
+      `What do the tide tables at ${PAGE_URL} say?`,
+      first.rawChat
+    )
+    await new EventService(pool).deleteMessageForPrincipal(
+      { kind: "user", userId: ctx.userId },
+      {
+        workspaceId: ctx.workspaceId,
+        messageId: firstAssignment.prompt.messageId,
+        streamId: stream.streamId,
+        actorId: ctx.userId,
+      }
+    )
+
+    const second = scriptedChat([textReply("It was the spring tide marker.")])
+    const assignment = await runTurn(ctx, keyPair, stream, "Which marker did that page show?", second.rawChat)
+
+    expect(assignment.deletedMessageIds).toEqual([firstAssignment.prompt.messageId])
+    const turnTwo = JSON.stringify(second.seen[0]?.messages)
+    expect(turnTwo).toContain(PAGE_MARKER)
+    expect(turnTwo).toContain("[Message deleted]")
+    expect(turnTwo).not.toContain("What do the tide tables at")
+  }, 60_000)
+
   describe("choosing which sealed transcripts to replay", () => {
     const stream = streamId()
     const persona = "persona_replay"

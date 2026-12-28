@@ -42,6 +42,7 @@ export interface BuildInvokeInputs {
   priorSummary?: { ciphertext: string; envelope: EnclaveStreamEnvelope }
   summaryCursor?: string
   priorTranscripts?: EnclavePriorTranscript[]
+  deletedMessageIds?: string[]
 }
 
 export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): EnclaveSessionAssignment | null {
@@ -99,6 +100,9 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     ...(inputs.summaryCursor !== undefined ? { summaryCursor: inputs.summaryCursor } : {}),
     ...(inputs.priorTranscripts && inputs.priorTranscripts.length > 0
       ? { priorTranscripts: inputs.priorTranscripts }
+      : {}),
+    ...(inputs.deletedMessageIds && inputs.deletedMessageIds.length > 0
+      ? { deletedMessageIds: inputs.deletedMessageIds }
       : {}),
     reply: { keyGeneration: currentGen, senderId: inputs.replySenderId },
     trigger: {

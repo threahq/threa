@@ -3,6 +3,7 @@ import {
   AUTHOR_TYPES,
   DATE_FORMAT_OPTIONS,
   ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS,
+  ENCLAVE_ASSIGNMENT_MAX_DELETED_MESSAGE_IDS,
   ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
   ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
   ENCLAVE_ASSIGNMENT_MAX_PRIOR_TRANSCRIPTS,
@@ -21,7 +22,7 @@ const MAX_COMPLETION_TOKENS = ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS
 const MAX_INLINE_ATTACHMENTS = ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS
 const MAX_RECENT_DIGESTS = 16
 const MAX_WINDOW_CHARS = 1_000_000
-const MAX_SESSION_ID_CHARS = 200
+const MAX_ID_CHARS = 200
 function base64ByteLength(value: string): number {
   let padding = 0
   if (value.endsWith("=")) padding++
@@ -113,7 +114,7 @@ export const sessionAssignmentSchema = z
     priorTranscripts: z
       .array(
         z.object({
-          sessionId: z.string().min(1).max(MAX_SESSION_ID_CHARS),
+          sessionId: z.string().min(1).max(MAX_ID_CHARS),
           ciphertext: z.string().min(1),
           envelope: streamEnvelopeSchema,
         })
@@ -127,6 +128,10 @@ export const sessionAssignmentSchema = z
           message: `prior transcripts must not exceed ${ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES} bytes together`,
         }
       )
+      .optional(),
+    deletedMessageIds: z
+      .array(z.string().min(1).max(MAX_ID_CHARS))
+      .max(ENCLAVE_ASSIGNMENT_MAX_DELETED_MESSAGE_IDS)
       .optional(),
   })
   .refine((a) => a.system.length + (a.systemVolatile?.length ?? 0) <= MAX_SYSTEM_PROMPT_CHARS, {

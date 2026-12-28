@@ -133,6 +133,7 @@ export interface RecentDigestStep {
 
 export interface SealedTranscriptForReplay {
   sessionId: string
+  triggerSequence: bigint | null
   sealed: EnclaveSealedMessage
 }
 
@@ -1173,14 +1174,19 @@ export const AgentSessionRepository = {
   ): Promise<SealedTranscriptForReplay[]> {
     const result = await db.query<{
       id: string
+      trigger_sequence: string | null
       sealed_transcript_ciphertext: Buffer
       sealed_transcript_envelope: EnclaveSealedMessage["envelope"]
     }>(
       sql`
-        SELECT id, sealed_transcript_ciphertext, sealed_transcript_envelope
+        SELECT id, trigger_sequence, sealed_transcript_ciphertext, sealed_transcript_envelope
         FROM (
           SELECT
             s.id, s.completed_at, s.sealed_transcript_ciphertext, s.sealed_transcript_envelope,
+            (
+              SELECT m.sequence FROM messages m
+              WHERE m.workspace_id = s.workspace_id AND m.id = s.trigger_message_id
+            ) AS trigger_sequence,
             SUM(octet_length(s.sealed_transcript_ciphertext)) OVER (
               ORDER BY s.completed_at DESC, s.id DESC
             ) AS cumulative_bytes
@@ -1199,6 +1205,7 @@ export const AgentSessionRepository = {
     )
     return result.rows.map((row) => ({
       sessionId: row.id,
+      triggerSequence: row.trigger_sequence === null ? null : BigInt(row.trigger_sequence),
       sealed: {
         ciphertext: row.sealed_transcript_ciphertext.toString("base64"),
         envelope: row.sealed_transcript_envelope,

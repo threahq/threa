@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg"
 import { randomUUID } from "node:crypto"
 import {
   AuthorTypes,
+  ENCLAVE_ASSIGNMENT_MAX_DELETED_MESSAGE_IDS,
   ENCLAVE_ASSIGNMENT_MAX_PRIOR_TRANSCRIPTS,
   ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
   StreamTypes,
@@ -607,6 +608,16 @@ export class EnclaveClaimService {
       }))
 
     const priorTranscripts = transcriptRows.reverse().map((row) => ({ ...row.sealed, sessionId: row.sessionId }))
+    const oldestReplayed = transcriptRows[0]
+    const deletedMessageIds = oldestReplayed
+      ? (
+          await StreamEventRepository.list(pool, workspaceId, streamId, {
+            types: ["message_deleted"],
+            afterSequence: oldestReplayed.triggerSequence ?? 0n,
+            limit: ENCLAVE_ASSIGNMENT_MAX_DELETED_MESSAGE_IDS,
+          })
+        ).flatMap((event) => (event.payload as { messageId?: string }).messageId ?? [])
+      : []
 
     const priorSummary = summaryRow?.sealed
       ? { ciphertext: summaryRow.sealed.ciphertext, envelope: summaryRow.sealed.envelope as EnclaveStreamEnvelope }
@@ -643,6 +654,7 @@ export class EnclaveClaimService {
       priorSummary,
       summaryCursor,
       priorTranscripts,
+      deletedMessageIds,
     })
     if (!assignment) {
       throw new Error(

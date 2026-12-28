@@ -1,8 +1,8 @@
 import type { ModelMessage } from "ai"
 import {
-  formatMsgAuthorTag,
   formatNewMessageForModel,
   isNewSinceReplay,
+  maskDeletedMessages,
   maxSequence,
   messageTag,
   replayStored,
@@ -53,14 +53,7 @@ export async function withoutDeletedMessages(
   messages: ModelMessage[]
 ): Promise<ModelMessage[]> {
   const ids = [...new Set(messages.flatMap((message) => messageTag(message)?.messageId ?? []))]
-  const deleted = await MessageRepository.findDeletedIds(db, workspaceId, ids)
-  if (deleted.size === 0) return messages
-  return messages.map((message): ModelMessage => {
-    const tagged = messageTag(message)
-    return tagged && deleted.has(tagged.messageId)
-      ? { role: "user", content: `${formatMsgAuthorTag(tagged.messageId, tagged.authorId)} [Message deleted]` }
-      : message
-  })
+  return maskDeletedMessages(messages, await MessageRepository.findDeletedIds(db, workspaceId, ids))
 }
 
 function expandedSources(params: ConversationReplayParams, messages: MessageWithAttachments[]): string[] {

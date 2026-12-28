@@ -54,6 +54,7 @@ import {
   ROLLING_SUMMARY_MAX_BATCHES,
   replayableTranscript,
   isNewSinceReplay,
+  maskDeletedMessages,
   messageTag,
   replayStored,
   type NewMessageAwareness,
@@ -202,6 +203,7 @@ export async function runEnclaveTurn(
     },
     { isHidden: () => false, log: logger }
   )
+  const replayed = maskDeletedMessages(replay.messages, new Set(request.deletedMessageIds ?? []))
   const personaId = request.reply.senderId
   const newSinceReplay = opened.filter((item) =>
     isNewSinceReplay(
@@ -231,7 +233,7 @@ export async function runEnclaveTurn(
   const promptContent = await buildUserContent(formattedPrompt, prompt.attachmentRefs, ciphertextById)
   const promptMessage = { role: "user", content: promptContent } as ModelMessage
   const newInput: ModelMessage[] = [...formatted.slice(opening.length, -1), promptMessage]
-  const messages: ModelMessage[] = [...formatted.slice(0, opening.length), ...replay.messages, ...newInput]
+  const messages: ModelMessage[] = [...formatted.slice(0, opening.length), ...replayed, ...newInput]
 
   const replySsk = sskByGeneration.get(request.reply.keyGeneration)
   if (!replySsk) throw new InvokeError("No SSK wrap for the reply's key generation")
@@ -357,7 +359,7 @@ export async function runEnclaveTurn(
     systemPrompt: stableSystem,
     volatileSystemPrompt: volatileSystem,
     messages,
-    ...(replay.messages.length > 0 ? { replayedMessageCount: opening.length + replay.messages.length } : {}),
+    ...(replayed.length > 0 ? { replayedMessageCount: opening.length + replayed.length } : {}),
     tools: turnTools,
     toolGuardian: encryptedChatGuardian,
     maxTokens: request.maxTokens,

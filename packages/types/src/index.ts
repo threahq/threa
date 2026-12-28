@@ -870,6 +870,7 @@ export {
   ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
   ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
   ENCLAVE_ASSIGNMENT_MAX_PRIOR_TRANSCRIPTS,
+  ENCLAVE_ASSIGNMENT_MAX_DELETED_MESSAGE_IDS,
 } from "./enclave-assignment-limits"
 
 export type { Slot, SharedMessageSlot, SlotMap, SharedMessageRef } from "./slots"

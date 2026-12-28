@@ -1,5 +1,5 @@
 import type { ModelMessage } from "ai"
-import { MSG_AUTHOR_TAG } from "./pointer-tags"
+import { MSG_AUTHOR_TAG, formatMsgAuthorTag } from "./pointer-tags"
 
 const HIDDEN_PART =
   "[An earlier part of this conversation is hidden here because it drew on sources this audience can't see.]"
@@ -67,9 +67,24 @@ export function summaryTurn(summary: string): ModelMessage {
 }
 
 export function messageTag(message: ModelMessage): { messageId: string; authorId: string } | null {
-  if (message.role !== "user" || typeof message.content !== "string") return null
-  const groups = MSG_AUTHOR_TAG.exec(message.content)?.groups
+  if (message.role !== "user") return null
+  const text =
+    typeof message.content === "string"
+      ? message.content
+      : message.content.flatMap((part) => (part.type === "text" ? [part.text] : []))[0]
+  if (text === undefined) return null
+  const groups = MSG_AUTHOR_TAG.exec(text)?.groups
   return groups ? { messageId: groups.messageId!, authorId: groups.authorId! } : null
+}
+
+export function maskDeletedMessages(messages: ModelMessage[], deletedIds: ReadonlySet<string>): ModelMessage[] {
+  if (deletedIds.size === 0) return messages
+  return messages.map((message): ModelMessage => {
+    const tagged = messageTag(message)
+    return tagged && deletedIds.has(tagged.messageId)
+      ? { role: "user", content: `${formatMsgAuthorTag(tagged.messageId, tagged.authorId)} [Message deleted]` }
+      : message
+  })
 }
 
 export function replayStored(

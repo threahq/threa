@@ -1058,6 +1058,17 @@ describe("runEnclaveTurn", () => {
       expect(sentToModel.split("PRIOR-MARKER")).toHaveLength(2)
     })
 
+    it("should hide a replayed message the user has since deleted", async () => {
+      const { sentToModel } = await replayTurn(async (ssk) => ({
+        priorTranscripts: [await sealTranscriptUnder(ssk, PRIOR_TURN)],
+        deletedMessageIds: ["msg_prior"],
+      }))
+
+      expect(sentToModel).not.toContain("Read https://example.test/tides")
+      expect(sentToModel).toContain("[msg:msg_prior author:usr_owner] [Message deleted]")
+      expect(sentToModel).toContain("PRIOR-MARKER")
+    })
+
     it("should replay transcripts in the order they were sealed when the backend reorders them", async () => {
       const turn = (marker: string) => [{ role: "assistant", content: marker }]
       const { sentToModel } = await replayTurn(async (ssk) => ({

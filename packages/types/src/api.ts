@@ -495,6 +495,7 @@ export interface EnclaveSessionAssignment {
   priorSummary?: EnclaveSealedMessage
   summaryCursor?: string
   priorTranscripts?: EnclavePriorTranscript[]
+  deletedMessageIds?: string[]
 }
 
 export interface SealedTurnContext {

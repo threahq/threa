@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 import type { ModelMessage } from "ai"
 import {
   isNewSinceReplay,
+  maskDeletedMessages,
   replayStored,
   summaryTurn,
   type ReplayConversation,
@@ -152,5 +153,22 @@ describe("isNewSinceReplay", () => {
 
   it("should keep another author's message even when its id matches a sent one", () => {
     expect(isNewSinceReplay({ id: "msg_sent", authorId: "usr_1", sequence: 7n }, replay, "persona_1")).toBe(true)
+  })
+})
+
+describe("maskDeletedMessages", () => {
+  it("should mask a deleted message whose content carries an attachment placeholder", () => {
+    const withImage: ModelMessage = {
+      role: "user",
+      content: [
+        { type: "text", text: "[msg:msg_img author:usr_1] what is in this picture" },
+        { type: "text", text: "[image: photo.png]" },
+      ],
+    }
+
+    expect(maskDeletedMessages([withImage, ...turnB], new Set(["msg_img"]))).toEqual([
+      { role: "user", content: "[msg:msg_img author:usr_1] [Message deleted]" },
+      ...turnB,
+    ])
   })
 })

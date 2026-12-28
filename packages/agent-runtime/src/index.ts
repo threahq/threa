@@ -233,6 +233,7 @@ export { urlHasProvenance, type UrlProvenanceSources } from "./runtime/url-prove
 export { formatMessagesWithTemporal } from "./runtime/message-format"
 export {
   isNewSinceReplay,
+  maskDeletedMessages,
   maxSequence,
   messageTag,
   replayStored,

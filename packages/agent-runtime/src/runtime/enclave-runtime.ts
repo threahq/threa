@@ -21,6 +21,7 @@ export { MAX_MESSAGE_CHARS, truncateMessages } from "./truncation"
 export { replayableTranscript } from "./turn-transcript"
 export {
   isNewSinceReplay,
+  maskDeletedMessages,
   messageTag,
   replayStored,
   type ReplaySession,

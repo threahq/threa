@@ -82,6 +82,7 @@ describe("sessionAssignmentSchema field retention", () => {
     priorSummary: sealed,
     summaryCursor: "40",
     priorTranscripts: [{ ...sealed, sessionId: "session_prior" }],
+    deletedMessageIds: ["msg_deleted"],
   }
 
   it("should keep every declared assignment field when the backend ships all of them", () => {
