@@ -25,7 +25,7 @@ import {
   type FilterIcon,
 } from "@/components/board/board-filter-pickers"
 import { BoardActiveFilterChips } from "@/components/board/board-active-filter-chips"
-import { useUnreadStreamCount } from "@/components/board/use-unread-stream-count"
+import type { BoardUnread } from "@/components/board/use-board-unread"
 import {
   BOARD_ARCHIVED_ON,
   BOARD_ARCHIVED_PARAM,
@@ -44,19 +44,18 @@ import {
   unreadFocusSearch,
 } from "@/components/board/board-filter-params"
 
-export function BoardFilterControls({ workspaceId }: { workspaceId: string }) {
+export function BoardFilterControls({ workspaceId, unread }: { workspaceId: string; unread: BoardUnread }) {
   return (
     <div className="flex shrink-0 items-center">
-      <UnreadToggle workspaceId={workspaceId} />
+      <UnreadToggle unread={unread} />
       <BoardFilterMenu workspaceId={workspaceId} />
     </div>
   )
 }
 
-function UnreadToggle({ workspaceId }: { workspaceId: string }) {
+function UnreadToggle({ unread: { total, shown, hiddenByFilters } }: { unread: BoardUnread }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.toString()
-  const count = useUnreadStreamCount(workspaceId)
   const active = searchParams.get(BOARD_UNREAD_PARAM) === BOARD_UNREAD_ON
   const nextSearch = active ? clearUnreadSearch(search) : unreadFocusSearch(search)
 
@@ -67,7 +66,8 @@ function UnreadToggle({ workspaceId }: { workspaceId: string }) {
       onClick={() => setSearchParams(nextSearch, { replace: true })}
       className={cn("gap-1 px-2 font-normal", active ? "bg-muted text-foreground" : "text-muted-foreground")}
     >
-      Unread {count > 0 && <span className="tabular-nums">{count}</span>}
+      Unread{" "}
+      {total > 0 && <span className="tabular-nums">{active && hiddenByFilters > 0 ? `${shown}/${total}` : total}</span>}
     </Button>
   )
 }

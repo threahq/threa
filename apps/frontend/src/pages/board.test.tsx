@@ -648,6 +648,90 @@ describe("BoardPage unread view", () => {
     mountBoard([makePost()], { entry: UNREAD_ENTRY })
     expect(screen.queryByText("CC Teams tokens")).toBeNull()
   })
+
+  describe("when a filter is on too", () => {
+    beforeEach(() => {
+      const channel = (id: string) => ({ id, type: "channel", visibility: "private", parentStreamId: null })
+      vi.mocked(workspaceStoreModule.useWorkspaceStreams).mockReturnValue([
+        channel("stream_1"),
+        channel("stream_2"),
+      ] as never)
+    })
+
+    it.each([
+      ["another stream", "in=stream_2"],
+      ["another type", "is=dm"],
+      ["an excluded stream", "not-in=stream_1"],
+      ["Mine", "lens=mine"],
+      ["With drafts", "drafts=true"],
+      ["a label", "label=label_1"],
+    ])("should say %s hides the unread stream, and clear all but Unread", async (_name, filter) => {
+      const user = userEvent.setup()
+      const post = { ...makePost({}, { contentMarkdown: "Unread topic." }), rootStreamType: "channel" as const }
+      mountBoard([post], { entry: `${UNREAD_ENTRY}&${filter}` })
+
+      expect(await screen.findByText("1 unread stream is hidden by your filters")).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Unread 0/1" })).toBeInTheDocument()
+
+      await user.click(screen.getByRole("link", { name: "Clear filters" }))
+      expect(await screen.findByText("Unread topic.")).toBeInTheDocument()
+      expect(screen.getByTestId("location")).toHaveTextContent(`/w/${WORKSPACE_ID}/board?lens=all&unread=true`)
+      expect(screen.getByRole("button", { name: "Unread 1" })).toBeInTheDocument()
+    })
+
+    it("should count only what the filter leaves out", async () => {
+      unreadCounts = { stream_1: 2, stream_2: 1 }
+      mountBoard([makePost({}, { contentMarkdown: "Unread topic." })], { entry: `${UNREAD_ENTRY}&in=stream_1` })
+
+      expect(await screen.findByText("Unread topic.")).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Unread 1/2" })).toBeInTheDocument()
+    })
+
+    it("should show a stream whose only unread is in a thread, and count the two as one", async () => {
+      vi.mocked(workspaceStoreModule.useWorkspaceStreams).mockReturnValue([
+        { id: "stream_1", type: "channel", visibility: "private", parentStreamId: null },
+        { id: "thread_1", type: "thread", visibility: "private", parentStreamId: "stream_1", rootStreamId: "stream_1" },
+      ] as never)
+      unreadCounts = { thread_1: 1 }
+      const post = makePost({}, { contentMarkdown: "Topic with a thread." })
+      const { rerenderWith } = mountBoard([post], { entry: `${UNREAD_ENTRY}&in=stream_1` })
+
+      expect(await screen.findByText("Topic with a thread.")).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Unread 1" })).toBeInTheDocument()
+
+      unreadCounts = { stream_1: 2, thread_1: 1 }
+      rerenderWith([post])
+      expect(screen.getByRole("button", { name: "Unread 1" })).toBeInTheDocument()
+    })
+
+    it("should count a stream as shown when the label filter matches one of its threads", async () => {
+      vi.spyOn(workspaceStoreModule, "useWorkspaceLabelAssignments").mockReturnValue([
+        { labelId: "label_1", resourceType: "stream", resourceId: "thread_1" },
+      ] as never)
+      const post = makePost({ streamId: "thread_1" }, { contentMarkdown: "Labelled thread topic." })
+      mountBoard([{ ...post, rootStreamId: "stream_1" }], { entry: `${UNREAD_ENTRY}&label=label_1` })
+
+      expect(await screen.findByText("Labelled thread topic.")).toBeInTheDocument()
+      expect(await screen.findByRole("button", { name: "Unread 1" })).toBeInTheDocument()
+    })
+
+    it("should show one number when only a muted stream is left out", async () => {
+      vi.spyOn(boardExclusionsStoreModule, "useBoardMutedStreamIds").mockReturnValue(new Set(["stream_2"]))
+      unreadCounts = { stream_1: 2, stream_2: 1 }
+      mountBoard([makePost({}, { contentMarkdown: "Unread topic." })], { entry: UNREAD_ENTRY })
+
+      expect(await screen.findByText("Unread topic.")).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Unread 2" })).toBeInTheDocument()
+    })
+
+    it("should not blame the filters for a stream muted from the board", async () => {
+      vi.spyOn(boardExclusionsStoreModule, "useBoardMutedStreamIds").mockReturnValue(new Set(["stream_1"]))
+      mountBoard([makePost()], { entry: `${UNREAD_ENTRY}&in=stream_2` })
+
+      expect(await screen.findByText("Nothing here right now")).toBeInTheDocument()
+      expect(screen.queryByRole("link", { name: "Clear filters" })).toBeNull()
+    })
+  })
 })
 
 describe("BoardPage drafts view", () => {

@@ -20,11 +20,11 @@ import {
   useWorkspaceStreams,
   useWorkspaceUsers,
   useWorkspaceDmPeers,
-  useWorkspaceLabelAssignments,
   useWorkspaceUnreadState,
 } from "@/stores/workspace-store"
 import { useStableBoardView, type BoardViewFilter, type BoardViewPost } from "@/hooks/use-stable-board-view"
-import { selectLabeledStreamIds } from "@/hooks/use-labels"
+import { useBoardScopes } from "@/hooks/use-board-scopes"
+import { useUnreadRootStreams } from "@/components/board/use-unread-stream-count"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { useBoardStreamSubscriptions } from "@/hooks/use-board-stream-subscriptions"
 import { useWorkspaceConversations, useBoardExclusions } from "@/hooks/use-conversations"
@@ -35,13 +35,7 @@ import { useKeepBoardPlace } from "@/hooks/use-board-place"
 import { useBoardPostsReady } from "@/hooks/use-board-posts-ready"
 import { useBoardRevealLatch } from "@/hooks/use-board-reveal-latch"
 import { closeRevealWindows } from "@/hooks/board-reveal-windows"
-import {
-  useBoardCheckedOutDraftScopes,
-  useBoardDraftsReady,
-  useBoardDraftPayloadScopes,
-  useBoardSubtopicDraftIndex,
-} from "@/hooks/use-scope-draft-preview"
-import { parseBoardDraftKey } from "@/lib/board/draft-keys"
+import { useBoardDraftsReady } from "@/hooks/use-scope-draft-preview"
 import { SKELETON_DELAY_MS, useCoordinatedPhase } from "@/contexts/coordinated-loading-context"
 import { FloatingComposerAnchorProvider, FLOATING_COMPOSER_HEIGHT_VAR } from "@/components/composer"
 import { STREAM_COMPOSER_HEIGHT_VAR, readVirtualViewport, scrollByScreen } from "@/hooks/use-timeline-scroll"
@@ -69,7 +63,7 @@ import {
   type BoardFeedSurface,
 } from "@/lib/board/filter-state"
 import { loadBoardPlace, type BoardPlace } from "@/lib/board/place-storage"
-import { BOARD_UNREAD_ON, BOARD_DRAFTS_ON } from "@/components/board/board-filter-params"
+import { BOARD_UNREAD_ON } from "@/components/board/board-filter-params"
 import { cn } from "@/lib/utils"
 import type { BoardLens, ConversationWithStaleness } from "@threahq/types"
 import type { JumpResult } from "@/components/timeline/conversation-overlay/jump"
@@ -100,6 +94,12 @@ const SCOPED_EMPTY_COPY = {
 const STREAM_EMPTY_COPY = {
   title: "No conversations yet",
   body: "Conversations in this stream show up here as cards.",
+}
+
+function filteredUnreadTitle(streams: number): string {
+  return streams === 1
+    ? "1 unread stream is hidden by your filters"
+    : `${streams} unread streams are hidden by your filters`
 }
 
 function recencyBucket(activityMs: number, nowMs: number): string {
@@ -139,12 +139,6 @@ type FeedRow =
   | { kind: "card"; key: string; post: BoardViewPost }
   | { kind: "older"; key: string }
 
-function useCanonicalIds<T extends string>(ids: readonly T[]): { key: string; ids: T[] } {
-  const key = [...ids].sort().join(",")
-  const stable = useMemo(() => (key ? (key.split(",") as T[]) : []), [key])
-  return { key, ids: stable }
-}
-
 export interface BoardFeedHandle {
   scrollToTop: () => void
   revealCard: (conversationId: string) => Promise<JumpResult>
@@ -164,6 +158,7 @@ interface BoardFeedProps {
   workspaceId: string
   selection: BoardFeedSelection
   clearFiltersTo?: To
+  filteredUnread?: { streams: number; clearTo: To }
   surface?: BoardFeedSurface
   ref?: Ref<BoardFeedHandle>
   observeCard?: (element: HTMLElement, conversationId: string) => () => void
@@ -175,6 +170,7 @@ export function BoardFeed({
   workspaceId,
   selection,
   clearFiltersTo,
+  filteredUnread,
   surface = "page",
   ref,
   observeCard,
@@ -182,22 +178,17 @@ export function BoardFeed({
   children,
 }: BoardFeedProps) {
   const { lens, showArchived, unreadOnly, draftsOnly } = selection
-  const { key: scopeKey, ids: scopeStreamIds } = useCanonicalIds(selection.scopeStreamIds)
-  const { key: excludeScopeKey, ids: excludeStreamIds } = useCanonicalIds(selection.excludeStreamIds)
-  const { key: typeKey, ids: scopeStreamTypes } = useCanonicalIds(selection.scopeStreamTypes)
-  const { key: excludeTypeKey, ids: excludeStreamTypes } = useCanonicalIds(selection.excludeStreamTypes)
-  const { key: labelKey, ids: scopeLabelIds } = useCanonicalIds(selection.scopeLabelIds)
-  const { key: excludeLabelKey, ids: excludeLabelIds } = useCanonicalIds(selection.excludeLabelIds)
+  const scopes = useBoardScopes(workspaceId, selection)
   const unreadState = useWorkspaceUnreadState(workspaceId)
   const mutedStreamIds = useBoardMutedStreamIds(workspaceId)
+  const unreadRootStreams = useUnreadRootStreams(workspaceId)
   const liveUnreadStreamIds = useMemo(() => {
     if (!unreadOnly || !unreadState) return null
-    const ids = new Set<string>()
-    for (const [streamId, count] of Object.entries(unreadState.unreadCounts)) {
-      if (count > 0 && !mutedStreamIds.has(streamId)) ids.add(streamId)
-    }
+    const ids = new Set(unreadRootStreams.map((stream) => stream.id))
+    for (const [streamId, count] of Object.entries(unreadState.unreadCounts)) if (count > 0) ids.add(streamId)
+    for (const streamId of mutedStreamIds) ids.delete(streamId)
     return ids
-  }, [unreadOnly, unreadState, mutedStreamIds])
+  }, [unreadOnly, unreadState, unreadRootStreams, mutedStreamIds])
   const unreadFloorRef = useRef<Set<string>>(new Set())
   const unreadFloorSnapshotRef = useRef<ReadonlySet<string> | null>(null)
   const [clearedUnreadIds, setClearedUnreadIds] = useState<ReadonlySet<string>>(EMPTY_CLEARED_UNREAD)
@@ -225,16 +216,6 @@ export function BoardFeed({
     setClearedUnreadIds((prev) => new Set(prev).add(conversationId))
   }, [])
 
-  const labelAssignments = useWorkspaceLabelAssignments(workspaceId)
-  const labelStreamIds = useMemo(
-    () => selectLabeledStreamIds(labelAssignments, scopeLabelIds),
-    [labelAssignments, scopeLabelIds]
-  )
-  const excludeLabelStreamIds = useMemo(
-    () => selectLabeledStreamIds(labelAssignments, excludeLabelIds),
-    [labelAssignments, excludeLabelIds]
-  )
-
   const streams = useWorkspaceStreams(workspaceId)
   const archivedRootSignature = useMemo(() => {
     const ids: string[] = []
@@ -246,88 +227,26 @@ export function BoardFeed({
     [archivedRootSignature]
   )
 
-  const subtopicDraftIndex = useBoardSubtopicDraftIndex(workspaceId)
-  const checkedOutDraftScopes = useBoardCheckedOutDraftScopes(workspaceId)
-  const payloadDraftScopes = useBoardDraftPayloadScopes(workspaceId)
-  const draftConversationSignature = useMemo(() => {
-    const ids = new Set<string>()
-    for (const scope of [...payloadDraftScopes, ...checkedOutDraftScopes]) {
-      const parsed = parseBoardDraftKey(scope)
-      if (parsed && (parsed.kind === "reply" || parsed.kind === "branch-reply")) ids.add(parsed.conversationId)
-    }
-    return [...ids].sort().join(",")
-  }, [payloadDraftScopes, checkedOutDraftScopes])
-  const draftConversationIds = useMemo(
-    () => new Set<string>(draftConversationSignature ? draftConversationSignature.split(",") : []),
-    [draftConversationSignature]
-  )
-  const subtopicMessageSignature = useMemo(() => {
-    const ids = new Set<string>(subtopicDraftIndex.keys())
-    for (const scope of [...payloadDraftScopes, ...checkedOutDraftScopes]) {
-      const parsed = parseBoardDraftKey(scope)
-      if (parsed?.kind === "subtopic") ids.add(parsed.messageId)
-    }
-    return [...ids].sort().join(",")
-  }, [subtopicDraftIndex, payloadDraftScopes, checkedOutDraftScopes])
-  const subtopicDraftMessageIds = useMemo(
-    () => new Set<string>(subtopicMessageSignature ? subtopicMessageSignature.split(",") : []),
-    [subtopicMessageSignature]
-  )
-
   const filter = useMemo<BoardViewFilter>(
     () => ({
-      lens,
-      scope: scopeStreamIds.length > 0 ? { key: scopeKey, ids: new Set(scopeStreamIds) } : null,
-      types: scopeStreamTypes.length > 0 ? { key: typeKey, ids: new Set(scopeStreamTypes) } : null,
-      excludeStreams: excludeStreamIds.length > 0 ? { key: excludeScopeKey, ids: new Set(excludeStreamIds) } : null,
-      excludeTypes: excludeStreamTypes.length > 0 ? { key: excludeTypeKey, ids: new Set(excludeStreamTypes) } : null,
-      labels: labelStreamIds ? { key: labelKey, streamIds: labelStreamIds } : null,
-      excludeLabels: excludeLabelStreamIds ? { key: excludeLabelKey, streamIds: excludeLabelStreamIds } : null,
+      ...scopes,
       unread: unreadStreamIds
         ? { key: BOARD_UNREAD_ON, streamIds: unreadStreamIds, clearedConversationIds: clearedUnreadIds }
-        : null,
-      drafts: draftsOnly
-        ? {
-            key: BOARD_DRAFTS_ON,
-            conversationIds: draftConversationIds,
-            subtopicMessageIds: subtopicDraftMessageIds,
-          }
         : null,
       showArchived,
       archivedRootIds,
     }),
-    [
-      lens,
-      scopeKey,
-      scopeStreamIds,
-      typeKey,
-      scopeStreamTypes,
-      excludeScopeKey,
-      excludeStreamIds,
-      excludeTypeKey,
-      excludeStreamTypes,
-      labelKey,
-      labelStreamIds,
-      excludeLabelKey,
-      excludeLabelStreamIds,
-      unreadStreamIds,
-      clearedUnreadIds,
-      draftsOnly,
-      draftConversationIds,
-      subtopicDraftMessageIds,
-      showArchived,
-      archivedRootIds,
-    ]
+    [scopes, unreadStreamIds, clearedUnreadIds, showArchived, archivedRootIds]
   )
 
   const conversations = useWorkspaceConversations(workspaceId, {
     lens,
-    streams: scopeStreamIds,
-    types: scopeStreamTypes,
-    excludeStreams: excludeStreamIds,
-    excludeTypes: excludeStreamTypes,
-    labels: scopeLabelIds,
-    excludeLabels: excludeLabelIds,
+    streams: selection.scopeStreamIds,
+    types: selection.scopeStreamTypes,
+    excludeStreams: selection.excludeStreamIds,
+    excludeTypes: selection.excludeStreamTypes,
+    labels: selection.scopeLabelIds,
+    excludeLabels: selection.excludeLabelIds,
     showArchived,
     limit: 50,
   })
@@ -347,8 +266,8 @@ export function BoardFeed({
   const hidden = useBoardHiddenConversations(workspaceId)
   const muted = useBoardMutedStreamIds(workspaceId)
   const exclusions = useMemo(
-    () => ({ hidden, muted, muteActive: scopeStreamIds.length === 0 }),
-    [hidden, muted, scopeStreamIds.length]
+    () => ({ hidden, muted, muteActive: scopes.scope === null }),
+    [hidden, muted, scopes.scope]
   )
   const [seedTimedOut, setSeedTimedOut] = useState(false)
   const seedWorkspaceRef = useRef(workspaceId)
@@ -788,18 +707,25 @@ export function BoardFeed({
       ) : null
     } else {
       const isFiltered = isBoardFiltered(selection) || unreadOnly || draftsOnly
-      let copy = narrowsBoardFeed(selection) ? SCOPED_EMPTY_COPY : LENS_EMPTY_COPY[lens]
+      let copy: { title: string; body?: string } = narrowsBoardFeed(selection)
+        ? SCOPED_EMPTY_COPY
+        : LENS_EMPTY_COPY[lens]
       if (surface === "stream") copy = STREAM_EMPTY_COPY
+      let clear = isFiltered && clearFiltersTo ? { to: clearFiltersTo, label: "Show everything" } : null
+      if (filteredUnread && filteredUnread.streams > 0) {
+        copy = { title: filteredUnreadTitle(filteredUnread.streams) }
+        clear = { to: filteredUnread.clearTo, label: "Clear filters" }
+      }
       stateContent = (
         <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
           <div className="flex size-14 items-center justify-center rounded-surface bg-primary/10 text-primary dark:bg-primary/15">
             <BoardIcon className="h-6 w-6" />
           </div>
           <p className="text-sm font-medium">{copy.title}</p>
-          <p className="max-w-sm text-sm text-muted-foreground">{copy.body}</p>
-          {isFiltered && clearFiltersTo && (
-            <Link to={clearFiltersTo} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "mt-1")}>
-              Show everything
+          {copy.body && <p className="max-w-sm text-sm text-muted-foreground">{copy.body}</p>}
+          {clear && (
+            <Link to={clear.to} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "mt-1")}>
+              {clear.label}
             </Link>
           )}
         </div>

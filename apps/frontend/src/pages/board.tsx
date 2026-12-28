@@ -7,6 +7,7 @@ import { BoardFeed, type BoardFeedHandle } from "@/components/board/board-feed"
 import { registerComposeOnPosted, setBoardFlash } from "@/stores/board-flash-store"
 import { boardHomeHref } from "@/components/board/board-saved-views"
 import { BoardHeader } from "@/components/board/board-header"
+import { useBoardUnread } from "@/components/board/use-board-unread"
 import { useBoardViews } from "@/hooks/use-board-views"
 import { narrowsBoardFeed, type BoardFeedSelection } from "@/lib/board/filter-state"
 import {
@@ -23,6 +24,7 @@ import {
   BOARD_UNREAD_ON,
   BOARD_DRAFTS_PARAM,
   BOARD_DRAFTS_ON,
+  clearFiltersKeepingUnreadSearch,
   clearFiltersSearch,
   parseIdListParam,
   parseLensParam,
@@ -84,6 +86,7 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
     unreadOnly: searchParams.get(BOARD_UNREAD_PARAM) === BOARD_UNREAD_ON,
     draftsOnly: searchParams.get(BOARD_DRAFTS_PARAM) === BOARD_DRAFTS_ON,
   }
+  const unread = useBoardUnread(workspaceId, selection)
   const feedRef = useRef<BoardFeedHandle>(null)
 
   const navigate = useNavigate()
@@ -122,8 +125,24 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
 
   return (
     <div className="flex h-full flex-col">
-      <BoardHeader workspaceId={workspaceId} />
-      <BoardFeed ref={feedRef} workspaceId={workspaceId} selection={selection} clearFiltersTo={boardEverything}>
+      <BoardHeader workspaceId={workspaceId} unread={unread} />
+      <BoardFeed
+        ref={feedRef}
+        workspaceId={workspaceId}
+        selection={selection}
+        clearFiltersTo={boardEverything}
+        filteredUnread={
+          selection.unreadOnly
+            ? {
+                streams: unread.hiddenByFilters,
+                clearTo: {
+                  ...boardEverything,
+                  search: clearFiltersKeepingUnreadSearch(searchParams.toString()),
+                },
+              }
+            : undefined
+        }
+      >
         <Link
           to={newMessage.href}
           onClick={() => newMessage.prefill(NEW_TOPIC_OPEN_OPTIONS)}
