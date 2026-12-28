@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useConversationService, useSocket, useSocketReconnectCount, createDraftPanelId } from "@/contexts"
-import { db } from "@/db"
+import { db, getActiveDb } from "@/db"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { seedBoardPosts, useBoardPost, mergeBoardConversation } from "@/stores/board-store"
 import { seedBoardExclusions, putHidden, deleteHidden, putMuted, deleteMuted } from "@/stores/board-exclusions-store"
@@ -138,7 +138,7 @@ export function useWorkspaceConversations(
   const labels = canonList(options?.labels)
   const excludeLabels = canonList(options?.excludeLabels)
 
-  const query = useInfiniteQuery({
+  return useInfiniteQuery({
     queryKey: conversationKeys.workspaceList(workspaceId, {
       status,
       lens,
@@ -151,8 +151,9 @@ export function useWorkspaceConversations(
       showArchived,
       limit,
     }),
-    queryFn: ({ pageParam }) =>
-      conversationService.listByWorkspace(workspaceId, {
+    queryFn: async ({ pageParam }) => {
+      const database = getActiveDb()
+      const page = await conversationService.listByWorkspace(workspaceId, {
         status,
         lens,
         streams,
@@ -164,7 +165,10 @@ export function useWorkspaceConversations(
         showArchived,
         limit,
         cursor: pageParam,
-      }),
+      })
+      await seedBoardPosts(workspaceId, page.posts, database)
+      return page
+    },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     staleTime: Infinity,
@@ -173,17 +177,6 @@ export function useWorkspaceConversations(
     refetchOnReconnect: true,
     enabled: !!workspaceId,
   })
-
-  const { data } = query
-  useEffect(() => {
-    if (!data) return
-    void seedBoardPosts(
-      workspaceId,
-      data.pages.flatMap((page) => page.posts)
-    )
-  }, [data, workspaceId])
-
-  return query
 }
 
 export interface ReplyToBoardPostInput {
@@ -826,16 +819,17 @@ export function useUpdateConversation(workspaceId: string) {
 
 export function useBoardExclusions(workspaceId: string) {
   const conversationService = useConversationService()
-  const query = useQuery({
+  return useQuery({
     queryKey: [...conversationKeys.all, "exclusions", workspaceId] as const,
-    queryFn: () => conversationService.getBoardExclusions(workspaceId),
+    queryFn: async () => {
+      const database = getActiveDb()
+      const exclusions = await conversationService.getBoardExclusions(workspaceId)
+      await seedBoardExclusions(workspaceId, exclusions, database)
+      return exclusions
+    },
     refetchOnReconnect: true,
     staleTime: 60_000,
   })
-  useEffect(() => {
-    if (query.data) void seedBoardExclusions(workspaceId, query.data)
-  }, [query.data, workspaceId])
-  return query
 }
 
 export function useHideConversation(workspaceId: string) {

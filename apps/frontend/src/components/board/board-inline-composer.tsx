@@ -190,7 +190,7 @@ export function InlineComposerForm({
   const holdsFloatingSlot = floating && (claimantId === null || claimantId === formId)
 
   const pane = useComposePane(draftKey, { claim: !floating, offer: !floating })
-  useHoldFeedRow(pane.open)
+  useHoldFeedRow()
   const paneOpenRef = useRef(pane.open)
   paneOpenRef.current = pane.open
   const pendingRefocusRef = useRef(false)

@@ -54,15 +54,28 @@ export function useBoardPost(workspaceId: string, conversationId: string | null)
   return result.post
 }
 
-export async function seedBoardPosts(workspaceId: string, posts: BoardPost[]): Promise<void> {
+const openingLeft = (
+  { openingMessage }: Pick<BoardPost, "openingMessage">,
+  { messageIds }: ConversationWithStaleness
+): boolean => openingMessage !== null && Array.isArray(messageIds) && !messageIds.includes(openingMessage.id)
+
+export async function seedBoardPosts(
+  workspaceId: string,
+  posts: BoardPost[],
+  database: ThreaDatabase = getActiveDb()
+): Promise<void> {
   if (posts.length === 0) return
-  await db.transaction("rw", db.conversations, async () => {
+  await database.transaction("rw", database.conversations, async () => {
     const incoming = posts.map((post) => toCached(workspaceId, post))
-    const existing = await db.conversations.bulkGet(incoming.map((post) => [workspaceId, post.id]))
-    await db.conversations.bulkPut(
+    const existing = await database.conversations.bulkGet(incoming.map((post) => [workspaceId, post.id]))
+    await database.conversations.bulkPut(
       incoming.map((post, index) => {
         const cached = existing[index]
         if (!cached) return post
+        if (cached.conversation.updatedAt > post.conversation.updatedAt) {
+          if (openingLeft(post, cached.conversation)) return cached
+          return { ...post, conversation: cached.conversation, _lastActivityMs: cached._lastActivityMs }
+        }
         return { ...post, conversation: mergeConversationByTitleRevision(cached.conversation, post.conversation) }
       })
     )
@@ -206,8 +219,6 @@ export async function mergeBoardConversation(
     if (memberIds) {
       Dexie.ignoreTransaction(() => void pruneConversationMessagesToMembership(workspaceId, conversationId, memberIds))
     }
-    const openingMoved =
-      memberIds !== null && existing.openingMessage !== null && !memberIds.has(existing.openingMessage.id)
     const mergedConversation = mergeConversationByTitleRevision(existing.conversation, conversation)
     await db.conversations.put({
       ...existing,
@@ -222,7 +233,7 @@ export async function mergeBoardConversation(
       _cachedAt: Date.now(),
       _status: undefined,
     })
-    return !openingMoved
+    return !openingLeft(existing, conversation)
   })
 }
 

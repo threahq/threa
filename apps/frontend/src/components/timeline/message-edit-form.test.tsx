@@ -1,3 +1,4 @@
+import type { ComponentType, PropsWithChildren } from "react"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { spyOnExport } from "@/test/spy"
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react"
@@ -17,6 +18,7 @@ import { ApiError } from "@/api"
 // eslint-disable-next-line no-restricted-imports -- test reads the real outbox the form writes to
 import { db } from "@/db"
 import type { MentionStreamContext } from "@/hooks/use-mentionables"
+import { FeedRowHoldContext, FeedRowKeyContext } from "@/components/board/feed-row-hold"
 import { MessageEditForm } from "./message-edit-form"
 import * as streamStoreModule from "@/stores/stream-store"
 import { setStorageAccount } from "@/lib/account-storage"
@@ -136,7 +138,10 @@ const initialContentJson: JSONContent = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "Hello world" }] }],
 }
 
-function renderForm(props: Partial<React.ComponentProps<typeof MessageEditForm>> = {}) {
+function renderForm(
+  props: Partial<React.ComponentProps<typeof MessageEditForm>> = {},
+  wrapper?: ComponentType<PropsWithChildren>
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
@@ -153,11 +158,27 @@ function renderForm(props: Partial<React.ComponentProps<typeof MessageEditForm>>
           />
         </TooltipProvider>
       </contextsModule.ServicesProvider>
-    </QueryClientProvider>
+    </QueryClientProvider>,
+    { wrapper }
   )
 }
 
 describe("MessageEditForm", () => {
+  it("should hold its feed card for as long as the edit is open", () => {
+    const release = vi.fn()
+    const hold = vi.fn(() => release)
+    const { unmount } = renderForm({}, ({ children }) => (
+      <FeedRowHoldContext.Provider value={hold}>
+        <FeedRowKeyContext.Provider value="conv_1">{children}</FeedRowKeyContext.Provider>
+      </FeedRowHoldContext.Provider>
+    ))
+
+    expect(hold).toHaveBeenCalledWith("conv_1")
+    expect(release).not.toHaveBeenCalled()
+    unmount()
+    expect(release).toHaveBeenCalledOnce()
+  })
+
   it("should call onCancel when Escape is pressed", () => {
     const onCancel = vi.fn()
 

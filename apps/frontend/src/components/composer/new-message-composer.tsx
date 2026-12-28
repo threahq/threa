@@ -60,6 +60,7 @@ import {
 } from "@/lib/board-target-store"
 import { NEW_MESSAGE_DRAFT_KEY } from "@/lib/board/draft-keys"
 import { notifyComposePosted } from "@/stores/board-flash-store"
+import { clearUnfilteredBoardPlaces } from "@/lib/board/place-storage"
 import { useStableCallback } from "@/hooks/use-stable-callback"
 import { cn } from "@/lib/utils"
 
@@ -342,7 +343,10 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
       const draftStuck = command
         ? "Command queued, but the draft could not be updated."
         : "Message sent, but the draft could not be updated."
-      if (!command && !sendsMessage) postedTopicRef.current = true
+      if (!command && !sendsMessage) {
+        postedTopicRef.current = true
+        clearUnfilteredBoardPlaces(workspaceId)
+      }
       await settleAndLand(targetId, { content: liveContent, attachmentIds }, draftStuck)
     } finally {
       composer.setIsSending(false)

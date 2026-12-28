@@ -5,6 +5,7 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { InlineComposerForm } from "./board-inline-composer"
+import { FeedRowHoldContext, FeedRowKeyContext } from "./feed-row-hold"
 import { FloatingComposerAnchorProvider, FLOATING_COMPOSER_HEIGHT_VAR } from "@/components/composer"
 import { ComposeSlotsProvider, useProvideComposeSlot } from "@/components/panes"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -223,6 +224,24 @@ describe("InlineComposerForm floating anchor (mobile)", () => {
     expect(anchor.style.getPropertyValue(FLOATING_COMPOSER_HEIGHT_VAR)).not.toBe("")
     unmount()
     expect(anchor.style.getPropertyValue(FLOATING_COMPOSER_HEIGHT_VAR)).toBe("")
+  })
+})
+
+describe("InlineComposerForm in a feed", () => {
+  it("should hold its card for as long as it is open", () => {
+    const release = vi.fn()
+    const hold = vi.fn(() => release)
+    const { unmount } = render(
+      <FeedRowHoldContext.Provider value={hold}>
+        <FeedRowKeyContext.Provider value="conv_1">
+          <Anchored>{form()}</Anchored>
+        </FeedRowKeyContext.Provider>
+      </FeedRowHoldContext.Provider>
+    )
+    expect(hold).toHaveBeenCalledWith("conv_1")
+    expect(release).not.toHaveBeenCalled()
+    unmount()
+    expect(release).toHaveBeenCalledTimes(1)
   })
 })
 

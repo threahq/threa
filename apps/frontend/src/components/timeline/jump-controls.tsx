@@ -18,18 +18,25 @@ const X_ICON = { size: 9, viewBox: "5 5 14 14", strokeWidth: 2.2 } as const
 
 interface UnreadJumpControlProps {
   unreadCount: number
+  word?: string
   onJump: () => void
   onDismiss: () => void
   dismissLabel: string
 }
 
-export function UnreadJumpControl({ unreadCount, onJump, onDismiss, dismissLabel }: UnreadJumpControlProps) {
+export function UnreadJumpControl({
+  unreadCount,
+  word = "unread",
+  onJump,
+  onDismiss,
+  dismissLabel,
+}: UnreadJumpControlProps) {
   const coarse = useCoarsePointer()
   const label = (
     <>
       <ArrowUp {...ARROW_ICON} />
       <span>
-        <RollingNumber value={unreadCount} /> unread
+        <RollingNumber value={unreadCount} /> {word}
       </span>
     </>
   )

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { liveQuery, type Subscription } from "dexie"
-import { type CachedEvent } from "@/db"
+import type { CachedBoardPost, CachedEvent } from "@/db"
 import { createDbScopedRegistry } from "@/lib/db-scoped-registry"
 import { workspaceScopedKey } from "@/lib/workspace-scoped-key"
 import { createDraftPanelId } from "@/contexts/panel-context"
@@ -364,22 +364,70 @@ function useChildThreadStreamIds(workspaceId: string, parentMessageIds: string[]
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-export function useBoardRailsReady(workspaceId: string, streamIds: string[]): boolean {
-  const key = streamIds.join(",")
+function useBoardRails<T extends string>(
+  workspaceId: string,
+  streamIds: readonly string[],
+  read: (railOf: (streamId: string) => StreamRail | undefined) => T
+): T {
+  const key = [...new Set(streamIds)].sort().join(",")
   const subscribe = useCallback(
     (onChange: () => void) => {
-      const unsubscribes = streamIds.map((id) => subscribeStreamRail(workspaceId, id, onChange))
+      const unsubscribes = (key ? key.split(",") : []).map((id) => subscribeStreamRail(workspaceId, id, onChange))
       return () => {
         for (const unsubscribe of unsubscribes) unsubscribe()
       }
     },
     [workspaceId, key]
   )
-  const getSnapshot = useCallback(
-    () => streamIds.every((id) => railRegistry.peek(workspaceScopedKey(workspaceId, id))?.rail.resolved ?? false),
-    [workspaceId, key]
+  return useSyncExternalStore(subscribe, () =>
+    read((streamId) => railRegistry.peek(workspaceScopedKey(workspaceId, streamId))?.rail)
   )
-  return useSyncExternalStore(subscribe, getSnapshot)
+}
+
+export function useResolvedBoardRails(workspaceId: string, streamIds: readonly string[]): ReadonlySet<string> {
+  const resolved = useBoardRails(workspaceId, streamIds, (railOf) =>
+    streamIds.filter((id) => railOf(id)?.resolved).join(",")
+  )
+  return useMemo(() => new Set(resolved ? resolved.split(",") : []), [resolved])
+}
+
+interface CardMessage {
+  messageId: string
+  streamIds: readonly string[]
+}
+
+export function newestMessageOf({
+  conversation,
+  streamIds = [],
+}: Pick<CachedBoardPost, "conversation" | "streamIds">): CardMessage {
+  return {
+    messageId: (conversation.messageIds ?? []).reduce((newest, id) => (id > newest ? id : newest), ""),
+    streamIds: [conversation.streamId, ...streamIds],
+  }
+}
+
+export function useBoardMessageAuthors(
+  workspaceId: string,
+  wanted: readonly CardMessage[]
+): ReadonlyMap<string, string> {
+  const authors = useBoardRails(
+    workspaceId,
+    wanted.flatMap(({ streamIds }) => streamIds),
+    (railOf) =>
+      wanted
+        .flatMap(({ messageId, streamIds }) => {
+          for (const streamId of streamIds) {
+            const message = railOf(streamId)?.messages.get(messageId)
+            if (message) return [`${messageId}=${message.authorId}`]
+          }
+          return []
+        })
+        .join(",")
+  )
+  return useMemo(
+    () => new Map(authors ? authors.split(",").map((pair) => pair.split("=") as [string, string]) : []),
+    [authors]
+  )
 }
 
 export function __boardRailRegistrySize(): number {

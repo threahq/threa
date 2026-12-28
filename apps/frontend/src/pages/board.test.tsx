@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor, within } from "@testing-library/react"
-import { Fragment, createElement } from "react"
+import userEvent from "@testing-library/user-event"
+import type { VirtualizerHandle } from "virtua"
+import { Fragment, createElement, createRef, useContext, useLayoutEffect, type ReactNode } from "react"
+import { BoardFeed, type BoardFeedHandle } from "@/components/board/board-feed"
 import * as boardFeedListModule from "@/components/board/board-feed-list"
+import { FeedRowHoldContext } from "@/components/board/feed-row-hold"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { BoardPost, BoardPostMessage, BoardView, ConversationWithStaleness } from "@threahq/types"
@@ -25,6 +29,8 @@ import { notifyComposePosted } from "@/stores/board-flash-store"
 import { db } from "@/db"
 import { resetConversationMessageSnapshots, seedConversationMessages } from "@/stores/conversation-messages-store"
 import { __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
+import { UNFILTERED_BOARD, boardViewKey } from "@/lib/board/filter-state"
+import { saveBoardPlace } from "@/lib/board/place-storage"
 import { boardReplyDraftKey, boardBranchReplyDraftKey, boardSubtopicDraftKey } from "@/lib/board/draft-keys"
 
 const WORKSPACE_ID = "ws_1"
@@ -126,6 +132,7 @@ function mountBoard(
     entry?: string
     boardViews?: BoardView[]
     boardMessages?: BoardPostMessage[]
+    page?: ReactNode
   } = {}
 ) {
   const {
@@ -135,6 +142,7 @@ function mountBoard(
     entry = `/w/${WORKSPACE_ID}/board`,
     boardViews,
     boardMessages = [],
+    page = <BoardPage />,
   } = opts
   const listByWorkspace = vi.fn(async () => {
     if (fail) throw new Error("boom")
@@ -160,7 +168,7 @@ function mountBoard(
                   <MediaGalleryProvider>
                     <LocationProbe />
                     <Routes>
-                      <Route path="/w/:workspaceId/board" element={<BoardPage />} />
+                      <Route path="/w/:workspaceId/board" element={page} />
                     </Routes>
                   </MediaGalleryProvider>
                 </PanelProvider>
@@ -180,6 +188,7 @@ function mountBoard(
 }
 
 beforeEach(async () => {
+  localStorage.clear()
   await db.events.clear()
   await db.conversationMessages.clear()
   resetConversationMessageSnapshots()
@@ -338,32 +347,169 @@ describe("BoardPage", () => {
     expect(screen.queryByText("Nothing on the board yet")).toBeNull()
   })
 
-  it("does not show the new pill for activity on cards already in the view", async () => {
-    const first = makePost(
-      { id: "conv_first", messageIds: ["m_first"], lastActivityAt: "2026-06-22T12:00:00.000Z" },
-      { id: "m_first", contentMarkdown: "First card body." }
-    )
-    const second = makePost(
-      { id: "conv_second", messageIds: ["m_second"], lastActivityAt: "2026-06-22T11:00:00.000Z" },
-      { id: "m_second", contentMarkdown: "Second card body." }
-    )
-    const { rerenderWith } = mountBoard([first, second])
-    await screen.findByText("First card body.")
-    await screen.findByText("Second card body.")
+  it("should say it is empty when opened again after every conversation it had fetched is gone", async () => {
+    const { rerender, rerenderWith } = mountBoard([makePost({}, { contentMarkdown: "Last one." })])
+    await screen.findByText("Last one.")
+    rerender(<Fragment />)
+    rerenderWith([])
+    expect(await screen.findByText("Nothing on the board yet")).toBeInTheDocument()
+  })
 
-    await act(async () => {
-      rerenderWith([
+  it("should load older cards by itself, and after a failure only when asked to", async () => {
+    const user = userEvent.setup()
+    vi.mocked(boardFeedListModule.BoardFeedList).mockImplementation(({ listRef, onRowShown, children }) => {
+      useLayoutEffect(() => {
+        listRef.current = {
+          scrollSize: 0,
+          findItemIndex: () => 0,
+          getItemOffset: () => 0,
+          getItemSize: () => 0,
+        } as unknown as VirtualizerHandle
+        onRowShown?.()
+      }, [listRef, onRowShown])
+      return createElement(Fragment, null, children)
+    })
+    const { listByWorkspace } = mountBoard([makePost()], { nextCursor: "older" })
+    listByWorkspace.mockRejectedValueOnce(new Error("boom"))
+
+    expect(await screen.findByText("Couldn't load more.")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull()
+    expect(listByWorkspace).toHaveBeenCalledTimes(2)
+
+    let finishRetry!: (page: { posts: BoardPost[]; nextCursor: string | null }) => void
+    listByWorkspace.mockReturnValueOnce(new Promise((resolve) => (finishRetry = resolve)))
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    expect(await screen.findByText("Loading older conversations…")).toBeInTheDocument()
+    expect(screen.queryByText("Couldn't load more.")).toBeNull()
+
+    act(() => finishRetry({ posts: [], nextCursor: null }))
+    await waitFor(() => expect(screen.queryByText("Loading older conversations…")).toBeNull())
+    expect(listByWorkspace).toHaveBeenCalledTimes(3)
+  })
+
+  describe("when a reply lands on the second of two cards", () => {
+    const ROW_PX = 300
+
+    async function replyToSecondCard(screenPx: number, held = false) {
+      vi.mocked(boardFeedListModule.BoardFeedList).mockImplementation(({ listRef, scrollRef, rows, children }) => {
+        const hold = useContext(FeedRowHoldContext)
+        useLayoutEffect(() => (held ? hold?.("conv_second") : undefined), [hold])
+        useLayoutEffect(() => {
+          const scroller = scrollRef.current!
+          Object.defineProperty(scroller, "clientHeight", { configurable: true, value: screenPx })
+          const top = rows.findIndex((row) => row.key === "conv_first") * ROW_PX
+          scroller.scrollTop = top
+          listRef.current = {
+            findItemIndex: (offset: number) => Math.floor(offset / ROW_PX),
+            getItemOffset: (index: number) => index * ROW_PX,
+            getItemSize: () => ROW_PX,
+          } as unknown as VirtualizerHandle
+        }, [rows])
+        return createElement(Fragment, null, children)
+      })
+      const first = makePost(
+        { id: "conv_first", messageIds: ["m_first"], lastActivityAt: "2026-06-22T12:00:00.000Z" },
+        { id: "m_first", contentMarkdown: "First card body." }
+      )
+      const second = (messageIds: string[], lastActivityAt: string) =>
         makePost(
-          { id: "conv_second", messageIds: ["m_second"], lastActivityAt: "2026-06-22T14:00:00.000Z" },
+          { id: "conv_second", messageIds, lastActivityAt },
           { id: "m_second", contentMarkdown: "Second card body." }
-        ),
-        first,
-      ])
+        )
+      const { rerenderWith } = mountBoard([first, second(["m_second"], "2026-06-22T11:00:00.000Z")])
+      await screen.findByText("First card body.")
+      await db.events.put({
+        id: "evt_reply",
+        workspaceId: WORKSPACE_ID,
+        streamId: "stream_1",
+        sequence: "60",
+        _sequenceNum: 60,
+        eventType: "message_created",
+        payload: { messageId: "m_second_reply", contentMarkdown: "A reply.", reactions: {} },
+        actorId: "usr_other",
+        actorType: "user",
+        createdAt: "2026-06-22T14:00:00.020Z",
+        _cachedAt: 60,
+      })
+      await act(async () => {
+        rerenderWith([second(["m_second", "m_second_reply"], "2026-06-22T14:00:00.000Z"), first])
+      })
+    }
+
+    const cardOrder = () => screen.getAllByText(/^(First|Second) card body\.$/).map((body) => body.textContent)
+
+    it.each([
+      ["on screen", ROW_PX * 2, false],
+      ["held by an open composer", ROW_PX, true],
+    ])("should leave the card in place and count nothing while it is %s", async (_, screenPx, held) => {
+      await replyToSecondCard(screenPx, held)
+      await screen.findByText("A reply.")
+      expect(cardOrder()).toEqual(["First card body.", "Second card body."])
+      expect(screen.queryByRole("button", { name: /new$/ })).toBeNull()
     })
 
-    expect(screen.queryByText(/update available/)).toBeNull()
-    expect(screen.getByText("First card body.")).toBeTruthy()
-    expect(screen.getByText("Second card body.")).toBeTruthy()
+    it("should move the card above and count it when it is off screen, until dismissed", async () => {
+      const user = userEvent.setup()
+      await replyToSecondCard(ROW_PX)
+      expect(await screen.findByRole("button", { name: "1 new" })).toBeInTheDocument()
+      expect(screen.getByText("1 update above")).toHaveAttribute("role", "status")
+      expect(cardOrder()).toEqual(["Second card body.", "First card body."])
+
+      await user.click(screen.getByRole("button", { name: "Dismiss new marker" }))
+      expect(screen.queryByRole("button", { name: "1 new" })).toBeNull()
+      expect(cardOrder()).toEqual(["Second card body.", "First card body."])
+    })
+  })
+})
+
+describe("BoardFeed coming back to a remembered card", () => {
+  it("should show an asked-for card instead of the remembered one while still landing", async () => {
+    const activity = { asked: "2026-06-22T12:00:00.000Z", left: "2026-06-22T11:00:00.000Z" }
+    saveBoardPlace(WORKSPACE_ID, boardViewKey("page", UNFILTERED_BOARD), {
+      cards: [{ id: "conv_left", placedMs: Date.parse(activity.left), offsetPx: 40 }],
+      settledMs: Date.parse(activity.asked),
+      unseen: [],
+      unseenDismissed: false,
+    })
+    const scrollToIndex = vi.fn()
+    vi.mocked(boardFeedListModule.BoardFeedList).mockImplementation(({ listRef, landing, rows, children }) => {
+      useLayoutEffect(() => {
+        listRef.current = {
+          findItemIndex: () => 0,
+          getItemOffset: () => 0,
+          getItemSize: () => 0,
+          scrollToIndex,
+        } as unknown as VirtualizerHandle
+      }, [listRef])
+      return createElement(
+        Fragment,
+        null,
+        createElement("p", null, `Landing on ${landing?.id ?? "nothing"} of ${rows.length}`),
+        children
+      )
+    })
+    const feed = createRef<BoardFeedHandle>()
+    mountBoard(
+      [
+        makePost(
+          { id: "conv_asked", messageIds: ["m_asked"], lastActivityAt: activity.asked },
+          { id: "m_asked", contentMarkdown: "Asked-for card." }
+        ),
+        makePost(
+          { id: "conv_left", messageIds: ["m_left"], lastActivityAt: activity.left },
+          { id: "m_left", contentMarkdown: "Remembered card." }
+        ),
+      ],
+      { page: <BoardFeed ref={feed} workspaceId={WORKSPACE_ID} selection={UNFILTERED_BOARD} /> }
+    )
+    await screen.findByText("Landing on conv_left of 4")
+
+    await act(async () => {
+      expect(await feed.current!.revealCard("conv_asked")).toBe("shown")
+    })
+
+    expect(screen.getByText("Landing on nothing of 4")).toBeInTheDocument()
+    expect(scrollToIndex.mock.calls).toEqual([[1, { align: "start" }]])
   })
 })
 
@@ -421,6 +567,23 @@ describe("BoardPage view rules", () => {
     act(() => notifyComposePosted("conv_new"))
 
     await vi.waitFor(() => expect(probe.textContent).toBe(`/w/${WORKSPACE_ID}/board?lens=all`))
+  })
+
+  describe("when coming back to a remembered place", () => {
+    it("should land there", async () => {
+      const placedMs = Date.parse(makePost().conversation.lastActivityAt)
+      saveBoardPlace(WORKSPACE_ID, boardViewKey("page", UNFILTERED_BOARD), {
+        cards: [{ id: "conv_1", placedMs, offsetPx: 40 }],
+        settledMs: placedMs,
+        unseen: [],
+        unseenDismissed: false,
+      })
+      mountBoard([makePost({}, { contentMarkdown: "Left here." })], {
+        entry: `/w/${WORKSPACE_ID}/board?lens=all`,
+      })
+      await screen.findByText("Left here.")
+      expect(vi.mocked(boardFeedListModule.BoardFeedList).mock.lastCall?.[0].landing).toMatchObject({ id: "conv_1" })
+    })
   })
 
   it("should keep showing cached cards when the board refetch fails", async () => {

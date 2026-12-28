@@ -3,11 +3,12 @@ import { renderHook, act, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query"
 import { createElement, type ReactNode } from "react"
 import type { Socket } from "socket.io-client"
-import { StreamTypes, type ConversationWithStaleness, type StreamConversation } from "@threahq/types"
+import { StreamTypes, type BoardPost, type ConversationWithStaleness, type StreamConversation } from "@threahq/types"
 import * as contextsModule from "@/contexts"
 import * as syncEngineModule from "@/sync/sync-engine"
 import * as queueDraftModule from "./use-queue-draft-message"
 import * as boardStoreModule from "@/stores/board-store"
+import { putHidden } from "@/stores/board-exclusions-store"
 import { SocketEventGate } from "@/sync/socket-event-gate"
 import {
   useConversations,
@@ -17,6 +18,8 @@ import {
   useConversationBoardPost,
   useUpdateConversation,
   useConversationsById,
+  useWorkspaceConversations,
+  useBoardExclusions,
   conversationKeys,
 } from "./use-conversations"
 import { db } from "@/db"
@@ -65,6 +68,74 @@ function createWrapper() {
 function listKey() {
   return conversationKeys.list(WORKSPACE_ID, STREAM_ID, { status: undefined, limit: undefined })
 }
+
+describe("useWorkspaceConversations", () => {
+  const at = (hour: number) => new Date(Date.UTC(2026, 5, 22, hour)).toISOString()
+  const cardOf = (id: string, updatedHour: number, openingId: string) =>
+    ({
+      conversation: {
+        id,
+        streamId: STREAM_ID,
+        messageIds: [openingId],
+        lastActivityAt: at(updatedHour),
+        updatedAt: at(updatedHour),
+      },
+      openingMessage: { id: openingId, streamId: STREAM_ID },
+      recentMessages: [],
+      totalReplies: 0,
+      streamIds: [STREAM_ID],
+      settlingMessageIds: [],
+      isMine: false,
+    }) as unknown as BoardPost
+  const openingOf = async (id: string) => (await db.conversations.get([WORKSPACE_ID, id]))?.openingMessage?.id
+
+  it("should not write a page it already has over cards that changed or left since", async () => {
+    await db.conversations.clear()
+    const listByWorkspace = vi.fn(async (_ws: string, { cursor }: { cursor?: string }) =>
+      cursor
+        ? { posts: [cardOf("conv_older", 1, "msg_older")], nextCursor: null }
+        : { posts: [cardOf("conv_split", 3, "msg_old"), cardOf("conv_gone", 2, "msg_gone")], nextCursor: "older" }
+    )
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      listByWorkspace,
+    } as unknown as contextsModule.ConversationService)
+    const { wrapper } = createWrapper()
+    const { result, unmount } = renderHook(() => useWorkspaceConversations(WORKSPACE_ID), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await boardStoreModule.seedBoardPosts(WORKSPACE_ID, [cardOf("conv_split", 4, "msg_new")])
+    await db.conversations.delete([WORKSPACE_ID, "conv_gone"])
+
+    await act(() => result.current.fetchNextPage())
+    unmount()
+    renderHook(() => useWorkspaceConversations(WORKSPACE_ID), { wrapper })
+    await waitFor(async () => expect(await openingOf("conv_older")).toBe("msg_older"))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(await openingOf("conv_split")).toBe("msg_new")
+    expect(await openingOf("conv_gone")).toBeUndefined()
+  })
+})
+
+describe("useBoardExclusions", () => {
+  it("should keep a conversation hidden since the last fetch hidden when the Board opens again", async () => {
+    await db.boardHiddenConversations.clear()
+    const getBoardExclusions = vi.fn().mockResolvedValue({ hiddenConversations: [], mutedStreamIds: [] })
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      getBoardExclusions,
+    } as unknown as contextsModule.ConversationService)
+    const { wrapper } = createWrapper()
+    const { result, unmount } = renderHook(() => useBoardExclusions(WORKSPACE_ID), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    await putHidden(WORKSPACE_ID, "conv_hidden", Date.now())
+
+    unmount()
+    renderHook(() => useBoardExclusions(WORKSPACE_ID), { wrapper })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(await db.boardHiddenConversations.get([WORKSPACE_ID, "conv_hidden"])).toBeDefined()
+    expect(getBoardExclusions).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe("useConversations event registration", () => {
   let reconnectCount: number

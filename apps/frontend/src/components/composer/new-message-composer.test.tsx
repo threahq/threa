@@ -30,6 +30,8 @@ import * as pointerModule from "@/hooks/use-pointer"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as inputModeModule from "@/hooks/use-input-mode"
 import * as postedStoreModule from "@/stores/board-flash-store"
+import { UNFILTERED_BOARD, boardViewKey } from "@/lib/board/filter-state"
+import { loadBoardPlace, saveBoardPlace } from "@/lib/board/place-storage"
 import { createMockStream } from "@/test/fixtures"
 import {
   readTargetMru,
@@ -289,6 +291,20 @@ describe("NewMessageComposer — New topic", () => {
     expect(posted).toHaveBeenCalledWith()
     expect(readTargetMru(WS)).toEqual([channel.id])
     expect(readDraftTarget(WS)).toBe("")
+  })
+
+  it("has the Board open at the top, where the post is, by the time it lands", async () => {
+    const view = boardViewKey("page", { ...UNFILTERED_BOARD, lens: "mine" })
+    const cards = [{ id: "conv_old", placedMs: 1, offsetPx: 0 }]
+    saveBoardPlace(WS, view, { cards, settledMs: 1, unseen: [], unseenDismissed: false })
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, "topic")
+    renderPage()
+
+    await userEvent.click(screen.getByTestId("stub-send"))
+
+    await expectLandedIn(CHANNEL_PAGE)
+    expect(loadBoardPlace(WS, view)).toBeNull()
   })
 })
 
