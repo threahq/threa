@@ -189,7 +189,13 @@ async function fetchOEmbedFallbackImage(url: string): Promise<string | null> {
   }
 }
 
-export async function fetchGenericMetadata(url: string): Promise<UpdateLinkPreviewParams> {
+function withoutFragment(url: string): string {
+  return url.split("#", 1)[0]
+}
+
+export async function fetchGenericMetadata(pageUrl: string): Promise<UpdateLinkPreviewParams> {
+  const url = withoutFragment(pageUrl)
+
   if (isBlockedUrl(url)) {
     log.warn({ url }, "Blocked SSRF attempt in fetchMetadata")
     return { status: "failed", expiresAt: minutesFromNow(1) }
