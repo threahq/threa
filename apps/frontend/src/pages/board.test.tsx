@@ -704,6 +704,17 @@ describe("BoardPage unread view", () => {
       expect(screen.getByRole("button", { name: "Unread 1" })).toBeInTheDocument()
     })
 
+    it("should count a stream as shown when the label filter matches one of its threads", async () => {
+      vi.spyOn(workspaceStoreModule, "useWorkspaceLabelAssignments").mockReturnValue([
+        { labelId: "label_1", resourceType: "stream", resourceId: "thread_1" },
+      ] as never)
+      const post = makePost({ streamId: "thread_1" }, { contentMarkdown: "Labelled thread topic." })
+      mountBoard([{ ...post, rootStreamId: "stream_1" }], { entry: `${UNREAD_ENTRY}&label=label_1` })
+
+      expect(await screen.findByText("Labelled thread topic.")).toBeInTheDocument()
+      expect(await screen.findByRole("button", { name: "Unread 1" })).toBeInTheDocument()
+    })
+
     it("should show one number when only a muted stream is left out", async () => {
       vi.spyOn(boardExclusionsStoreModule, "useBoardMutedStreamIds").mockReturnValue(new Set(["stream_2"]))
       unreadCounts = { stream_1: 2, stream_2: 1 }

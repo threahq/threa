@@ -17,24 +17,27 @@ export function useBoardUnread(workspaceId: string, selection: BoardFeedSelectio
   const unread = useUnreadRootStreams(workspaceId)
   const muted = useBoardMutedStreamIds(workspaceId)
   const scopes = useBoardScopes(workspaceId, selection)
-  const narrowsWithinStreams = scopes.lens !== DEFAULT_BOARD_LENS || scopes.drafts !== null
-  const posts = useBoardPosts(workspaceId, { enabled: selection.unreadOnly && narrowsWithinStreams })
+  const decidedPerCard = scopes.lens !== DEFAULT_BOARD_LENS || scopes.drafts !== null
+  const needsCards = decidedPerCard || scopes.labels !== null
+  const posts = useBoardPosts(workspaceId, { enabled: selection.unreadOnly && needsCards })
 
   return useMemo(() => {
-    if (narrowsWithinStreams && !posts) return { total: unread.length, shown: unread.length, hiddenByFilters: 0 }
+    if (needsCards && !posts) return { total: unread.length, shown: unread.length, hiddenByFilters: 0 }
     const matching = (posts ?? []).filter(
-      (post) => matchesBoardLens(post, scopes.lens) && matchesDrafts(post, scopes.drafts)
+      (post) =>
+        matchesStreamScopes(post, scopes) && matchesBoardLens(post, scopes.lens) && matchesDrafts(post, scopes.drafts)
     )
     const matchingIn = new Set(matching.map((post) => post.rootStreamId ?? post.conversation.streamId))
     const onBoard = unread.filter((stream) => !muted.has(stream.id))
     const shown = onBoard.filter(
       ({ id, type }) =>
-        matchesStreamScopes(
-          { rootStreamId: id, rootStreamType: type as BoardScopeStreamType, conversation: { streamId: id } },
-          scopes
-        ) &&
-        (!narrowsWithinStreams || matchingIn.has(id))
+        matchingIn.has(id) ||
+        (!decidedPerCard &&
+          matchesStreamScopes(
+            { rootStreamId: id, rootStreamType: type as BoardScopeStreamType, conversation: { streamId: id } },
+            scopes
+          ))
     )
     return { total: unread.length, shown: shown.length, hiddenByFilters: onBoard.length - shown.length }
-  }, [posts, scopes, unread, muted, narrowsWithinStreams])
+  }, [posts, scopes, unread, muted, needsCards, decidedPerCard])
 }
