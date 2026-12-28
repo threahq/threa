@@ -100,6 +100,8 @@ test.describe("Unread marker open", () => {
       const { prefix, workspaceId, streamId, otherContext } = await setUpUnreadChannel(browser, page, 1)
       try {
         await page.setViewportSize({ width: viewport.width, height: viewport.height })
+        const readPath = `/api/workspaces/${workspaceId}/streams/${streamId}/read`
+        const landingRead = page.waitForResponse((response) => new URL(response.url()).pathname === readPath)
         await page.goto(`/w/${workspaceId}/s/${streamId}`)
         const unread = page
           .locator("main [data-message-id]")
@@ -109,6 +111,9 @@ test.describe("Unread marker open", () => {
         await expect(page.getByTestId("settle-mask")).toHaveCount(0)
         const messageId = await unread.getAttribute("data-message-id")
         if (!messageId) throw new Error("Unread target has no message id")
+
+        await landingRead
+        await page.route(`**${readPath}`, (route) => route.fulfill({ json: { membership: null, readState: null } }))
 
         if (viewport.name === "phone") await openPhoneSidebar(page)
         await page.getByRole("link", { name: "Drafts", exact: true }).first().click()
@@ -128,6 +133,7 @@ test.describe("Unread marker open", () => {
         await expect(link).toBeVisible()
         await expect(link.locator("span.font-semibold").first()).toBeVisible()
         await context.setOffline(true)
+        await page.unroute(`**${readPath}`)
 
         const timing = page.evaluate(
           ({ messageId, streamId }) =>
