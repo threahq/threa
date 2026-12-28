@@ -1,4 +1,10 @@
-import type { AgentSessionStatus, AgentStepType, AuthoredByKind, ToolVerificationStatus } from "./constants"
+import type {
+  AgentSessionFailureKind,
+  AgentSessionStatus,
+  AgentStepType,
+  AuthoredByKind,
+  ToolVerificationStatus,
+} from "./constants"
 import type { AgentToolEffect } from "./tool-effects"
 import type { AISpendDenialReason } from "./api"
 import type { StreamEvent } from "./domain"
@@ -129,6 +135,7 @@ export interface AgentSessionFailedPayload {
   stepCount: number
   error: string
   spendDenial?: AISpendDenialReason
+  failureKind?: AgentSessionFailureKind
   traceId: string
   effects?: AgentToolEffect[]
   failedAt: string

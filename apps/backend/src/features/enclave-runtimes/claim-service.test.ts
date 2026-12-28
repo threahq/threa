@@ -105,6 +105,7 @@ function arrangeClaim(invocation: EnclaveInvocation = INVOCATION) {
   const failClaimed = spyOn(EnclaveInvocationsRepository, "failClaimed").mockResolvedValue(undefined)
   const attachSession = spyOn(EnclaveInvocationsRepository, "attachSession").mockResolvedValue(undefined)
   spyOn(EnclaveInvocationsRepository, "parkExhausted").mockResolvedValue([])
+  spyOn(EnclaveInvocationsRepository, "findStalePending").mockResolvedValue([])
   spyOn(E2eStreamsRepository, "getByStreamId").mockResolvedValue(E2E)
   spyOn(E2eStreamActorsRepository, "listForStream").mockResolvedValue([ENCLAVE_ACTOR])
   spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue(null)
@@ -577,6 +578,7 @@ describe("enqueueEnclaveInvocation wake-up nudge", () => {
 describe("EnclaveClaimService re-wrap nudge sweep", () => {
   function arrangeNudge(createdAt: Date) {
     spyOn(EnclaveInvocationsRepository, "parkExhausted").mockResolvedValue([])
+    spyOn(EnclaveInvocationsRepository, "findStalePending").mockResolvedValue([])
     spyOn(EnclaveInvocationsRepository, "findNextClaimable").mockResolvedValue(null)
     spyOn(EnclaveInvocationsRepository, "findUnservablePending").mockResolvedValue([
       { id: "einv_stuck", workspaceId: "ws_1", rootStreamId: "stream_root", ownerUserId: "usr_owner", createdAt },

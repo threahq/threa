@@ -9,10 +9,18 @@ import type {
   AgentSessionInterruptedPayload,
   AgentSessionDeletedPayload,
   AgentToolEffect,
+  AgentSessionFailureKind,
 } from "@threahq/types"
 import { formatDuration } from "@/lib/dates"
 import { isDescribedEffect, unionSessionEffects } from "@/lib/effect-links"
 import { SPEND_DENIAL_COPY } from "@/lib/ai-spend-denial"
+
+const FAILURE_KIND_COPY: Record<AgentSessionFailureKind, { title: string; subtitle: string }> = {
+  enclave_reconnect_timeout: {
+    title: "Couldn't reconnect in time",
+    subtitle: "Open Threa while unlocked, then ask again",
+  },
+}
 
 export type SessionStatus = "running" | "retrying" | "completed" | "failed" | "deleted"
 
@@ -181,18 +189,19 @@ export function buildSessionStatusConfig(
       if (rerunReasonDetail) {
         parts.push(rerunReasonDetail)
       }
-      if (failedPayload) {
+      const failureCopy = failedPayload?.failureKind ? FAILURE_KIND_COPY[failedPayload.failureKind] : null
+      if (failedPayload && !failureCopy) {
         parts.push(formatCount(totals.steps, "step"))
         if (totals.durationMs !== null) parts.push(formatDuration(totals.durationMs))
       }
       const spendDenial = failedPayload?.spendDenial
-      parts.push(spendDenial ? SPEND_DENIAL_COPY[spendDenial] : "Error during execution")
+      parts.push(failureCopy?.subtitle ?? (spendDenial ? SPEND_DENIAL_COPY[spendDenial] : "Error during execution"))
       const failedChanges = formatMarkerEffectCount(markerEffectCount)
       if (failedChanges) {
         parts.push(failedChanges)
       }
       return {
-        title: spendDenial ? "Session stopped" : "Session failed",
+        title: failureCopy?.title ?? (spendDenial ? "Session stopped" : "Session failed"),
         subtitle: parts,
         icon: <RunStateIcon state="failed" />,
         borderColor: "hsl(0 84% 60% / 0.3)",

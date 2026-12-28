@@ -6,6 +6,7 @@ import {
   TitleSources,
   type EnclaveSessionAssignment,
   type EnclaveStreamEnvelope,
+  AgentSessionFailureKinds,
   AgentSessionStatuses,
 } from "@threahq/types"
 import {
@@ -75,6 +76,13 @@ export const REWRAP_WEBPUSH_REEMIT_MS = 10 * 60 * 1000
 
 export const REWRAP_WEBPUSH_GRACE_MS = 2 * 60 * 1000
 
+export const ENCLAVE_RECONNECT_TIMEOUT_ERROR =
+  "Ariadne couldn't reconnect to this encrypted chat in time. Open Threa while unlocked so Ariadne can pick it up, then ask again."
+
+export const ENCLAVE_PENDING_TIMEOUT_ERROR = "Ariadne couldn't pick up this encrypted chat in time. Please ask again."
+
+const ENCLAVE_PENDING_PARK_REASON = "No live enclave key could serve this stream in time"
+
 type BuildOutcome = { kind: "assignment"; assignment: EnclaveSessionAssignment } | { kind: "no_op" } | { kind: "defer" }
 
 export interface EnclaveClaimServiceDeps {
@@ -135,7 +143,6 @@ export class EnclaveClaimService {
   async claimTurn(keyId: string): Promise<EnclaveSessionAssignment | null> {
     const parked = await EnclaveInvocationsRepository.parkExhausted(this.pool, {
       maxAttempts: ENCLAVE_CLAIM_MAX_ATTEMPTS,
-      pendingMaxAgeMs: ENCLAVE_PENDING_PARK_AFTER_MS,
     })
     for (const row of parked) {
       logger.error(
@@ -143,6 +150,7 @@ export class EnclaveClaimService {
         "Enclave invocation parked (dead-lettered)"
       )
     }
+    await this.parkStalePending()
 
     await this.nudgeUnservableOwners()
 
@@ -253,6 +261,95 @@ export class EnclaveClaimService {
     } catch (err) {
       logger.error({ err }, "Enclave re-wrap nudge sweep failed")
     }
+  }
+
+  private async parkStalePending(): Promise<void> {
+    const stale = await EnclaveInvocationsRepository.findStalePending(this.pool, {
+      pendingMaxAgeMs: ENCLAVE_PENDING_PARK_AFTER_MS,
+    })
+    if (stale.length === 0) return
+    const rewrapWouldServe = new Set(
+      (
+        await EnclaveInvocationsRepository.findUnservablePending(this.pool, {
+          stalenessMs: ENCLAVE_RUNTIME_STALENESS_MS,
+        })
+      ).map((row) => row.id)
+    )
+    for (const row of stale) {
+      try {
+        const parked = await withTransaction(this.pool, (tx) =>
+          this.parkWithFailedTurn(tx, row, rewrapWouldServe.has(row.id))
+        )
+        if (parked) {
+          logger.error(
+            { invocationId: parked.id, workspaceId: parked.workspaceId, streamId: parked.streamId },
+            "Enclave invocation parked: no live enclave key could serve this stream in time"
+          )
+        }
+      } catch (err) {
+        logger.error({ err, invocationId: row.id, workspaceId: row.workspaceId }, "Enclave park failed")
+      }
+    }
+  }
+
+  private async parkWithFailedTurn(
+    tx: PoolClient,
+    row: { id: string; workspaceId: string },
+    rewrapWouldServe: boolean
+  ): Promise<EnclaveInvocation | null> {
+    const parked = await EnclaveInvocationsRepository.parkStalePending(tx, row.workspaceId, {
+      id: row.id,
+      pendingMaxAgeMs: ENCLAVE_PENDING_PARK_AFTER_MS,
+      errorMessage: ENCLAVE_PENDING_PARK_REASON,
+    })
+    if (!parked) return null
+
+    const { workspaceId, streamId, messageId: triggerMessageId } = parked
+    const stream = await StreamRepository.findById(tx, workspaceId, streamId)
+    const trigger = await MessageRepository.findById(tx, workspaceId, triggerMessageId)
+    const persona = await PersonaRepository.findById(tx, workspaceId, ARIADNE_AGENT_ID)
+    if (!stream || !trigger || !persona) {
+      logger.warn(
+        { invocationId: parked.id, streamFound: !!stream, triggerFound: !!trigger, personaFound: !!persona },
+        "Enclave invocation parked without a failed turn"
+      )
+      return parked
+    }
+
+    const failedSessionId = newSessionId()
+    const created = await AgentSessionRepository.insertRunningOrSkip(tx, {
+      id: failedSessionId,
+      workspaceId,
+      streamId,
+      personaId: ARIADNE_AGENT_ID,
+      triggerMessageId,
+      initialSequence: 0n,
+    })
+    if (!created) {
+      logger.warn(
+        { invocationId: parked.id, reason: "session_exists" },
+        "Enclave invocation parked without a failed turn"
+      )
+      return parked
+    }
+
+    await this.insertStartedEvent(tx, {
+      workspaceId,
+      stream,
+      sessionId: failedSessionId,
+      personaName: persona.name,
+      triggerMessageId,
+      startedAt: created.createdAt,
+    })
+    await failSessionWithLifecycleInTransaction(
+      tx,
+      { id: failedSessionId, workspaceId, streamId, personaId: ARIADNE_AGENT_ID },
+      stream,
+      rewrapWouldServe ? ENCLAVE_RECONNECT_TIMEOUT_ERROR : ENCLAVE_PENDING_TIMEOUT_ERROR,
+      undefined,
+      rewrapWouldServe ? { failureKind: AgentSessionFailureKinds.ENCLAVE_RECONNECT_TIMEOUT } : undefined
+    )
+    return parked
   }
 
   private async emitRewrapNudge(row: UnservablePendingInvocation, now: number): Promise<void> {

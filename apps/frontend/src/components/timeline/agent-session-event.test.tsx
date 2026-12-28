@@ -200,6 +200,33 @@ describe("AgentSessionEvent", () => {
     })
   })
 
+  describe("Enclave reconnect timeout", () => {
+    it("should tell the owner to reopen Threa when the enclave could not reconnect in time", () => {
+      const startedEvent = createSessionEvent("agent_session:started", {
+        sessionId: "session_parked",
+        personaId: "persona_1",
+        personaName: "Ariadne",
+        triggerMessageId: "msg_1",
+        startedAt: "2026-02-19T18:15:00.000Z",
+      })
+      const failedEvent = createSessionEvent("agent_session:failed", {
+        sessionId: "session_parked",
+        stepCount: 0,
+        failureKind: "enclave_reconnect_timeout",
+        traceId: "session_parked",
+        failedAt: "2026-02-19T18:15:00.000Z",
+      })
+
+      renderEvent(<AgentSessionEvent workspaceId={WS} events={[startedEvent, failedEvent]} />)
+
+      expect(screen.getByText("Couldn't reconnect in time")).toBeInTheDocument()
+      expect(screen.getByText("Open Threa while unlocked, then ask again")).toBeInTheDocument()
+      expect(screen.queryByText(/step/)).not.toBeInTheDocument()
+      expect(screen.queryByText("Session failed")).not.toBeInTheDocument()
+      expect(screen.queryByText(/Error during execution/)).not.toBeInTheDocument()
+    })
+  })
+
   describe("Stop / Redirect actions", () => {
     const runningEvents: StreamEvent[] = [
       createSessionEvent("agent_session:started", {

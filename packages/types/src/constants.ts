@@ -1029,6 +1029,13 @@ export const AgentSessionStatuses = {
   SUPERSEDED: "superseded",
 } as const satisfies Record<string, AgentSessionStatus>
 
+export const AGENT_SESSION_FAILURE_KINDS = ["enclave_reconnect_timeout"] as const
+export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
+
+export const AgentSessionFailureKinds = {
+  ENCLAVE_RECONNECT_TIMEOUT: "enclave_reconnect_timeout",
+} as const satisfies Record<string, AgentSessionFailureKind>
+
 export const PDF_PAGE_CLASSIFICATIONS = ["text_rich", "scanned", "complex_layout", "mixed", "empty"] as const
 export type PdfPageClassification = (typeof PDF_PAGE_CLASSIFICATIONS)[number]
 
