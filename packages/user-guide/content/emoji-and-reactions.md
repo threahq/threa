@@ -13,7 +13,7 @@ You can react to any message with an emoji. Reactions appear as small pills unde
 
 - On a desktop browser, hover the message and use the emoji button in the toolbar that floats above it. Its label is **Add reaction**.
 - On a phone or tablet, long-press the message. The action sheet opens with a row of quick reactions at the top. Tap one to react, or tap **More reactions** to open the full picker.
-- Click or tap a pill under the message to add your own reaction of the same emoji. Click it again to remove yours. A pill with a highlighted border is one you have used. The small **Add reaction** button at the end of the row opens the picker.
+- Click or tap a pill under the message to add your own reaction of the same emoji. Click it again to remove yours. A tinted reaction with a bolder count is one you have used. The small **Add reaction** button at the end of the row opens the picker.
 
 ## The picker
 
