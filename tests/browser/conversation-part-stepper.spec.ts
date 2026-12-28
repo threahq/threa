@@ -10,7 +10,6 @@ const GAP_SIZES = [16, 16, 16, 16, 16, 1]
 const PARTS = PART_SIZES.length
 const LONG_PART = 4
 const DAY_MS = 24 * 3600 * 1000
-const FINGER_REST_MS = 100
 const FILLER = "Synthetic filler so every message has some height in the timeline."
 const AROUND = /\/streams\/[^/]+\/events\/around\?/
 const HISTORY = /\/streams\/[^/]+\/events(\/around)?\?/
@@ -255,7 +254,7 @@ async function scrollByHand(page: Page, seed: Seed, deltaY: number, phone: boole
     await touch("touchStart", y)
     for (let moved = 20; moved <= Math.abs(deltaY); moved += 20) await touch("touchMove", y - direction * moved)
     await touch("touchMove", y - deltaY)
-    await page.waitForTimeout(FINGER_REST_MS)
+    await waitForScrollIdle(page, scrollerSelector(seed))
     await touch("touchEnd", y - deltaY)
     await cdp.detach()
   } else {
