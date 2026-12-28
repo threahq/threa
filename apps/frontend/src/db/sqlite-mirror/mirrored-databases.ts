@@ -3,7 +3,7 @@ import type sqlite3InitModule from "@sqlite.org/sqlite-wasm"
 import { ThreaDatabase } from "../database"
 import { SqliteMirror, type MirrorCoordination, type MirrorDeadlines } from "./client"
 import type { MirrorReply, MirrorRequest, MirrorTransport } from "./protocol"
-import { createBus, inProcessTransport } from "./test-harness"
+import { LONGEST_TIMER_MS, createBus, inProcessTransport } from "./test-harness"
 
 type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>
 
@@ -79,7 +79,7 @@ export function mirroredDatabases(sqlite3: Sqlite3, owned: Array<() => void>) {
       database,
       coordination: options.claimAnswered ? withDelayedClaim(coordination, options.claimAnswered) : coordination,
       createTransport: transport,
-      deadlines: options.deadlines,
+      deadlines: { workerMs: LONGEST_TIMER_MS, ...options.deadlines },
       primary: options.primary ?? true,
     })
     database.sqliteMirror = mirror
