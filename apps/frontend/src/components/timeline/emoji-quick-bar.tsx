@@ -2,6 +2,7 @@ import { SmilePlus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { EmojiEntry } from "@threahq/types"
 import { EmojiGlyph } from "@/components/workspace-emoji"
+import { reactedByMeClass } from "./reaction-styles"
 
 interface EmojiQuickBarProps {
   activeEmojis: EmojiEntry[]
@@ -34,7 +35,7 @@ export function EmojiQuickBar({
     <button
       key={entry.shortcode}
       type="button"
-      className={cn(btnClass, "bg-primary/10 ring-1 ring-primary/30 active:bg-primary/20")}
+      className={cn(btnClass, reactedByMeClass, "active:bg-primary/20")}
       title={`:${entry.shortcode}:`}
       onClick={() => onReact(entry.shortcode)}
     >

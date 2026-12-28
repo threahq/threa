@@ -10,6 +10,7 @@ import { ReactionEmojiPicker } from "./reaction-emoji-picker"
 import { AllReactionsPopover } from "./all-reactions-popover"
 import { ReactionPillDetails } from "./reaction-details"
 import { GROW_MS, PopIn, SHRINK_MS } from "./pop-in"
+import { reactedByMeClass } from "./reaction-styles"
 
 const MAX_VISIBLE_REACTIONS = 5
 
@@ -233,7 +234,9 @@ export const ReactionPill = forwardRef<
       type="button"
       className={cn(
         "reveal-host relative inline-flex min-h-8 min-w-8 items-center justify-center gap-0.5 rounded-control px-1 transition-colors",
-        onToggle ? "hover:bg-muted" : "cursor-default"
+        onToggle ? "hover:bg-muted" : "cursor-default",
+        hasReacted && reactedByMeClass,
+        hasReacted && onToggle && "hover:bg-primary/20"
       )}
       onClick={onToggle}
       aria-pressed={hasReacted}
@@ -245,13 +248,6 @@ export const ReactionPill = forwardRef<
           <WorkspaceEmoji workspaceId={workspaceId} emoji={shortcode} />
         </span>
         {hasReacted && onToggle && <X className="reveal-actions-hover-only absolute inset-0 h-4 w-4 text-primary/70" />}
-        {hasReacted && (
-          <span
-            aria-hidden="true"
-            data-testid="reaction-mine-dot"
-            className="absolute -bottom-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-foreground"
-          />
-        )}
       </span>
       <span className="-translate-y-1.5 text-[11px] leading-none tabular-nums text-muted-foreground">
         <RollingNumber value={userIds.length} />

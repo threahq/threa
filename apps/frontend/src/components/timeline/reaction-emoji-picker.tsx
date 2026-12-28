@@ -31,6 +31,7 @@ import { EmojiGlyph, answersTo, deletedEmojiEntries } from "@/components/workspa
 import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
 import { EmojiCategoryBar, EmojiSectionHeader, revealBelowStickyHeader } from "@/components/emoji-sections"
 import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
+import { reactedByMeClass } from "./reaction-styles"
 
 const MOBILE_EMOJI_SIZE = 44
 const MOBILE_ROW_HEIGHT = 46
@@ -82,7 +83,7 @@ const EmojiButton = memo(function EmojiButton({
           ? "w-full h-11 text-2xl active:scale-90 transition-transform duration-75"
           : "w-8 h-8 text-xl hover:bg-accent active:bg-accent",
         isSelected && !isMobile && "bg-accent ring-1 ring-inset ring-ring",
-        isActive && "bg-primary/10 ring-1 ring-inset ring-primary/30 rounded-control"
+        isActive && reactedByMeClass
       )}
       onClick={onClick}
       onMouseEnter={onMouseEnter}
