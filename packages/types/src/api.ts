@@ -464,15 +464,20 @@ export interface EnclaveSealedSubstep {
   snapshotEnvelope?: EnclaveStreamEnvelope
 }
 
+export interface EnclavePriorTranscript extends EnclaveSealedMessage {
+  sessionId: string
+}
+
 export interface EnclaveSessionAssignment {
   sessionId: string
   workspaceId: string
   streamId: string
+  triggerStreamId?: string
   callbackToken: string
   wraps: EnclaveSskWrap[]
   history: (EnclaveSealedStreamMessage & { sequence: string })[]
   threadOpening?: EnclaveSealedStreamMessage
-  prompt: EnclaveSealedStreamMessage
+  prompt: EnclaveSealedStreamMessage & { sequence?: string }
   temporal?: EnclaveMessageTemporal
   system: string
   systemVolatile?: string
@@ -485,10 +490,12 @@ export interface EnclaveSessionAssignment {
   allowedToolCategories?: ToolPrivacyCategory[]
   attachmentCiphertexts?: { attachmentId: string; ciphertext: string }[]
   naming?: import("./enclave-naming").EnclaveNamingInstruction
-  recentDigests?: (EnclaveSealedMessage & { completedAt: string })[]
+  recentDigests?: (EnclaveSealedMessage & { completedAt: string; stepId?: string })[]
   maxChars?: number
   priorSummary?: EnclaveSealedMessage
   summaryCursor?: string
+  priorTranscripts?: EnclavePriorTranscript[]
+  deletedMessageIds?: string[]
 }
 
 export interface SealedTurnContext {
@@ -506,6 +513,7 @@ export interface EnclaveSessionResult {
   model: string
   usage?: { promptTokens?: number; completionTokens?: number; cost?: number }
   lastProcessedSequence?: string
+  sealedTranscript?: EnclaveSealedMessage
 }
 
 export interface EnclaveSessionFailure {

@@ -14,8 +14,17 @@ import {
   STREAM_ENVELOPE_VERSION,
 } from "@threahq/crypto"
 import { createModelRegistry } from "@threahq/agent-runtime"
-import { AuthorTypes, StreamTypes, type AgentStepType, type AuthorType } from "@threahq/types"
-import { runEnclaveTurn } from "@threahq/enclave/src/agent/run-turn"
+import type { Request, Response } from "express"
+import type { Pool } from "pg"
+import {
+  AuthorTypes,
+  ENCLAVE_CALLBACK_TOKEN_HEADER,
+  StreamTypes,
+  type AgentStepType,
+  type AuthorType,
+  type EnclaveSessionAssignment,
+} from "@threahq/types"
+import { runEnclaveTurn, type EnclaveTurnDeps } from "@threahq/enclave/src/agent/run-turn"
 import { createOpenRouterChat, type RawChatFn } from "@threahq/enclave/src/llm"
 import { OPENROUTER_DEFAULT_BASE_URL } from "@threahq/enclave/src/config"
 import { mintEnclaveInstanceId, mintEnclaveKeyId } from "@threahq/enclave/src/ids"
@@ -33,6 +42,7 @@ import {
   EnclaveClaimService,
   EnclaveInvocationsRepository,
   EnclaveRuntimesService,
+  createEnclaveSessionHandlers,
 } from "../../../src/features/enclave-runtimes"
 import { EventService } from "../../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../../src/features/streams"
@@ -52,7 +62,7 @@ import {
   toWebSearchCalls,
   type CompanionStepRecord,
 } from "./shared"
-import type { CompanionMessage, CompanionOutput } from "./types"
+import type { CompanionMessage, CompanionOutput, CompanionTurn } from "./types"
 
 const KEY_GENERATION = 0
 
@@ -65,7 +75,6 @@ export function sealedIneligibility({
   if (input.workspaceContext || input.preparedRecall) {
     return "needs workspace memory or prepared recall, which an encrypted chat cannot reach"
   }
-  if (input.earlierTurns) return "needs agent sessions across turns, which encrypted chats do not have yet"
   if (expectedOutput.responseCharacteristics?.shouldReadGuide !== undefined)
     return "grades the guide tool, which the enclave lacks"
   if (input.currentTime || input.conversationHistory?.some((message) => message.createdAt)) {
@@ -119,7 +128,7 @@ function trackRawChat(rawChat: RawChatFn, ctx: EvalContext): RawChatFn {
   }
 }
 
-async function createEvalEnclaveKeyPair(): Promise<EnclaveKeyPair> {
+export async function createEvalEnclaveKeyPair(): Promise<EnclaveKeyPair> {
   const pair = await generateKeyPair()
   const publicKey = await exportPublicKey(pair.publicKey)
   return {
@@ -131,11 +140,16 @@ async function createEvalEnclaveKeyPair(): Promise<EnclaveKeyPair> {
   }
 }
 
-async function seedSealedScratchpad(
+export interface SealedStream {
+  streamId: string
+  ssk: Uint8Array
+}
+
+export async function seedSealedScratchpad(
   input: CompanionInput,
   ctx: EvalContext,
   keyPair: EnclaveKeyPair
-): Promise<{ streamId: string; ssk: Uint8Array }> {
+): Promise<SealedStream> {
   const { pool, workspaceId, userId } = ctx
   const streamId = generateStreamId()
   await StreamRepository.insert(pool, {
@@ -179,9 +193,9 @@ async function seedSealedScratchpad(
   return { streamId, ssk }
 }
 
-async function postSealedMessage(
+export async function postSealedMessage(
   ctx: EvalContext,
-  stream: { streamId: string; ssk: Uint8Array },
+  stream: SealedStream,
   author: { id: string; type: AuthorType },
   content: string
 ): Promise<string> {
@@ -207,6 +221,71 @@ async function postSealedMessage(
   return message.id
 }
 
+function createEvalClaimService(pool: Pool): EnclaveClaimService {
+  return new EnclaveClaimService({
+    pool,
+    storage: stubStorage,
+    userPreferencesService: new UserPreferencesService(pool),
+    spendGate: new AISpendGate({ pool }),
+    modelPlacement: {
+      modelRegistry: createModelRegistry(),
+      aiResidency: new WorkspaceAIResidencyPolicy({ pool }),
+      loadModelEntitlements: async () => ({ premiumModels: true, lockedModels: true }),
+    },
+  })
+}
+
+export async function runSealedTurn(
+  ctx: EvalContext,
+  enclave: { keyPair: EnclaveKeyPair; stream: SealedStream },
+  text: string,
+  turn: Omit<EnclaveTurnDeps, "keyPair">
+): Promise<EnclaveSessionAssignment> {
+  const { keyPair, stream } = enclave
+  const triggerId = await postSealedMessage(ctx, stream, { id: ctx.userId, type: AuthorTypes.USER }, text)
+  await EnclaveInvocationsRepository.insertPending(ctx.pool, {
+    id: enclaveInvocationId(),
+    workspaceId: ctx.workspaceId,
+    streamId: stream.streamId,
+    rootStreamId: stream.streamId,
+    messageId: triggerId,
+    triggeredBy: ctx.userId,
+  })
+  const assignment = await createEvalClaimService(ctx.pool).claimTurn(keyPair.keyId)
+  if (!assignment) throw new Error("The claim service handed the eval's enclave key no turn")
+
+  const handlers = createEnclaveSessionHandlers({
+    pool: ctx.pool,
+    io: { to: () => ({ emit: () => undefined }) } as never,
+    eventService: new EventService(ctx.pool),
+    costService: { recordUsage: async () => undefined } as never,
+    modelRegistry: createModelRegistry(),
+  })
+  const callback = (body: unknown): [Request, Response] => {
+    const req = {
+      params: { id: assignment.sessionId },
+      header: (name: string) => (name === ENCLAVE_CALLBACK_TOKEN_HEADER ? assignment.callbackToken : undefined),
+      body,
+    } as unknown as Request
+    const res = { status: () => res, json: () => res, end: () => res } as unknown as Response
+    return [req, res]
+  }
+
+  const result = await runEnclaveTurn(
+    {
+      ...turn,
+      keyPair,
+      onMessage: async (reply) => {
+        await turn.onMessage(reply)
+        await handlers.message(...callback(reply))
+      },
+    },
+    assignment
+  )
+  await handlers.complete(...callback(result))
+  return assignment
+}
+
 export async function runSealedCompanionTask(
   input: CompanionInput,
   ctx: EvalContext,
@@ -226,29 +305,6 @@ export async function runSealedCompanionTask(
     for (const message of input.conversationHistory ?? []) {
       await postSealedMessage(ctx, stream, message.role === "assistant" ? ariadne : user, message.content)
     }
-    const triggerId = await postSealedMessage(ctx, stream, user, input.message)
-    await EnclaveInvocationsRepository.insertPending(ctx.pool, {
-      id: enclaveInvocationId(),
-      workspaceId: ctx.workspaceId,
-      streamId: stream.streamId,
-      rootStreamId: stream.streamId,
-      messageId: triggerId,
-      triggeredBy: ctx.userId,
-    })
-
-    const claimService = new EnclaveClaimService({
-      pool: ctx.pool,
-      storage: stubStorage,
-      userPreferencesService: new UserPreferencesService(ctx.pool),
-      spendGate: new AISpendGate({ pool: ctx.pool }),
-      modelPlacement: {
-        modelRegistry: createModelRegistry(),
-        aiResidency: new WorkspaceAIResidencyPolicy({ pool: ctx.pool }),
-        loadModelEntitlements: async () => ({ premiumModels: true, lockedModels: true }),
-      },
-    })
-    const assignment = await claimService.claimTurn(keyPair.keyId)
-    if (!assignment) throw new Error("The claim service handed the eval's enclave key no turn")
 
     const open = async (sealed: {
       ciphertext: string
@@ -262,25 +318,26 @@ export async function runSealedCompanionTask(
         })
       )
 
-    const messages: CompanionMessage[] = []
-    const steps = new Map<string, CompanionStepRecord>()
-    const startStep = (stepId: string, stepType: AgentStepType): CompanionStepRecord => {
-      const step = steps.get(stepId) ?? {
-        stepType,
-        content: null,
-        sources: null,
-        startedAt: new Date(),
-        completedAt: null,
+    const runTurn = async (
+      message: string
+    ): Promise<CompanionTurn & { toolCalls: CompanionOutput["toolCalls"]; firstReplyMs?: number }> => {
+      const messages: CompanionMessage[] = []
+      const steps = new Map<string, CompanionStepRecord>()
+      const startStep = (stepId: string, stepType: AgentStepType): CompanionStepRecord => {
+        const step = steps.get(stepId) ?? {
+          stepType,
+          content: null,
+          sources: null,
+          startedAt: new Date(),
+          completedAt: null,
+        }
+        steps.set(stepId, step)
+        return step
       }
-      steps.set(stepId, step)
-      return step
-    }
 
-    const startedAt = Date.now()
-    let firstReplyMs: number | undefined
-    await runEnclaveTurn(
-      {
-        keyPair,
+      const startedAt = Date.now()
+      let firstReplyMs: number | undefined
+      await runSealedTurn(ctx, { keyPair, stream }, message, {
         rawChat: deps.rawChat,
         onMessage: async (reply) => {
           firstReplyMs ??= Date.now() - startedAt
@@ -301,17 +358,32 @@ export async function runSealedCompanionTask(
         pollNewMessages: async () => [],
         abortSignal: ctx.signal,
         tools: { webSearchEngines: ctx.credentials.webSearchEngines },
-      },
-      assignment
-    )
+      })
 
-    const records = [...steps.values()]
+      const records = [...steps.values()]
+      return {
+        message,
+        messages,
+        toolCalls: toWebSearchCalls(records),
+        trajectory: records.map(toTrajectoryStep),
+        firstReplyMs,
+      }
+    }
+
+    const earlierTurns: CompanionTurn[] = []
+    for (const turn of input.earlierTurns ?? []) {
+      const { message, messages, trajectory } = await runTurn(turn.message)
+      earlierTurns.push({ message, messages, trajectory })
+    }
+    const { messages, toolCalls, trajectory, firstReplyMs } = await runTurn(input.message)
+
     return {
       input,
       messages,
       responded: messages.length > 0,
-      toolCalls: toWebSearchCalls(records),
-      trajectory: records.map(toTrajectoryStep),
+      toolCalls,
+      trajectory,
+      ...(earlierTurns.length > 0 ? { earlierTurns } : {}),
       firstReplyMs,
     }
   } catch (error) {

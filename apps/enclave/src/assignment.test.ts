@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import type { EnclaveSessionAssignment } from "@threahq/types"
+import {
+  ENCLAVE_ASSIGNMENT_MAX_PRIOR_TRANSCRIPTS,
+  ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
+  type EnclaveSessionAssignment,
+} from "@threahq/types"
 import { sessionAssignmentSchema } from "./assignment"
 
 const BASE: EnclaveSessionAssignment = {
@@ -54,6 +58,7 @@ describe("sessionAssignmentSchema field retention", () => {
   }
   const FULL: Required<EnclaveSessionAssignment> = {
     ...BASE,
+    triggerStreamId: "thread_x",
     history: [{ ...sealed, ...meta, clientMessageId: "client_1", sequence: "41" }],
     threadOpening: { ...sealed, ...meta },
     temporal: { timezone: "Europe/Stockholm", dateFormat: "YYYY-MM-DD", timeFormat: "24h" },
@@ -76,6 +81,8 @@ describe("sessionAssignmentSchema field retention", () => {
     maxChars: 80_000,
     priorSummary: sealed,
     summaryCursor: "40",
+    priorTranscripts: [{ ...sealed, sessionId: "session_prior" }],
+    deletedMessageIds: ["msg_deleted"],
   }
 
   it("should keep every declared assignment field when the backend ships all of them", () => {
@@ -98,5 +105,25 @@ describe("sessionAssignmentSchema system prompt bounds", () => {
     })
 
     expect(result.success).toBe(false)
+  })
+})
+
+describe("sessionAssignmentSchema prior transcripts", () => {
+  const prior = (ciphertext: string) => ({
+    ciphertext,
+    envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" },
+    sessionId: "session_prior",
+  })
+
+  it("should reject prior transcripts that together exceed the replay budget", () => {
+    const half = "A".repeat(Math.ceil(ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES / 3) * 2 + 4)
+    expect(sessionAssignmentSchema.safeParse({ ...BASE, priorTranscripts: [prior(half), prior(half)] }).success).toBe(
+      false
+    )
+  })
+
+  it("should reject more prior transcripts than the assignment allows", () => {
+    const many = Array.from({ length: ENCLAVE_ASSIGNMENT_MAX_PRIOR_TRANSCRIPTS + 1 }, () => prior("Y3Q="))
+    expect(sessionAssignmentSchema.safeParse({ ...BASE, priorTranscripts: many }).success).toBe(false)
   })
 })

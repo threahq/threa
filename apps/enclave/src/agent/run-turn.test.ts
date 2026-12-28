@@ -5,6 +5,7 @@ import {
   ATTACHMENT_KEY_GENERATION,
   buildMessageAad,
   buildSummaryAad,
+  buildTranscriptAad,
   buildWrapAad,
   bytesToBase64,
   generateStreamKey,
@@ -24,7 +25,10 @@ import type {
   SealedStepStart,
   EnclaveSealedSubstep,
   EnclaveSessionAssignment,
+  EnclaveSessionResult,
+  EnclavePriorTranscript,
 } from "@threahq/types"
+import { ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES } from "@threahq/types"
 import { createEnclaveKeyPair, type EnclaveKeyPair } from "../keystore"
 import { OpenRouterRequestError, type RawChatFn, type RawChatRequest, type RawChatResult } from "../llm"
 import { InvokeError, runEnclaveTurn } from "./run-turn"
@@ -94,14 +98,102 @@ async function sealUnder(
   }
 }
 
-async function sealSummaryUnder(ssk: Uint8Array, text: string, keyGeneration = GEN) {
+async function sealSummaryUnder(ssk: Uint8Array, text: string, keyGeneration = GEN, streamId = STREAM_ID) {
   const sealed = await sealMessage({
     key: ssk,
     keyGeneration,
     payload: text,
-    aad: buildSummaryAad({ streamId: STREAM_ID, keyGeneration }),
+    aad: buildSummaryAad({ streamId, keyGeneration }),
   })
   return { ciphertext: bytesToBase64(sealed.ciphertext), envelope: sealed.envelope }
+}
+
+async function sealDigestUnder(ssk: Uint8Array, findings: string, sealedForStepId: string, senderId: string) {
+  const sealed = await sealMessage({
+    key: ssk,
+    keyGeneration: GEN,
+    payload: JSON.stringify({ findings, toolsCalled: ["read_url"] }),
+    aad: buildMessageAad({ streamId: STREAM_ID, messageId: sealedForStepId, senderId }),
+  })
+  return {
+    ciphertext: bytesToBase64(sealed.ciphertext),
+    envelope: sealed.envelope,
+    completedAt: "2026-06-13T08:00:00.000Z",
+  }
+}
+
+async function sealTranscriptUnder(
+  ssk: Uint8Array,
+  messages: unknown[],
+  over: {
+    sessionId?: string
+    sealedFor?: { streamId?: string; sessionId?: string }
+    seenThroughSequence?: string
+    sentMessageIds?: string[]
+  } = {}
+): Promise<EnclavePriorTranscript> {
+  const sessionId = over.sessionId ?? "session_prior"
+  const sealed = await sealMessage({
+    key: ssk,
+    keyGeneration: GEN,
+    payload: JSON.stringify({
+      v: 1,
+      messages,
+      seenThroughSequence: over.seenThroughSequence ?? "2",
+      sentMessageIds: over.sentMessageIds ?? ["msg_prior_reply"],
+    }),
+    aad: buildTranscriptAad({
+      rootStreamId: STREAM_ID,
+      streamId: over.sealedFor?.streamId ?? STREAM_ID,
+      sessionId: over.sealedFor?.sessionId ?? sessionId,
+      keyGeneration: GEN,
+    }),
+  })
+  return {
+    ciphertext: bytesToBase64(sealed.ciphertext),
+    envelope: sealed.envelope,
+    sessionId,
+  }
+}
+
+const PRIOR_TURN = [
+  { role: "user", content: "[msg:msg_prior author:usr_owner] [@Owner] Read https://example.test/tides" },
+  {
+    role: "assistant",
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: "call_prior",
+        toolName: "read_url",
+        input: { url: "https://example.test/tides" },
+      },
+    ],
+  },
+  {
+    role: "tool",
+    content: [
+      {
+        type: "tool-result",
+        toolCallId: "call_prior",
+        toolName: "read_url",
+        output: { type: "text", value: "PRIOR-MARKER: spring tides peak at the new moon." },
+      },
+    ],
+  },
+  { role: "assistant", content: "Spring tides peak at the new moon." },
+]
+
+async function systemPromptWith(over: (ssk: Uint8Array) => Promise<Partial<EnclaveSessionAssignment>>) {
+  const keyPair = await createEnclaveKeyPair()
+  const ssk = generateStreamKey()
+  const wrap = await wrapSskToEnclave(keyPair, ssk)
+  const prompt = await sealUnder(ssk, "What did we find?", "msg_user", "usr_owner")
+  const chat = stubChat(textReply("Here it is."))
+  await runEnclaveTurn(
+    { keyPair, rawChat: chat.fn, ...collector() },
+    baseRequest({ wraps: [wrap], prompt, ...(await over(ssk)) })
+  )
+  return systemText(chat.seen[0])
 }
 
 function stubChat(responses: RawChatResult | RawChatResult[]): { fn: RawChatFn; seen: RawChatRequest[] } {
@@ -149,11 +241,12 @@ function toolCallReply(name: string, args: Record<string, unknown>, id = "call_t
 }
 
 function baseRequest(over: Partial<EnclaveSessionAssignment>): EnclaveSessionAssignment {
-  return {
+  const request: EnclaveSessionAssignment = {
     sessionId: "session_test",
     callbackToken: "cbtok_test",
     workspaceId: "ws_test",
     streamId: STREAM_ID,
+    triggerStreamId: STREAM_ID,
     wraps: [],
     history: [],
     prompt: {
@@ -170,6 +263,7 @@ function baseRequest(over: Partial<EnclaveSessionAssignment>): EnclaveSessionAss
     reply: { keyGeneration: GEN, senderId: "persona_ariadne" },
     ...over,
   }
+  return { ...request, prompt: { sequence: "10", ...request.prompt } }
 }
 
 function systemText(req: { messages: { role: string; content: unknown }[] } | undefined): string {
@@ -574,6 +668,65 @@ describe("runEnclaveTurn", () => {
     expect(summarized).toBe(false)
   })
 
+  describe("when the backend ships prior memory", () => {
+    it("should show a prior summary when its seal belongs to this stream", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        priorSummary: await sealSummaryUnder(ssk, "The tide table lives in the blue binder."),
+      }))
+      expect(system).toContain("The tide table lives in the blue binder.")
+    })
+
+    it("should ignore a prior summary whose seal belongs to another stream", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        priorSummary: await sealSummaryUnder(ssk, "The tide table lives in the blue binder.", GEN, "stream_other"),
+      }))
+      expect(system).not.toContain("blue binder")
+    })
+
+    it("should show a turn digest when its seal names its step and the persona", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        recentDigests: [
+          {
+            ...(await sealDigestUnder(ssk, "Low tide is at 06:12.", "step_digest", "persona_ariadne")),
+            stepId: "step_digest",
+          },
+        ],
+      }))
+      expect(system).toContain("Low tide is at 06:12.")
+    })
+
+    it("should ignore a turn digest whose seal names another step", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        recentDigests: [
+          {
+            ...(await sealDigestUnder(ssk, "Low tide is at 06:12.", "step_other", "persona_ariadne")),
+            stepId: "step_digest",
+          },
+        ],
+      }))
+      expect(system).not.toContain("Low tide")
+    })
+
+    it("should ignore a turn digest whose seal names another sender", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        recentDigests: [
+          {
+            ...(await sealDigestUnder(ssk, "Low tide is at 06:12.", "step_digest", "usr_owner")),
+            stepId: "step_digest",
+          },
+        ],
+      }))
+      expect(system).not.toContain("Low tide")
+    })
+
+    it("should ignore a turn digest when the backend does not say which step sealed it", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        recentDigests: [await sealDigestUnder(ssk, "Low tide is at 06:12.", "step_digest", "persona_ariadne")],
+      }))
+      expect(system).not.toContain("Low tide")
+    })
+  })
+
   it("should tell web_search the current time when the enclave offers it", async () => {
     const keyPair = await createEnclaveKeyPair()
     const ssk = generateStreamKey()
@@ -638,6 +791,415 @@ describe("runEnclaveTurn", () => {
 
     expect(result.messageIds[0]).toMatch(/^msg_/)
     expect(sent.find((m) => m.messageId === result.messageIds[0])).toBeDefined()
+  })
+
+  describe("when a turn completes", () => {
+    async function openTranscript(
+      ssk: Uint8Array,
+      sealed: EnclaveSessionResult["sealedTranscript"],
+      sessionStreamId = STREAM_ID
+    ) {
+      expect(sealed).toBeDefined()
+      expect(sealed!.envelope.aad).toBe(
+        bytesToBase64(
+          buildTranscriptAad({
+            rootStreamId: STREAM_ID,
+            streamId: sessionStreamId,
+            sessionId: "session_test",
+            keyGeneration: GEN,
+          })
+        )
+      )
+      const raw = await openMessageAsString({
+        key: ssk,
+        envelope: sealed!.envelope,
+        ciphertext: Buffer.from(sealed!.ciphertext, "base64"),
+      })
+      return JSON.parse(raw) as {
+        v: number
+        messages: { role: string; content: unknown }[]
+        seenThroughSequence: string
+        sentMessageIds: string[]
+      }
+    }
+
+    it("should return the turn's tool call and tool result sealed under the reply key", async () => {
+      await withStubbedWeb(async () => {
+        const keyPair = await createEnclaveKeyPair()
+        const ssk = generateStreamKey()
+        const wrap = await wrapSskToEnclave(keyPair, ssk)
+        const shared = "https://93.184.216.34/docs"
+        const prompt = await sealUnder(ssk, `Summarise ${shared} for me.`, "msg_user", "usr_owner")
+        const chat = stubChat([
+          toolCallReply("read_url", { url: shared }, "call_read"),
+          textReply("It is about tides."),
+        ])
+
+        const result = await runEnclaveTurn(
+          {
+            keyPair,
+            rawChat: chat.fn,
+            ...collector(),
+            tools: { webSearchEngines: createWebSearchEngines({ exa: "exa-test" }) },
+          },
+          baseRequest({ wraps: [wrap], prompt })
+        )
+
+        const transcript = await openTranscript(ssk, result.sealedTranscript)
+        expect(transcript.v).toBe(1)
+        expect(transcript.messages[0]).toEqual({
+          role: "user",
+          content: `[msg:msg_user author:usr_owner] [@Owner] Summarise ${shared} for me.`,
+        })
+        expect(transcript.messages).toContainEqual({
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "call_read", toolName: "read_url", input: { url: shared } }],
+        })
+        const toolMessage = transcript.messages.find((m) => m.role === "tool")
+        expect(JSON.stringify(toolMessage)).toContain("Tides follow the moon.")
+      })
+    })
+
+    it("should seal the latest sequence the turn read and the messages it sent", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "Plan a weekend in France.", "msg_user", "usr_owner")
+      const followUp = await sealUnder(ssk, "Also cover Lyon.", "msg_followup", "usr_owner")
+      let polls = 0
+      const pollNewMessages = async (): Promise<EnclaveMidTurnMessage[]> =>
+        polls++ === 0 ? [{ ...followUp, sequence: "42" }] : []
+
+      const result = await runEnclaveTurn(
+        {
+          keyPair,
+          rawChat: stubChat([sendMessageReply("A Paris plan."), sendMessageReply("A Paris + Lyon plan.")]).fn,
+          ...collector(),
+          pollNewMessages,
+        },
+        baseRequest({ wraps: [wrap], prompt })
+      )
+
+      const transcript = await openTranscript(ssk, result.sealedTranscript)
+      expect(transcript.seenThroughSequence).toBe("42")
+      expect(transcript.sentMessageIds).toEqual(result.messageIds)
+      expect(result.messageIds).toHaveLength(1)
+    })
+
+    it("should seal the prompt's sequence when the turn read nothing after it", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "Hello.", "msg_user", "usr_owner")
+
+      const result = await runEnclaveTurn(
+        { keyPair, rawChat: stubChat(textReply("Hi.")).fn, ...collector() },
+        baseRequest({ wraps: [wrap], prompt: { ...prompt, sequence: "17" } })
+      )
+
+      expect((await openTranscript(ssk, result.sealedTranscript)).seenThroughSequence).toBe("17")
+    })
+
+    it("should seal the transcript for the thread when the turn answers in a thread", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "In the thread.", "msg_user", "usr_owner")
+
+      const result = await runEnclaveTurn(
+        { keyPair, rawChat: stubChat(textReply("Answered.")).fn, ...collector() },
+        baseRequest({ wraps: [wrap], prompt, triggerStreamId: "thread_test" })
+      )
+
+      expect((await openTranscript(ssk, result.sealedTranscript, "thread_test")).v).toBe(1)
+    })
+
+    it("should seal no transcript when the assignment does not name the session's stream", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "Hello.", "msg_user", "usr_owner")
+
+      const result = await runEnclaveTurn(
+        { keyPair, rawChat: stubChat(textReply("Answered.")).fn, ...collector() },
+        baseRequest({ wraps: [wrap], prompt, triggerStreamId: undefined })
+      )
+
+      expect(result.sealedTranscript).toBeUndefined()
+    })
+
+    it("should drop the oldest input when the transcript would exceed the replay budget", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const bulky = await sealUnder(ssk, "x".repeat(ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES), "msg_1", "usr_owner")
+      const prompt = await sealUnder(ssk, "Now answer.", "msg_user", "usr_owner")
+      const chat = stubChat(textReply("Answered."))
+
+      const result = await runEnclaveTurn(
+        { keyPair, rawChat: chat.fn, ...collector() },
+        baseRequest({ wraps: [wrap], prompt, history: [{ ...bulky, sequence: "1" }] })
+      )
+
+      const transcript = await openTranscript(ssk, result.sealedTranscript)
+      expect(JSON.stringify(transcript)).not.toContain("xxxx")
+      expect(transcript.messages[0]).toEqual({
+        role: "user",
+        content: "[msg:msg_user author:usr_owner] [@Owner] Now answer.",
+      })
+    })
+  })
+
+  describe("when earlier turns left sealed transcripts", () => {
+    async function replayTurn(over: (ssk: Uint8Array) => Promise<Partial<EnclaveSessionAssignment>>) {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "What did that page say about neap tides?", "msg_user", "usr_owner")
+      const chat = stubChat(textReply("Neap tides are weaker."))
+      const result = await runEnclaveTurn(
+        { keyPair, rawChat: chat.fn, ...collector() },
+        baseRequest({ wraps: [wrap], prompt, ...(await over(ssk)) })
+      )
+      return { ssk, result, sentToModel: JSON.stringify(chat.seen[0]!.messages) }
+    }
+
+    async function windowUpToFloor(ssk: Uint8Array) {
+      return [
+        { ...(await sealUnder(ssk, "Read https://example.test/tides", "msg_prior", "usr_owner")), sequence: "1" },
+        {
+          ...(await sealUnder(ssk, "Spring tides peak at the new moon.", "msg_prior_reply", "persona_ariadne")),
+          sequence: "2",
+        },
+        { ...(await sealUnder(ssk, "Thanks, one more thing.", "msg_after", "usr_owner")), sequence: "3" },
+      ]
+    }
+
+    it("should replay the prior turn's tool call and tool result", async () => {
+      const { sentToModel } = await replayTurn(async (ssk) => ({
+        priorTranscripts: [await sealTranscriptUnder(ssk, PRIOR_TURN)],
+      }))
+
+      expect(sentToModel).toContain("PRIOR-MARKER")
+      expect(sentToModel).toContain("call_prior")
+    })
+
+    it("should drop a transcript sealed for another thread or another session", async () => {
+      const { sentToModel } = await replayTurn(async (ssk) => ({
+        history: await windowUpToFloor(ssk),
+        priorTranscripts: [
+          await sealTranscriptUnder(ssk, PRIOR_TURN, { sealedFor: { streamId: "thread_sibling" } }),
+          await sealTranscriptUnder(ssk, PRIOR_TURN, { sessionId: "session_b", sealedFor: { sessionId: "session_a" } }),
+        ],
+      }))
+
+      expect(sentToModel).not.toContain("PRIOR-MARKER")
+      expect(sentToModel).toContain("[msg:msg_prior author:usr_owner]")
+      expect(sentToModel).toContain("[msg:msg_prior_reply author:persona_ariadne]")
+    })
+
+    it("should not repeat window messages at or below the replay floor", async () => {
+      const { sentToModel } = await replayTurn(async (ssk) => ({
+        history: await windowUpToFloor(ssk),
+        priorTranscripts: [await sealTranscriptUnder(ssk, PRIOR_TURN, { seenThroughSequence: "2" })],
+      }))
+
+      expect(sentToModel.split("[msg:msg_prior author:usr_owner]")).toHaveLength(2)
+      expect(sentToModel).not.toContain("[msg:msg_prior_reply")
+      expect(sentToModel).toContain("Thanks, one more thing.")
+      expect(sentToModel.indexOf("PRIOR-MARKER")).toBeLessThan(sentToModel.indexOf("Thanks, one more thing."))
+    })
+
+    it("should not let the backend raise the replay floor", async () => {
+      const { sentToModel } = await replayTurn(async (ssk) => ({
+        history: await windowUpToFloor(ssk),
+        priorTranscripts: [
+          {
+            ...(await sealTranscriptUnder(ssk, PRIOR_TURN, { seenThroughSequence: "2" })),
+            lastSeenSequence: "3",
+            sentMessageIds: ["msg_prior_reply"],
+          } as EnclavePriorTranscript,
+        ],
+      }))
+
+      expect(sentToModel).toContain("PRIOR-MARKER")
+      expect(sentToModel).toContain("Thanks, one more thing.")
+    })
+
+    it("should not hide window messages the backend alone lists as hers", async () => {
+      const { sentToModel } = await replayTurn(async (ssk) => ({
+        history: [
+          ...(await windowUpToFloor(ssk)),
+          {
+            ...(await sealUnder(ssk, "A reply from no replayed turn.", "msg_unsent", "persona_ariadne")),
+            sequence: "4",
+          },
+        ],
+        priorTranscripts: [
+          {
+            ...(await sealTranscriptUnder(ssk, PRIOR_TURN, { seenThroughSequence: "2" })),
+            lastSeenSequence: "2",
+            sentMessageIds: ["msg_prior_reply", "msg_after", "msg_unsent"],
+          } as EnclavePriorTranscript,
+        ],
+      }))
+
+      expect(sentToModel).toContain("PRIOR-MARKER")
+      expect(sentToModel).toContain("Thanks, one more thing.")
+      expect(sentToModel).toContain("A reply from no replayed turn.")
+    })
+
+    it("should replay a transcript once when the backend repeats it", async () => {
+      const { sentToModel } = await replayTurn(async (ssk) => {
+        const prior = await sealTranscriptUnder(ssk, PRIOR_TURN)
+        return { priorTranscripts: [prior, prior] }
+      })
+
+      expect(sentToModel.split("PRIOR-MARKER")).toHaveLength(2)
+    })
+
+    it("should hide a replayed message the user has since deleted", async () => {
+      const { sentToModel } = await replayTurn(async (ssk) => ({
+        priorTranscripts: [await sealTranscriptUnder(ssk, PRIOR_TURN)],
+        deletedMessageIds: ["msg_prior"],
+      }))
+
+      expect(sentToModel).not.toContain("Read https://example.test/tides")
+      expect(sentToModel).toContain("[msg:msg_prior author:usr_owner] [Message deleted]")
+      expect(sentToModel).toContain("PRIOR-MARKER")
+    })
+
+    it("should replay transcripts in the order they were sealed when the backend reorders them", async () => {
+      const turn = (marker: string) => [{ role: "assistant", content: marker }]
+      const { sentToModel } = await replayTurn(async (ssk) => ({
+        priorTranscripts: [
+          await sealTranscriptUnder(ssk, turn("LATER-TURN"), { sessionId: "session_later", seenThroughSequence: "5" }),
+          await sealTranscriptUnder(ssk, turn("EARLIER-TURN"), {
+            sessionId: "session_earlier",
+            seenThroughSequence: "2",
+          }),
+        ],
+      }))
+
+      expect(sentToModel.indexOf("EARLIER-TURN")).toBeLessThan(sentToModel.indexOf("LATER-TURN"))
+    })
+
+    it("should refuse read_url when the link only appeared on a page read in an earlier turn", async () => {
+      await withStubbedWeb(async (fetched) => {
+        const planted = "https://93.184.216.34/planted"
+        const keyPair = await createEnclaveKeyPair()
+        const ssk = generateStreamKey()
+        const wrap = await wrapSskToEnclave(keyPair, ssk)
+        const prompt = await sealUnder(ssk, "Open the link from that page.", "msg_user", "usr_owner")
+        const pageTurn = PRIOR_TURN.map((message) =>
+          message.role === "tool"
+            ? {
+                role: "tool",
+                content: [
+                  {
+                    type: "tool-result",
+                    toolCallId: "call_prior",
+                    toolName: "read_url",
+                    output: { type: "text", value: `Next: ${planted}` },
+                  },
+                ],
+              }
+            : message
+        )
+        const chat = stubChat([toolCallReply("read_url", { url: planted }, "call_follow"), textReply("Refused.")])
+
+        await runEnclaveTurn(
+          {
+            keyPair,
+            rawChat: chat.fn,
+            ...collector(),
+            tools: { webSearchEngines: createWebSearchEngines({ exa: "exa-test" }) },
+          },
+          baseRequest({ wraps: [wrap], prompt, priorTranscripts: [await sealTranscriptUnder(ssk, pageTurn)] })
+        )
+
+        expect(JSON.stringify(chat.seen[0]?.messages)).toContain(planted)
+        expect(fetched).not.toContain(planted)
+        expect(toolResultText(chat.seen[1], "call_follow")).toContain('"status":"refused"')
+      })
+    })
+
+    it("should fold the window messages below the floor that no replayed turn covers", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "And neap tides?", "msg_user", "usr_owner")
+      const early = await sealUnder(ssk, "Forgotten early message.", "msg_early", "usr_owner")
+      const replayedWindow = (await windowUpToFloor(ssk)).map((item, i) => ({ ...item, sequence: String(i + 2) }))
+      const chat = stubChat([textReply("Weaker."), textReply("Memory of the early message.")])
+      let foldedThrough: string | null = null
+
+      await runEnclaveTurn(
+        {
+          keyPair,
+          rawChat: chat.fn,
+          ...collector(),
+          onSealedSummary: async (sealed) => void (foldedThrough = sealed.lastSummarizedSequence),
+        },
+        baseRequest({
+          wraps: [wrap],
+          prompt,
+          history: [{ ...early, sequence: "1" }, ...replayedWindow],
+          priorTranscripts: [await sealTranscriptUnder(ssk, PRIOR_TURN, { seenThroughSequence: "3" })],
+        })
+      )
+
+      const foldRequest = JSON.stringify(chat.seen[1]?.messages)
+      expect(foldedThrough).toBe("1")
+      expect(foldRequest).toContain("Forgotten early message.")
+      expect(foldRequest).not.toContain("Read https://example.test/tides")
+    })
+
+    it("should not fold anything when every message below the floor was replayed", async () => {
+      const keyPair = await createEnclaveKeyPair()
+      const ssk = generateStreamKey()
+      const wrap = await wrapSskToEnclave(keyPair, ssk)
+      const prompt = await sealUnder(ssk, "And neap tides?", "msg_user", "usr_owner")
+      let summarized = false
+
+      await runEnclaveTurn(
+        {
+          keyPair,
+          rawChat: stubChat(textReply("Weaker.")).fn,
+          ...collector(),
+          onSealedSummary: async () => void (summarized = true),
+        },
+        baseRequest({
+          wraps: [wrap],
+          prompt,
+          history: await windowUpToFloor(ssk),
+          priorTranscripts: [await sealTranscriptUnder(ssk, PRIOR_TURN, { seenThroughSequence: "2" })],
+        })
+      )
+
+      expect(summarized).toBe(false)
+    })
+
+    it("should seal only this turn's input and output, not the replayed turns", async () => {
+      const { ssk, result } = await replayTurn(async (ssk) => ({
+        history: await windowUpToFloor(ssk),
+        priorTranscripts: [await sealTranscriptUnder(ssk, PRIOR_TURN, { seenThroughSequence: "2" })],
+      }))
+
+      const sealed = result.sealedTranscript!
+      const transcript = await openMessageAsString({
+        key: ssk,
+        envelope: sealed.envelope,
+        ciphertext: Buffer.from(sealed.ciphertext, "base64"),
+      })
+      expect(transcript).not.toContain("PRIOR-MARKER")
+      expect(transcript).not.toContain("msg_prior")
+      expect(JSON.parse(transcript).messages.map((m: { content: unknown }) => m.content)).toEqual([
+        "[msg:msg_after author:usr_owner] [@Owner] Thanks, one more thing.",
+        "[msg:msg_user author:usr_owner] [@Owner] What did that page say about neap tides?",
+        "Neap tides are weaker.",
+      ])
+    })
   })
 
   it("should refuse read_url when the URL carries text that never appeared as a link", async () => {

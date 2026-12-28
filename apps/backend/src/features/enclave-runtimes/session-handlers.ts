@@ -7,15 +7,18 @@ import {
   AuthorTypes,
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   ENCLAVE_CALLBACK_TOKEN_HEADER,
+  ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
   TitleSources,
   EnclaveNamingDecisionSchema,
   type EnclaveMidTurnMessage,
   type EnclaveMidTurnMessagesResponse,
+  type EnclaveSealedMessage,
   type EnclaveSessionHeartbeatResponse,
   type EnclaveStreamEnvelope,
   type JSONContent,
   AgentSessionStatuses,
 } from "@threahq/types"
+import { buildTranscriptAad, isAadFor } from "@threahq/crypto"
 import { withTransaction } from "../../db"
 import { eventId, agentConversationSummaryId } from "../../lib/id"
 import { logger } from "../../lib/logger"
@@ -94,7 +97,40 @@ const completeSchema = z.object({
   model: z.string().min(1),
   usage: turnUsageSchema.optional(),
   lastProcessedSequence: z.string().regex(/^\d+$/).optional(),
+  sealedTranscript: z.unknown().optional(),
 })
+
+const sealedTranscriptSchema = z.object({
+  ciphertext: z.base64().min(1),
+  envelope: streamEnvelopeSchema,
+})
+
+function acceptSealedTranscript(
+  session: AgentSession,
+  rootStreamId: string | null,
+  raw: unknown
+): EnclaveSealedMessage | null {
+  if (raw === undefined) return null
+  const reject = (reason: string) => {
+    logger.warn({ sessionId: session.id, reason }, "Sealed transcript rejected; the session completes without it")
+    return null
+  }
+  const parsed = sealedTranscriptSchema.safeParse(raw)
+  if (!parsed.success) return reject("malformed")
+  const { ciphertext, envelope } = parsed.data
+  if (Buffer.byteLength(ciphertext, "base64") > ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES) return reject("oversize")
+  if (rootStreamId === null) return reject("stream_gone")
+  const keyGeneration = session.replyKeyGeneration
+  if (keyGeneration == null || envelope.keyGeneration !== keyGeneration) return reject("wrong_key_generation")
+  const expectedAad = buildTranscriptAad({
+    rootStreamId,
+    streamId: session.streamId,
+    sessionId: session.id,
+    keyGeneration,
+  })
+  if (!isAadFor(envelope.aad, expectedAad)) return reject("wrong_seal")
+  return { ciphertext, envelope }
+}
 
 const failSchema = z.object({
   errorName: z.string().min(1).max(200),
@@ -680,12 +716,20 @@ export function createEnclaveSessionHandlers({ pool, eventService, io, costServi
       const messageIds = parsed.data.messageIds
       const stream = await StreamRepository.findById(pool, session.workspaceId, session.streamId)
       const completedAt = new Date()
+      const shownThrough = session.lastSeenSequence ?? 0n
+      const reported = parsed.data.lastProcessedSequence ? BigInt(parsed.data.lastProcessedSequence) : 0n
+      const sealedTranscript = acceptSealedTranscript(
+        session,
+        stream ? (stream.rootStreamId ?? stream.id) : null,
+        parsed.data.sealedTranscript
+      )
 
       const committed = await withTransaction(pool, async (tx) => {
         const completed = await AgentSessionRepository.completeSession(tx, session.workspaceId, id, {
-          lastSeenSequence: session.lastSeenSequence ?? 0n,
+          lastSeenSequence: reported > shownThrough ? reported : shownThrough,
           responseMessageId: messageIds[0] ?? null,
           sentMessageIds: messageIds,
+          sealedTranscript,
         })
         if (!completed) return false
         await EnclaveInvocationsRepository.completeBySession(tx, session.workspaceId, id)
@@ -735,7 +779,6 @@ export function createEnclaveSessionHandlers({ pool, eventService, io, costServi
             session.triggerMessageId
           )
           if (triggerSeq !== null) {
-            const reported = parsed.data.lastProcessedSequence ? BigInt(parsed.data.lastProcessedSequence) : 0n
             const seenBoundary = reported > triggerSeq ? reported : triggerSeq
             const unseen = await StreamEventRepository.getLatestUnseenUserMessage(
               pool,

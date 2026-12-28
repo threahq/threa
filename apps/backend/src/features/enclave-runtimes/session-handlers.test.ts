@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import type { Server } from "socket.io"
-import { AuthorTypes, ENCLAVE_CALLBACK_TOKEN_HEADER, AgentSessionStatuses } from "@threahq/types"
+import { buildTranscriptAad, bytesToBase64 } from "@threahq/crypto"
+import {
+  AuthorTypes,
+  ENCLAVE_CALLBACK_TOKEN_HEADER,
+  ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
+  AgentSessionStatuses,
+} from "@threahq/types"
 import * as db from "../../db"
 import { HttpError } from "../../lib/errors"
 import {
@@ -612,6 +618,87 @@ describe("createEnclaveSessionHandlers.complete", () => {
       streamId: "stream_1",
       principal: { kind: "user", userId: "usr_removed" },
     })
+  })
+})
+
+describe("createEnclaveSessionHandlers.complete with a sealed transcript", () => {
+  const THREAD = { id: "thread_1", workspaceId: "ws_1", rootStreamId: "stream_1" }
+  const transcriptAad = (sessionId: string, keyGeneration: number, streamId = THREAD.id) =>
+    bytesToBase64(buildTranscriptAad({ rootStreamId: "stream_1", streamId, sessionId, keyGeneration }))
+  const sealedTranscript = (over: { aad?: string; keyGeneration?: number; ciphertext?: string } = {}) => ({
+    ciphertext: over.ciphertext ?? "Y3Q=",
+    envelope: {
+      v: 2,
+      keyGeneration: over.keyGeneration ?? 3,
+      iv: "aXY=",
+      aad: over.aad ?? transcriptAad("session_1", 3),
+    },
+  })
+
+  async function completeWith(body: Record<string, unknown>) {
+    spyOn(AgentSessionRepository, "findByIdForCallback").mockResolvedValue({
+      ...SESSION!,
+      streamId: THREAD.id,
+      replyKeyGeneration: 3,
+      lastSeenSequence: 7n,
+    } as typeof SESSION)
+    const complete = spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(SESSION)
+    spyOn(StreamRepository, "findById").mockResolvedValue(THREAD as never)
+    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([] as never)
+    spyOn(db, "withTransaction").mockImplementation((async (_pool: unknown, fn: (client: never) => unknown) =>
+      fn({} as never)) as never)
+    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
+    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
+    spyOn(StreamEventRepository, "getMessageSequence").mockResolvedValue(7n)
+    spyOn(StreamEventRepository, "getLatestUnseenUserMessage").mockResolvedValue(null)
+    const { handlers } = makeHandlers()
+    const res = fakeRes()
+    await handlers.complete(req("session_1", { ...COMPLETE_BODY, ...body }), res)
+    expect(res.statusCode).toBe(204)
+    return complete.mock.calls[0]![3]
+  }
+
+  it("should store the transcript when it is sealed for this session under the reply generation", async () => {
+    const stored = await completeWith({ sealedTranscript: sealedTranscript() })
+    expect(stored.sealedTranscript).toEqual(sealedTranscript())
+  })
+
+  it("should complete without the transcript when it is sealed for another session", async () => {
+    const stored = await completeWith({ sealedTranscript: sealedTranscript({ aad: transcriptAad("session_2", 3) }) })
+    expect(stored.sealedTranscript).toBeNull()
+  })
+
+  it("should complete without the transcript when it is sealed for a sibling thread", async () => {
+    const stored = await completeWith({
+      sealedTranscript: sealedTranscript({ aad: transcriptAad("session_1", 3, "thread_2") }),
+    })
+    expect(stored.sealedTranscript).toBeNull()
+  })
+
+  it("should complete without the transcript when it uses another key generation", async () => {
+    const stored = await completeWith({
+      sealedTranscript: sealedTranscript({ keyGeneration: 2, aad: transcriptAad("session_1", 2) }),
+    })
+    expect(stored.sealedTranscript).toBeNull()
+  })
+
+  it("should complete without the transcript when it exceeds the replay budget", async () => {
+    const oversized = Buffer.alloc(ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES + 1).toString("base64")
+    const stored = await completeWith({ sealedTranscript: sealedTranscript({ ciphertext: oversized }) })
+    expect(stored.sealedTranscript).toBeNull()
+  })
+
+  it("should complete without the transcript when it is malformed", async () => {
+    const stored = await completeWith({ sealedTranscript: { ciphertext: "not base64!" } })
+    expect(stored.sealedTranscript).toBeNull()
+  })
+
+  it("should record the later of the shown and the reported sequence when the enclave read further", async () => {
+    expect((await completeWith({ lastProcessedSequence: "12" })).lastSeenSequence).toBe(12n)
+  })
+
+  it("should keep the shown sequence when the enclave reports none", async () => {
+    expect((await completeWith({})).lastSeenSequence).toBe(7n)
   })
 })
 

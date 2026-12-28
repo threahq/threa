@@ -2,6 +2,7 @@ import {
   ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS,
   type EnclaveMessageTemporal,
   type EnclaveNamingInstruction,
+  type EnclavePriorTranscript,
   type EnclaveSessionAssignment,
   type EnclaveStreamEnvelope,
   type ToolPrivacyPolicy,
@@ -24,6 +25,7 @@ export interface BuildInvokeInputs {
   eikKeyId: string
   wraps: StreamE2eKeyWrap[]
   trigger: Message
+  triggerStreamId: string
   authorNames: ReadonlyMap<string, string>
   temporal?: EnclaveMessageTemporal
   priorMessages: Message[]
@@ -35,10 +37,12 @@ export interface BuildInvokeInputs {
   allowedToolCategories: ToolPrivacyPolicy
   attachmentCiphertexts?: { attachmentId: string; ciphertext: string }[]
   naming?: EnclaveNamingInstruction
-  recentDigests?: { ciphertext: string; envelope: EnclaveStreamEnvelope; completedAt: string }[]
+  recentDigests?: { ciphertext: string; envelope: EnclaveStreamEnvelope; completedAt: string; stepId: string }[]
   maxChars?: number
   priorSummary?: { ciphertext: string; envelope: EnclaveStreamEnvelope }
   summaryCursor?: string
+  priorTranscripts?: EnclavePriorTranscript[]
+  deletedMessageIds?: string[]
 }
 
 export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): EnclaveSessionAssignment | null {
@@ -71,10 +75,11 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     callbackToken: inputs.callbackToken,
     workspaceId: e2e.workspaceId,
     streamId: e2e.streamId,
+    triggerStreamId: inputs.triggerStreamId,
     wraps: chosenWraps,
     history,
     ...(threadOpening && { threadOpening }),
-    prompt,
+    prompt: { ...prompt, sequence: trigger.sequence.toString() },
     ...(inputs.temporal ? { temporal: inputs.temporal } : {}),
     system: persona.systemPrompt,
     ...(persona.systemVolatilePrompt ? { systemVolatile: persona.systemVolatilePrompt } : {}),
@@ -93,6 +98,12 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     ...(inputs.maxChars !== undefined ? { maxChars: inputs.maxChars } : {}),
     ...(inputs.priorSummary ? { priorSummary: inputs.priorSummary } : {}),
     ...(inputs.summaryCursor !== undefined ? { summaryCursor: inputs.summaryCursor } : {}),
+    ...(inputs.priorTranscripts && inputs.priorTranscripts.length > 0
+      ? { priorTranscripts: inputs.priorTranscripts }
+      : {}),
+    ...(inputs.deletedMessageIds && inputs.deletedMessageIds.length > 0
+      ? { deletedMessageIds: inputs.deletedMessageIds }
+      : {}),
     reply: { keyGeneration: currentGen, senderId: inputs.replySenderId },
     trigger: {
       messageId: prompt.messageId,

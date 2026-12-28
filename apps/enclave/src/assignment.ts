@@ -3,8 +3,11 @@ import {
   AUTHOR_TYPES,
   DATE_FORMAT_OPTIONS,
   ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS,
+  ENCLAVE_ASSIGNMENT_MAX_DELETED_MESSAGE_IDS,
   ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
   ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
+  ENCLAVE_ASSIGNMENT_MAX_PRIOR_TRANSCRIPTS,
+  ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
   EnclaveNamingInstructionSchema,
   TIME_FORMAT_OPTIONS,
   TOOL_PRIVACY_CATEGORIES,
@@ -19,6 +22,13 @@ const MAX_COMPLETION_TOKENS = ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS
 const MAX_INLINE_ATTACHMENTS = ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS
 const MAX_RECENT_DIGESTS = 16
 const MAX_WINDOW_CHARS = 1_000_000
+const MAX_ID_CHARS = 200
+function base64ByteLength(value: string): number {
+  let padding = 0
+  if (value.endsWith("=")) padding++
+  if (value.endsWith("==")) padding++
+  return Math.floor((value.length * 3) / 4) - padding
+}
 
 const streamEnvelopeSchema = z.object({
   v: z.number(),
@@ -47,6 +57,7 @@ export const sessionAssignmentSchema = z
     callbackToken: z.string().min(1),
     workspaceId: z.string().min(1),
     streamId: z.string().min(1),
+    triggerStreamId: z.string().min(1).optional(),
     wraps: z
       .array(
         z.object({
@@ -61,7 +72,7 @@ export const sessionAssignmentSchema = z
       .array(sealedStreamMessageSchema.extend({ sequence: z.string().regex(/^\d+$/) }))
       .max(MAX_HISTORY_MESSAGES),
     threadOpening: sealedStreamMessageSchema.optional(),
-    prompt: sealedStreamMessageSchema,
+    prompt: sealedStreamMessageSchema.extend({ sequence: z.string().regex(/^\d+$/).optional() }),
     temporal: z
       .object({
         timezone: z.string().min(1),
@@ -94,12 +105,34 @@ export const sessionAssignmentSchema = z
       .optional(),
     naming: EnclaveNamingInstructionSchema.optional(),
     recentDigests: z
-      .array(sealedMessageSchema.extend({ completedAt: z.string().min(1) }))
+      .array(sealedMessageSchema.extend({ completedAt: z.string().min(1), stepId: z.string().min(1).optional() }))
       .max(MAX_RECENT_DIGESTS)
       .optional(),
     maxChars: z.number().int().min(1).max(MAX_WINDOW_CHARS).optional(),
     priorSummary: sealedMessageSchema.optional(),
     summaryCursor: z.string().regex(/^\d+$/).optional(),
+    priorTranscripts: z
+      .array(
+        z.object({
+          sessionId: z.string().min(1).max(MAX_ID_CHARS),
+          ciphertext: z.string().min(1),
+          envelope: streamEnvelopeSchema,
+        })
+      )
+      .max(ENCLAVE_ASSIGNMENT_MAX_PRIOR_TRANSCRIPTS)
+      .refine(
+        (items) =>
+          items.reduce((sum, item) => sum + base64ByteLength(item.ciphertext), 0) <=
+          ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
+        {
+          message: `prior transcripts must not exceed ${ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES} bytes together`,
+        }
+      )
+      .optional(),
+    deletedMessageIds: z
+      .array(z.string().min(1).max(MAX_ID_CHARS))
+      .max(ENCLAVE_ASSIGNMENT_MAX_DELETED_MESSAGE_IDS)
+      .optional(),
   })
   .refine((a) => a.system.length + (a.systemVolatile?.length ?? 0) <= MAX_SYSTEM_PROMPT_CHARS, {
     message: `system + systemVolatile must not exceed ${MAX_SYSTEM_PROMPT_CHARS} characters`,

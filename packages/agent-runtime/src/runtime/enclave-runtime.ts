@@ -18,6 +18,14 @@ export type {
 export type { AgentEvent, NewMessageInfo, TraceContextMessage } from "./agent-events"
 export type { AgentObserver } from "./agent-observer"
 export { MAX_MESSAGE_CHARS, truncateMessages } from "./truncation"
+export { replayableTranscript } from "./turn-transcript"
+export {
+  isNewSinceReplay,
+  maskDeletedMessages,
+  messageTag,
+  replayStored,
+  type ReplaySession,
+} from "./conversation-replay"
 export { mergeSourceItems } from "./agent-runtime"
 export {
   TraceProjector,

@@ -6,13 +6,20 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { userId, workspaceId } from "../../src/lib/id"
 import { createModelCallTracker } from "../../evals/framework/runner"
 import { createUsageAccumulator, type EvalContext } from "../../evals/framework/types"
-import { contentContainsEvaluator, shouldRespondEvaluator } from "../../evals/suites/companion/evaluators"
+import {
+  contentContainsEvaluator,
+  sessionAnswerEvaluator,
+  shouldRespondEvaluator,
+} from "../../evals/suites/companion/evaluators"
 import {
   companionSealedSuite,
   pinAriadneToEvalModel,
   runSealedCompanionTask,
 } from "../../evals/suites/companion/sealed-delivery"
+import { readUrlCall, textReply, withStubbedPage } from "./sealed-turn-stubs"
 
+const PAGE_URL = "https://93.184.216.34/cookie-guidance"
+const PAGE_MARKER = "COOKIE-MARKER-9c2d"
 const REPLY = "Microservices fit when separate teams own separate services; otherwise start with a modular monolith."
 
 describe("sealed companion eval delivery", () => {
@@ -81,5 +88,39 @@ describe("sealed companion eval delivery", () => {
     expect(prompt).toContain("What do you think about that approach?")
     expect(shouldRespondEvaluator.evaluate(output, caseItem.expectedOutput, ctx)).toMatchObject({ passed: true })
     expect(contentContainsEvaluator.evaluate(output, caseItem.expectedOutput, ctx)).toMatchObject({ passed: true })
+  }, 60_000)
+
+  test("should replay the earlier turn's tool result when a sealed case has earlier turns", async () => {
+    const caseItem = companionSealedSuite.cases.find(
+      (c) => c.id === "scratchpad-companion-session-memory-page-detail-001"
+    )!
+    const input = {
+      ...caseItem.input,
+      earlierTurns: [{ message: `${PAGE_URL} read the whole thing and summarize it` }],
+    }
+    const expected = {
+      ...caseItem.expectedOutput,
+      responseCharacteristics: { shouldAnswerFromSession: PAGE_URL },
+    }
+    const ctx = await evalContext()
+    await pinAriadneToEvalModel(ctx)
+    const seen: RawChatRequest[] = []
+    const rawChat: RawChatFn = async (req) => {
+      seen.push(req)
+      const prompt = JSON.stringify(req.messages)
+      if (prompt.includes(input.message)) return textReply("It recommends the __Host-Http- prefix.")
+      if (prompt.includes(PAGE_MARKER)) return textReply("The page covers spring tides.")
+      return readUrlCall(PAGE_URL, "call_cookie")
+    }
+
+    const output = await withStubbedPage(PAGE_MARKER, () => runSealedCompanionTask(input, ctx, { rawChat }))
+
+    expect(output.error).toBeUndefined()
+    expect(output.earlierTurns?.[0]?.messages).toEqual([{ content: "The page covers spring tides." }])
+    expect(output.messages).toEqual([{ content: "It recommends the __Host-Http- prefix." }])
+    const turnTwo = JSON.stringify(seen.find((req) => JSON.stringify(req.messages).includes(input.message))?.messages)
+    expect(turnTwo).toContain("call_cookie")
+    expect(turnTwo).toContain(PAGE_MARKER)
+    expect(sessionAnswerEvaluator.evaluate(output, expected, ctx)).toMatchObject({ passed: true })
   }, 60_000)
 })

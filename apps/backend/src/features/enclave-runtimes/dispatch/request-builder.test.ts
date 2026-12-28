@@ -55,6 +55,7 @@ function inputs(over: Partial<BuildInvokeInputs> = {}): BuildInvokeInputs {
     eikKeyId: "eik_live",
     wraps: [wrap("eik_live", 1)],
     trigger: msg("msg_trigger", "user", "hello"),
+    triggerStreamId: "thread_1",
     authorNames: new Map([["usr_kris", "Kris"]]),
     priorMessages: [],
     threadOpening: null,
@@ -74,6 +75,7 @@ describe("buildEnclaveSessionAssignment", () => {
       sessionId: "session_test",
       callbackToken: "cbtok_test",
       workspaceId: "ws_1",
+      triggerStreamId: "thread_1",
       model: "anthropic/claude-sonnet-4.6",
       fallbackModels: ["anthropic/claude-haiku-5.5"],
       system: "You are Ariadne.",
@@ -185,5 +187,16 @@ describe("buildEnclaveSessionAssignment", () => {
   it("carries the stream's tool-privacy policy onto the assignment", () => {
     const assignment = buildEnclaveSessionAssignment(inputs({ allowedToolCategories: ["web"] }))
     expect(assignment!.allowedToolCategories).toEqual(["web"])
+  })
+
+  it("should carry prior transcripts and omit the field when there are none", () => {
+    const prior = {
+      ciphertext: "Y3Q=",
+      envelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" },
+      sessionId: "session_prior",
+    }
+
+    expect(buildEnclaveSessionAssignment(inputs({ priorTranscripts: [prior] }))?.priorTranscripts).toEqual([prior])
+    expect(buildEnclaveSessionAssignment(inputs({ priorTranscripts: [] }))).not.toHaveProperty("priorTranscripts")
   })
 })

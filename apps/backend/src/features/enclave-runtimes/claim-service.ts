@@ -2,6 +2,9 @@ import type { Pool, PoolClient } from "pg"
 import { randomUUID } from "node:crypto"
 import {
   AuthorTypes,
+  ENCLAVE_ASSIGNMENT_MAX_DELETED_MESSAGE_IDS,
+  ENCLAVE_ASSIGNMENT_MAX_PRIOR_TRANSCRIPTS,
+  ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
   StreamTypes,
   TitleSources,
   type EnclaveSessionAssignment,
@@ -580,13 +583,19 @@ export class EnclaveClaimService {
     ]
     const attachmentCiphertexts = await this.loadAttachmentCiphertexts(workspaceId, attachmentCiphertextIds)
 
-    const [digestRows, summaryRow] = await Promise.all([
+    const [digestRows, summaryRow, transcriptRows] = await Promise.all([
       AgentSessionRepository.findRecentDigestStepsByStream(pool, workspaceId, {
         streamId,
         personaId: ARIADNE_AGENT_ID,
         limit: TURN_DIGEST_INJECT_COUNT,
       }),
       ConversationSummaryRepository.findByStreamAndPersona(pool, workspaceId, streamId, ARIADNE_AGENT_ID),
+      AgentSessionRepository.findSealedTranscriptsForReplay(pool, workspaceId, {
+        streamId,
+        personaId: ARIADNE_AGENT_ID,
+        budgetBytes: ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
+        limit: ENCLAVE_ASSIGNMENT_MAX_PRIOR_TRANSCRIPTS,
+      }),
     ])
     const recentDigests = digestRows
       .filter((row) => row.step.contentCiphertext && row.step.contentEnvelope)
@@ -595,7 +604,20 @@ export class EnclaveClaimService {
         ciphertext: row.step.contentCiphertext!,
         envelope: row.step.contentEnvelope as EnclaveStreamEnvelope,
         completedAt: (row.step.completedAt ?? row.sessionCreatedAt).toISOString(),
+        stepId: row.step.id,
       }))
+
+    const priorTranscripts = transcriptRows.reverse().map((row) => ({ ...row.sealed, sessionId: row.sessionId }))
+    const oldestReplayed = transcriptRows[0]
+    const deletedMessageIds = oldestReplayed
+      ? (
+          await StreamEventRepository.list(pool, workspaceId, streamId, {
+            types: ["message_deleted"],
+            afterSequence: oldestReplayed.triggerSequence ?? 0n,
+            limit: ENCLAVE_ASSIGNMENT_MAX_DELETED_MESSAGE_IDS,
+          })
+        ).flatMap((event) => (event.payload as { messageId?: string }).messageId ?? [])
+      : []
 
     const priorSummary = summaryRow?.sealed
       ? { ciphertext: summaryRow.sealed.ciphertext, envelope: summaryRow.sealed.envelope as EnclaveStreamEnvelope }
@@ -610,6 +632,7 @@ export class EnclaveClaimService {
       eikKeyId: keyId,
       wraps,
       trigger,
+      triggerStreamId: streamId,
       authorNames,
       ...(systemPrompt.temporal ? { temporal: systemPrompt.temporal } : {}),
       priorMessages: surrounding.filter((m) => m.id !== triggerId),
@@ -630,6 +653,8 @@ export class EnclaveClaimService {
       maxChars: DEFAULT_CONTEXT_WINDOW_CHARS,
       priorSummary,
       summaryCursor,
+      priorTranscripts,
+      deletedMessageIds,
     })
     if (!assignment) {
       throw new Error(
@@ -648,7 +673,7 @@ export class EnclaveClaimService {
         serverId: keyId,
         callbackTokenHash: hashCallbackToken(claimToken),
         replyKeyGeneration: assignment.reply.keyGeneration,
-        initialSequence: 0n,
+        initialSequence: trigger.sequence,
       })
       if (!created) return null
 

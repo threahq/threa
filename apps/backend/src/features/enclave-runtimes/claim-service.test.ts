@@ -85,6 +85,7 @@ const TRIGGER = {
   authorType: "user",
   authorId: "usr_kris",
   createdAt: new Date("2026-06-02T09:27:00.000Z"),
+  sequence: 2n,
   ciphertext: Buffer.from("cipher:hello"),
   envelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" },
 } as unknown as Message
@@ -114,6 +115,7 @@ function arrangeClaim(invocation: EnclaveInvocation = INVOCATION) {
   spyOn(MessageRepository, "findSurrounding").mockResolvedValue([])
   spyOn(AttachmentRepository, "findByMessageIds").mockResolvedValue(new Map())
   spyOn(AgentSessionRepository, "findRecentDigestStepsByStream").mockResolvedValue([])
+  spyOn(AgentSessionRepository, "findSealedTranscriptsForReplay").mockResolvedValue([])
   spyOn(ConversationSummaryRepository, "findByStreamAndPersona").mockResolvedValue(null)
   spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", workspaceId: "ws_1" } as never)
   spyOn(StreamPoliciesRepository, "getToolPolicy").mockResolvedValue(null)

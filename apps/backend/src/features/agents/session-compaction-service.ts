@@ -1,10 +1,10 @@
 import { AgentSessionStatuses } from "@threahq/types"
 import type { Pool } from "pg"
 import type { ModelMessage, ToolResultPart } from "ai"
-import { messageChars, type AI, type ConfigResolver } from "@threahq/agent-runtime"
+import { messageChars, summaryTurn, type AI, type ConfigResolver } from "@threahq/agent-runtime"
 import { COMPONENT_PATHS, type SessionCompactionConfig } from "../../lib/ai/config-resolver"
 import { AgentSessionRepository } from "./session-repository"
-import { summaryTurn, withoutDeletedMessages } from "./companion/conversation-replay"
+import { withoutDeletedMessages } from "./companion/conversation-replay"
 import { isTurnContextMessage } from "./companion/turn-context"
 import { logger } from "../../lib/logger"
 

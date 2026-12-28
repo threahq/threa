@@ -8,6 +8,7 @@ import {
   buildDecisionNoteAad,
   buildNameAad,
   buildSummaryAad,
+  buildTranscriptAad,
   buildWrapAad,
   generateStreamKey,
   openMessage,
@@ -99,6 +100,43 @@ describe("buildDecisionNoteAad", () => {
       aad: bytesToBase64(buildDecisionNoteAad({ streamId: "stream_1", decisionId: "dreq_1", decidedBy: "usr_2" })),
     }
     await expect(openMessageAsString({ key, envelope: asOther, ciphertext })).rejects.toThrow()
+  })
+})
+
+describe("buildTranscriptAad", () => {
+  const slot = { rootStreamId: "stream_1", streamId: "thread_1", sessionId: "sess_1", keyGeneration: 2 }
+
+  it("should bind the root stream, the session's stream, the session and the generation in that order", () => {
+    expect(utf8Decode(buildTranscriptAad(slot))).toBe("stream_1|transcript|thread_1|sess_1|2")
+  })
+
+  it("should reject an empty id, a delimiter in an id, or a bad generation", () => {
+    expect(() => buildTranscriptAad({ ...slot, rootStreamId: "" })).toThrow()
+    expect(() => buildTranscriptAad({ ...slot, rootStreamId: "a|b" })).toThrow()
+    expect(() => buildTranscriptAad({ ...slot, streamId: "" })).toThrow()
+    expect(() => buildTranscriptAad({ ...slot, sessionId: "" })).toThrow()
+    expect(() => buildTranscriptAad({ ...slot, streamId: "a|b" })).toThrow()
+    expect(() => buildTranscriptAad({ ...slot, sessionId: "sess_1|0" })).toThrow()
+    expect(() => buildTranscriptAad({ ...slot, keyGeneration: -1 })).toThrow()
+    expect(() => buildTranscriptAad({ ...slot, keyGeneration: 1.5 })).toThrow()
+  })
+
+  it("should not open a transcript relocated to another session, a sibling thread or the summary slot", async () => {
+    const key = generateStreamKey()
+    const { envelope, ciphertext } = await sealMessage({
+      key,
+      keyGeneration: 2,
+      payload: "turn transcript",
+      aad: buildTranscriptAad(slot),
+    })
+
+    await expect(openMessageAsString({ key, envelope, ciphertext })).resolves.toBe("turn transcript")
+    const otherSession = { ...envelope, aad: bytesToBase64(buildTranscriptAad({ ...slot, sessionId: "sess_2" })) }
+    await expect(openMessageAsString({ key, envelope: otherSession, ciphertext })).rejects.toThrow()
+    const siblingThread = { ...envelope, aad: bytesToBase64(buildTranscriptAad({ ...slot, streamId: "thread_2" })) }
+    await expect(openMessageAsString({ key, envelope: siblingThread, ciphertext })).rejects.toThrow()
+    const asSummary = { ...envelope, aad: bytesToBase64(buildSummaryAad({ streamId: "stream_1", keyGeneration: 2 })) }
+    await expect(openMessageAsString({ key, envelope: asSummary, ciphertext })).rejects.toThrow()
   })
 })
 
