@@ -93,6 +93,10 @@ export function unreadFocusSearch(search: string): string {
   return toSearch(params)
 }
 
+export function clearFiltersKeepingUnreadSearch(search: string): string {
+  return unreadFocusSearch(clearFiltersSearch(search))
+}
+
 export function clearAxisSearch(search: string, param: string): string {
   const params = new URLSearchParams(search)
   params.delete(param)

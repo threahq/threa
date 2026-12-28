@@ -4,6 +4,10 @@ import { collectSealedStreamIds, hiddenStreamIds, isUtilityStream } from "@/lib/
 import { calculateUrgency, isSidebarStreamVisible, isUnreadStream } from "@/components/layout/sidebar/utils"
 
 export function useUnreadStreamCount(workspaceId: string): number {
+  return useUnreadStreams(workspaceId).length
+}
+
+export function useUnreadStreams(workspaceId: string) {
   const allStreams = useWorkspaceStreams(workspaceId)
   const memberships = useWorkspaceStreamMemberships(workspaceId)
   const unreadState = useWorkspaceUnreadState(workspaceId)
@@ -17,9 +21,8 @@ export function useUnreadStreamCount(workspaceId: string): number {
     const unreadCounts = unreadState?.unreadCounts ?? {}
     const mentionCounts = unreadState?.mentionCounts ?? {}
     const activityCounts = unreadState?.activityCounts ?? {}
-    let count = 0
-    for (const stream of streams) {
-      if (!isSidebarStreamVisible(stream, memberIds, sealed, hidden)) continue
+    return streams.filter((stream) => {
+      if (!isSidebarStreamVisible(stream, memberIds, sealed, hidden)) return false
       const unread = unreadCounts[stream.id] ?? 0
       const urgency = calculateUrgency(
         stream,
@@ -28,8 +31,7 @@ export function useUnreadStreamCount(workspaceId: string): number {
         muted.has(stream.id),
         activityCounts[stream.id] ?? 0
       )
-      if (isUnreadStream({ urgency }, unread)) count += 1
-    }
-    return count
+      return isUnreadStream({ urgency }, unread)
+    })
   }, [allStreams, memberships, unreadState])
 }

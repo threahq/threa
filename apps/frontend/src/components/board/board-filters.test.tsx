@@ -71,7 +71,7 @@ function mountAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LocationProbe />
-      <BoardFilterControls workspaceId={WS} />
+      <BoardFilterControls workspaceId={WS} unread={{ total: 2, shown: 1, hiddenByFilters: 1 }} />
       <BoardFilterLine workspaceId={WS} />
     </MemoryRouter>
   )
@@ -90,7 +90,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe("Board filters", () => {
-  it("should toggle unread in the URL and carry the sidebar's unread-stream count", async () => {
+  it("should toggle unread in the URL, and say how many unread streams the filters leave while it is on", async () => {
     const user = userEvent.setup()
     stub()
     mountAt(`/w/${WS}/board?lens=all&in=stream_1`)
@@ -102,10 +102,12 @@ describe("Board filters", () => {
     expect(Object.fromEntries(params())).toEqual({ lens: "all", in: "stream_1", unread: "true" })
     expect(screen.getByTestId("navigation")).toHaveTextContent("REPLACE")
     expect(unread).toHaveAttribute("aria-pressed", "true")
+    expect(unread).toHaveAccessibleName("Unread 1/2")
 
     await user.click(unread)
     expect(Object.fromEntries(params())).toEqual({ lens: "all", in: "stream_1" })
     expect(unread).toHaveAttribute("aria-pressed", "false")
+    expect(unread).toHaveAccessibleName("Unread 2")
   })
 
   it("should write every Filter menu choice to its board URL param", async () => {

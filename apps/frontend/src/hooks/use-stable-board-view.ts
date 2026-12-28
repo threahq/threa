@@ -80,16 +80,22 @@ export interface BoardDraftScope {
   subtopicMessageIds: ReadonlySet<string>
 }
 
-export interface BoardViewFilter {
-  lens: BoardLens
+export interface BoardStreamScopes {
   scope: BoardScope | null
   types: BoardTypeScope | null
   excludeStreams: BoardScope | null
   excludeTypes: BoardTypeScope | null
   labels: BoardLabelScope | null
   excludeLabels: BoardLabelScope | null
-  unread: BoardUnreadScope | null
+}
+
+export interface BoardScopes extends BoardStreamScopes {
+  lens: BoardLens
   drafts: BoardDraftScope | null
+}
+
+export interface BoardViewFilter extends BoardScopes {
+  unread: BoardUnreadScope | null
   showArchived: boolean
   archivedRootIds: ReadonlySet<string>
 }
@@ -115,45 +121,60 @@ export interface BoardSeedState {
   newest: { id: string; activityMs: number } | null
 }
 
-function matchesScope(post: CachedBoardPost, scope: BoardScope | null): boolean {
+type PostStream = Pick<CachedBoardPost, "rootStreamId" | "rootStreamType"> & {
+  conversation: Pick<CachedBoardPost["conversation"], "streamId">
+}
+
+function matchesScope(post: PostStream, scope: BoardScope | null): boolean {
   if (!scope) return true
   return scope.ids.has(post.rootStreamId ?? post.conversation.streamId)
 }
 
-function matchesTypeScope(post: CachedBoardPost, types: BoardTypeScope | null): boolean {
+function matchesTypeScope(post: PostStream, types: BoardTypeScope | null): boolean {
   if (!types) return true
   if (post.rootStreamType === undefined) return true
   return types.ids.has(post.rootStreamType)
 }
 
-function matchesExcludedStreams(post: CachedBoardPost, excluded: BoardScope | null): boolean {
+function matchesExcludedStreams(post: PostStream, excluded: BoardScope | null): boolean {
   if (!excluded) return true
   return (
     !excluded.ids.has(post.rootStreamId ?? post.conversation.streamId) && !excluded.ids.has(post.conversation.streamId)
   )
 }
 
-function matchesExcludedTypes(post: CachedBoardPost, excluded: BoardTypeScope | null): boolean {
+function matchesExcludedTypes(post: PostStream, excluded: BoardTypeScope | null): boolean {
   if (!excluded) return true
   if (post.rootStreamType === undefined) return true
   return !excluded.ids.has(post.rootStreamType)
 }
 
-function onLabeledStream(post: CachedBoardPost, scope: BoardLabelScope): boolean {
+function onLabeledStream(post: PostStream, scope: BoardLabelScope): boolean {
   return (
     scope.streamIds.has(post.conversation.streamId) ||
     scope.streamIds.has(post.rootStreamId ?? post.conversation.streamId)
   )
 }
 
-function matchesLabelScope(post: CachedBoardPost, labels: BoardLabelScope | null): boolean {
+function matchesLabelScope(post: PostStream, labels: BoardLabelScope | null): boolean {
   if (!labels) return true
   return onLabeledStream(post, labels)
 }
 
-function matchesExcludedLabels(post: CachedBoardPost, labels: BoardLabelScope | null): boolean {
+function matchesExcludedLabels(post: PostStream, labels: BoardLabelScope | null): boolean {
   if (!labels) return true
   return !onLabeledStream(post, labels)
+}
+
+export function matchesStreamScopes(post: PostStream, scopes: BoardStreamScopes): boolean {
+  return (
+    matchesScope(post, scopes.scope) &&
+    matchesTypeScope(post, scopes.types) &&
+    matchesExcludedStreams(post, scopes.excludeStreams) &&
+    matchesExcludedTypes(post, scopes.excludeTypes) &&
+    matchesLabelScope(post, scopes.labels) &&
+    matchesExcludedLabels(post, scopes.excludeLabels)
+  )
 }
 
 function matchesUnread(post: CachedBoardPost, unread: BoardUnreadScope | null): boolean {
@@ -162,7 +183,7 @@ function matchesUnread(post: CachedBoardPost, unread: BoardUnreadScope | null): 
   return unread.streamIds.has(post.rootStreamId ?? post.conversation.streamId)
 }
 
-function matchesDrafts(post: CachedBoardPost, drafts: BoardDraftScope | null): boolean {
+export function matchesDrafts(post: CachedBoardPost, drafts: BoardDraftScope | null): boolean {
   if (!drafts) return true
   if (drafts.conversationIds.has(post.conversation.id)) return true
   return post.conversation.messageIds?.some((id) => drafts.subtopicMessageIds.has(id)) ?? false
@@ -377,12 +398,7 @@ export function useStableBoardView(
             rawLive.filter(
               (post) =>
                 matchesBoardLens(post, lens) &&
-                matchesScope(post, scope) &&
-                matchesTypeScope(post, types) &&
-                matchesExcludedStreams(post, excludeStreams) &&
-                matchesExcludedTypes(post, excludeTypes) &&
-                matchesLabelScope(post, labels) &&
-                matchesExcludedLabels(post, excludeLabels) &&
+                matchesStreamScopes(post, { scope, types, excludeStreams, excludeTypes, labels, excludeLabels }) &&
                 matchesUnread(post, unread) &&
                 matchesDrafts(post, drafts) &&
                 !isExcluded(post)
