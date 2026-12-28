@@ -4,6 +4,8 @@ import { createMirrorHandler } from "./handler"
 import type { MirrorReply, MirrorRequest, MirrorTransport } from "./protocol"
 import type { ModeLock } from "./storage-mode"
 
+export const LONGEST_TIMER_MS = 2 ** 31 - 1
+
 let tabs = 0
 
 export function createBus() {
@@ -121,7 +123,7 @@ function asWorkerReply(reply: MirrorReply): Promise<MirrorReply> {
 }
 
 export function inProcessTransport(sqlite: Database, log: MirrorRequest["type"][] = []): MirrorTransport {
-  const handler = createMirrorHandler(async () => ({
+  const openDatabase = async () => ({
     db: sqlite,
     close: () => {},
     timings: {
@@ -141,7 +143,8 @@ export function inProcessTransport(sqlite: Database, log: MirrorRequest["type"][
       opfsSyncIoMs: 0,
       connectMs: 0,
     },
-  }))
+  })
+  const handler = createMirrorHandler(openDatabase, { txIdleMs: LONGEST_TIMER_MS })
   let heardAt = 0
   return {
     request: (request) => {
