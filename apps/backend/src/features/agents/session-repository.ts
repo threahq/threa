@@ -7,7 +7,8 @@ import type {
   TraceSource,
 } from "@threahq/types"
 import { AgentSessionStatuses, AgentStepTypes, BotInvocationStatuses, StreamTypes, toIngestText } from "@threahq/types"
-import { modelMessageSchema, type ModelMessage } from "ai"
+import { modelMessageSchema } from "ai"
+import type { ReplayChainSession, ReplayCompaction, ReplayTranscript } from "@threahq/agent-runtime"
 import { z } from "zod"
 import type { Querier } from "../../db"
 import { sql } from "../../db"
@@ -130,26 +131,22 @@ export interface RecentDigestStep {
   sessionCompletedAt: Date | null
 }
 
-export interface SessionTranscript {
-  messages: ModelMessage[]
-  afterSequence: bigint | null
-  sourceStreamIds: string[]
-  audienceBrowses: boolean
+export interface SealedTranscriptForReplay {
+  sessionId: string
+  sealed: EnclaveSealedMessage
 }
 
-export interface SessionCompaction {
-  summary: string
+export interface SessionTranscript extends ReplayTranscript {
+  afterSequence: bigint | null
+}
+
+export interface SessionCompaction extends ReplayCompaction {
   throughSessionId: string
   throughCompletedAt: string
-  sourceStreamIds: string[]
-  audienceBrowses: boolean
 }
 
-interface ChainSession {
-  id: string
+interface ChainSession extends ReplayChainSession {
   completedAt: string
-  lastSeenSequence: bigint | null
-  sentMessageIds: string[]
 }
 
 export interface ReplayableSession extends ChainSession {
@@ -1167,6 +1164,46 @@ export const AgentSessionRepository = {
       `
     )
     return (result.rowCount ?? 0) > 0
+  },
+
+  async findSealedTranscriptsForReplay(
+    db: Querier,
+    workspaceId: string,
+    params: { streamId: string; personaId: string; budgetBytes: number; limit: number }
+  ): Promise<SealedTranscriptForReplay[]> {
+    const result = await db.query<{
+      id: string
+      sealed_transcript_ciphertext: Buffer
+      sealed_transcript_envelope: EnclaveSealedMessage["envelope"]
+    }>(
+      sql`
+        SELECT id, sealed_transcript_ciphertext, sealed_transcript_envelope
+        FROM (
+          SELECT
+            s.id, s.completed_at, s.sealed_transcript_ciphertext, s.sealed_transcript_envelope,
+            SUM(octet_length(s.sealed_transcript_ciphertext)) OVER (
+              ORDER BY s.completed_at DESC, s.id DESC
+            ) AS cumulative_bytes
+          FROM agent_sessions s
+          WHERE s.workspace_id = ${workspaceId}
+            AND s.stream_id = ${params.streamId}
+            AND s.persona_id = ${params.personaId}
+            AND s.status = ${AgentSessionStatuses.COMPLETED}
+            AND s.sealed_transcript_ciphertext IS NOT NULL
+            AND s.sealed_transcript_envelope IS NOT NULL
+        ) recent
+        WHERE cumulative_bytes <= ${params.budgetBytes}
+        ORDER BY completed_at DESC, id DESC
+        LIMIT ${params.limit}
+      `
+    )
+    return result.rows.map((row) => ({
+      sessionId: row.id,
+      sealed: {
+        ciphertext: row.sealed_transcript_ciphertext.toString("base64"),
+        envelope: row.sealed_transcript_envelope,
+      },
+    }))
   },
 
   async findRecentDigestStepsByStream(

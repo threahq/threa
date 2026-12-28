@@ -188,4 +188,15 @@ describe("buildEnclaveSessionAssignment", () => {
     const assignment = buildEnclaveSessionAssignment(inputs({ allowedToolCategories: ["web"] }))
     expect(assignment!.allowedToolCategories).toEqual(["web"])
   })
+
+  it("should carry prior transcripts and omit the field when there are none", () => {
+    const prior = {
+      ciphertext: "Y3Q=",
+      envelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" },
+      sessionId: "session_prior",
+    }
+
+    expect(buildEnclaveSessionAssignment(inputs({ priorTranscripts: [prior] }))?.priorTranscripts).toEqual([prior])
+    expect(buildEnclaveSessionAssignment(inputs({ priorTranscripts: [] }))).not.toHaveProperty("priorTranscripts")
+  })
 })

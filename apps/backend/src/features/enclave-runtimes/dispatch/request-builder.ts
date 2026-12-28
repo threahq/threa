@@ -2,6 +2,7 @@ import {
   ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS,
   type EnclaveMessageTemporal,
   type EnclaveNamingInstruction,
+  type EnclavePriorTranscript,
   type EnclaveSessionAssignment,
   type EnclaveStreamEnvelope,
   type ToolPrivacyPolicy,
@@ -40,6 +41,7 @@ export interface BuildInvokeInputs {
   maxChars?: number
   priorSummary?: { ciphertext: string; envelope: EnclaveStreamEnvelope }
   summaryCursor?: string
+  priorTranscripts?: EnclavePriorTranscript[]
 }
 
 export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): EnclaveSessionAssignment | null {
@@ -76,7 +78,7 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     wraps: chosenWraps,
     history,
     ...(threadOpening && { threadOpening }),
-    prompt,
+    prompt: { ...prompt, sequence: trigger.sequence.toString() },
     ...(inputs.temporal ? { temporal: inputs.temporal } : {}),
     system: persona.systemPrompt,
     ...(persona.systemVolatilePrompt ? { systemVolatile: persona.systemVolatilePrompt } : {}),
@@ -95,6 +97,9 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     ...(inputs.maxChars !== undefined ? { maxChars: inputs.maxChars } : {}),
     ...(inputs.priorSummary ? { priorSummary: inputs.priorSummary } : {}),
     ...(inputs.summaryCursor !== undefined ? { summaryCursor: inputs.summaryCursor } : {}),
+    ...(inputs.priorTranscripts && inputs.priorTranscripts.length > 0
+      ? { priorTranscripts: inputs.priorTranscripts }
+      : {}),
     reply: { keyGeneration: currentGen, senderId: inputs.replySenderId },
     trigger: {
       messageId: prompt.messageId,

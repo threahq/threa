@@ -119,7 +119,7 @@ function trackRawChat(rawChat: RawChatFn, ctx: EvalContext): RawChatFn {
   }
 }
 
-async function createEvalEnclaveKeyPair(): Promise<EnclaveKeyPair> {
+export async function createEvalEnclaveKeyPair(): Promise<EnclaveKeyPair> {
   const pair = await generateKeyPair()
   const publicKey = await exportPublicKey(pair.publicKey)
   return {
@@ -131,7 +131,7 @@ async function createEvalEnclaveKeyPair(): Promise<EnclaveKeyPair> {
   }
 }
 
-async function seedSealedScratchpad(
+export async function seedSealedScratchpad(
   input: CompanionInput,
   ctx: EvalContext,
   keyPair: EnclaveKeyPair
@@ -179,7 +179,7 @@ async function seedSealedScratchpad(
   return { streamId, ssk }
 }
 
-async function postSealedMessage(
+export async function postSealedMessage(
   ctx: EvalContext,
   stream: { streamId: string; ssk: Uint8Array },
   author: { id: string; type: AuthorType },

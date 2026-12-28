@@ -20,7 +20,7 @@ import {
   type CompactionSummarizer,
   type CompactionSummaryRequest,
 } from "../../src/features/agents/session-compaction-service"
-import { summaryTurn } from "../../src/features/agents/companion/conversation-replay"
+import { summaryTurn } from "@threahq/agent-runtime"
 import { isTurnContextMessage, TURN_CONTEXT_HEADER } from "../../src/features/agents/companion/turn-context"
 import { ConversationRepository, PreparedRecall } from "@threahq/memory"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"

@@ -1,4 +1,5 @@
-import type { LanguageModel, ModelMessage } from "ai"
+import { modelMessageSchema, type LanguageModel, type ModelMessage } from "ai"
+import { z } from "zod"
 import { logger as baseLogger } from "@threahq/agent-runtime/logger"
 import type { WebSearchEngine } from "@threahq/agent-runtime/runtime"
 import { repairMessageReferences } from "@threahq/prosemirror/message-reference-repair"
@@ -22,8 +23,9 @@ import {
   type AttachmentRef,
 } from "@threahq/crypto"
 import {
-  ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES,
+  ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
   type EnclaveMidTurnMessage,
+  type EnclavePriorTranscript,
   type EnclaveSealedMessage,
   type EnclaveSealedStreamMessage,
   type EnclaveSessionAssignment,
@@ -51,7 +53,11 @@ import {
   ROLLING_SUMMARY_BATCH_SIZE,
   ROLLING_SUMMARY_MAX_BATCHES,
   replayableTranscript,
+  isNewSinceReplay,
+  messageTag,
+  replayStored,
   type NewMessageAwareness,
+  type ReplaySession,
   type FormattableMessage,
   type NewMessageInfo,
   type RollingSummaryMessage,
@@ -179,20 +185,53 @@ export async function runEnclaveTurn(
   const prompt = await openSealed(request.prompt, promptSsk)
   const promptText = prompt.content
 
+  const sessionStreamId = request.triggerStreamId
+  const replay = replayStored(
+    {
+      compaction: null,
+      compactedSessions: [],
+      sessions: sessionStreamId
+        ? await openPriorTranscripts({
+            items: request.priorTranscripts ?? [],
+            rootStreamId: request.streamId,
+            sessionStreamId,
+            sessionId: request.sessionId,
+            sskByGeneration,
+          })
+        : [],
+    },
+    { isHidden: () => false, log: logger }
+  )
+  const personaId = request.reply.senderId
+  const newSinceReplay = opened.filter((item) =>
+    isNewSinceReplay(
+      { id: item.formattable.id, authorId: item.formattable.authorId, sequence: item.sequence },
+      replay,
+      personaId
+    )
+  )
+  const replayedIds = new Set([
+    ...replay.sentMessageIds,
+    ...replay.messages.flatMap((message) => messageTag(message)?.messageId ?? []),
+  ])
+  const unreplayed = opened.filter((item) => item.sequence <= replay.floor && !replayedIds.has(item.formattable.id))
+
   const { kept, overflow } = splitVerbatimWindow(
-    opened,
+    newSinceReplay,
     promptText.length + (threadOpening?.content.length ?? 0),
     request.maxChars
   )
-  const windowed = [...(threadOpening ? [threadOpening] : []), ...kept]
-  const formatted = formatMessagesWithTemporal([...windowed.map((item) => item.formattable), prompt.formattable], {
-    selfId: request.reply.senderId,
-    temporal: request.temporal,
-    actorNames,
-  })
+  const formatOptions = { selfId: personaId, temporal: request.temporal, actorNames }
+  const opening = threadOpening ? [threadOpening.formattable] : []
+  const formatted = formatMessagesWithTemporal(
+    [...opening, ...kept.map((item) => item.formattable), prompt.formattable],
+    formatOptions
+  )
   const formattedPrompt = formatted[formatted.length - 1].content as string
   const promptContent = await buildUserContent(formattedPrompt, prompt.attachmentRefs, ciphertextById)
-  const messages: ModelMessage[] = [...formatted.slice(0, -1), { role: "user", content: promptContent } as ModelMessage]
+  const promptMessage = { role: "user", content: promptContent } as ModelMessage
+  const newInput: ModelMessage[] = [...formatted.slice(opening.length, -1), promptMessage]
+  const messages: ModelMessage[] = [...formatted.slice(0, opening.length), ...replay.messages, ...newInput]
 
   const replySsk = sskByGeneration.get(request.reply.keyGeneration)
   if (!replySsk) throw new InvokeError("No SSK wrap for the reply's key generation")
@@ -284,7 +323,10 @@ export async function runEnclaveTurn(
 
   const digestCollector = new TurnDigestCollector()
 
-  const conversationMessages = messages.filter((message) => message.role === "user")
+  const conversationMessages = [
+    ...formatMessagesWithTemporal([...opening, ...opened.map((item) => item.formattable)], formatOptions),
+    promptMessage,
+  ].filter((message) => message.role === "user")
 
   const turnTools = buildEnclaveTools({
     ai,
@@ -315,6 +357,7 @@ export async function runEnclaveTurn(
     systemPrompt: stableSystem,
     volatileSystemPrompt: volatileSystem,
     messages,
+    ...(replay.messages.length > 0 ? { replayedMessageCount: opening.length + replay.messages.length } : {}),
     tools: turnTools,
     toolGuardian: encryptedChatGuardian,
     maxTokens: request.maxTokens,
@@ -487,7 +530,8 @@ export async function runEnclaveTurn(
     } catch {}
   }
 
-  const toFold = summaryCursor === null ? overflow : overflow.filter((item) => item.sequence > summaryCursor)
+  const outOfContext = [...unreplayed, ...overflow]
+  const toFold = summaryCursor === null ? outOfContext : outOfContext.filter((item) => item.sequence > summaryCursor)
   if (toFold.length > 0 && onSealedSummary && !priorSummaryUnreadable) {
     try {
       let summary = priorSummaryText ?? ""
@@ -523,18 +567,22 @@ export async function runEnclaveTurn(
     } catch {}
   }
 
-  const sealedTranscript =
-    abortSignal?.aborted || !request.triggerStreamId
-      ? null
-      : await sealTurnTranscript({
-          rootStreamId: request.streamId,
-          streamId: request.triggerStreamId,
-          sessionId: request.sessionId,
-          keyGeneration: request.reply.keyGeneration,
-          key: replySsk,
-          input: replayableTranscript(messages),
-          turn: loopResult.transcript,
-        })
+  const promptSequence = request.prompt.sequence === undefined ? null : BigInt(request.prompt.sequence)
+  let sealedTranscript: EnclaveSealedMessage | null = null
+  if (!abortSignal?.aborted && request.triggerStreamId && promptSequence !== null) {
+    const seenThrough =
+      loopResult.lastProcessedSequence > promptSequence ? loopResult.lastProcessedSequence : promptSequence
+    sealedTranscript = await sealTurnTranscript({
+      rootStreamId: request.streamId,
+      streamId: request.triggerStreamId,
+      sessionId: request.sessionId,
+      keyGeneration: request.reply.keyGeneration,
+      key: replySsk,
+      input: replayableTranscript(newInput),
+      turn: loopResult.transcript,
+      meta: { seenThroughSequence: seenThrough.toString(), sentMessageIds: messageIds },
+    })
+  }
 
   return {
     messageIds,
@@ -548,8 +596,71 @@ export async function runEnclaveTurn(
 }
 
 const TRANSCRIPT_FORMAT_VERSION = 1
+const sealedTranscriptSchema = z.object({
+  v: z.literal(TRANSCRIPT_FORMAT_VERSION),
+  messages: z.array(modelMessageSchema),
+  seenThroughSequence: z.string().regex(/^\d+$/),
+  sentMessageIds: z.array(z.string().min(1)),
+})
+type TranscriptReplayMeta = Pick<z.infer<typeof sealedTranscriptSchema>, "seenThroughSequence" | "sentMessageIds">
+
+async function openPriorTranscripts(params: {
+  items: EnclavePriorTranscript[]
+  rootStreamId: string
+  sessionStreamId: string
+  sessionId: string
+  sskByGeneration: Map<number, Uint8Array>
+}): Promise<ReplaySession[]> {
+  const { rootStreamId, sessionStreamId, sskByGeneration } = params
+  const sessions: (ReplaySession & { lastSeenSequence: bigint })[] = []
+  for (const item of params.items) {
+    if (sessions.some((session) => session.id === item.sessionId)) continue
+    const drop = (reason: string) =>
+      logger.warn(
+        { sessionId: params.sessionId, priorSessionId: item.sessionId, reason },
+        "Prior transcript dropped; the turn runs without it"
+      )
+    const ssk = sskByGeneration.get(item.envelope.keyGeneration)
+    if (!ssk) {
+      drop("no_key")
+      continue
+    }
+    try {
+      const expectedAad = buildTranscriptAad({
+        rootStreamId,
+        streamId: sessionStreamId,
+        sessionId: item.sessionId,
+        keyGeneration: item.envelope.keyGeneration,
+      })
+      if (!isAadFor(item.envelope.aad, expectedAad)) {
+        drop("wrong_seal")
+        continue
+      }
+      const raw = await openMessageAsString({
+        key: ssk,
+        envelope: item.envelope,
+        ciphertext: base64ToBytes(item.ciphertext),
+      })
+      const parsed = sealedTranscriptSchema.safeParse(JSON.parse(raw))
+      if (!parsed.success) {
+        drop("malformed")
+        continue
+      }
+      sessions.push({
+        id: item.sessionId,
+        lastSeenSequence: BigInt(parsed.data.seenThroughSequence),
+        sentMessageIds: parsed.data.sentMessageIds,
+        transcript: { messages: parsed.data.messages, sourceStreamIds: [], audienceBrowses: false },
+      })
+    } catch {
+      drop("unreadable")
+    }
+  }
+  return sessions.sort(
+    (a, b) => Number(a.lastSeenSequence > b.lastSeenSequence) - Number(a.lastSeenSequence < b.lastSeenSequence)
+  )
+}
 const AES_GCM_TAG_BYTES = 16
-const EMPTY_TRANSCRIPT_BYTES = utf8Encode(JSON.stringify({ v: TRANSCRIPT_FORMAT_VERSION, messages: [] })).length
 
 async function sealTurnTranscript(params: {
   rootStreamId: string
@@ -559,12 +670,14 @@ async function sealTurnTranscript(params: {
   key: Uint8Array
   input: ModelMessage[]
   turn: ModelMessage[]
+  meta: TranscriptReplayMeta
 }): Promise<EnclaveSealedMessage | null> {
-  const { rootStreamId, streamId, sessionId, keyGeneration, input, turn } = params
+  const { rootStreamId, streamId, sessionId, keyGeneration, input, turn, meta } = params
+  const payload = (messages: ModelMessage[]) => JSON.stringify({ v: TRANSCRIPT_FORMAT_VERSION, messages, ...meta })
   const sizes = [...input, ...turn].map((message) => utf8Encode(JSON.stringify(message)).length + 1)
-  let sealedBytes = AES_GCM_TAG_BYTES + EMPTY_TRANSCRIPT_BYTES + sizes.reduce((sum, size) => sum + size, 0)
+  let sealedBytes = AES_GCM_TAG_BYTES + utf8Encode(payload([])).length + sizes.reduce((sum, size) => sum + size, 0)
   let dropped = 0
-  while (sealedBytes > ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES && dropped < input.length) {
+  while (sealedBytes > ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES && dropped < input.length) {
     sealedBytes -= sizes[dropped]
     dropped++
   }
@@ -572,20 +685,20 @@ async function sealTurnTranscript(params: {
     const sealed = await sealMessage({
       key: params.key,
       keyGeneration,
-      payload: JSON.stringify({ v: TRANSCRIPT_FORMAT_VERSION, messages: [...input.slice(dropped), ...turn] }),
+      payload: payload([...input.slice(dropped), ...turn]),
       aad: buildTranscriptAad({ rootStreamId, streamId, sessionId, keyGeneration }),
     })
-    if (sealed.ciphertext.length > ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES) {
+    if (sealed.ciphertext.length > ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES) {
       logger.warn(
         { sessionId, ciphertextBytes: sealed.ciphertext.length, droppedInputMessages: dropped },
-        "Turn transcript exceeds the sealed transcript cap; the turn completes without it"
+        "Turn transcript exceeds the replay budget; the turn completes without it"
       )
       return null
     }
     if (dropped > 0) {
       logger.warn(
         { sessionId, droppedInputMessages: dropped },
-        "Turn transcript dropped its oldest input to fit the cap"
+        "Turn transcript dropped its oldest input to fit the replay budget"
       )
     }
     return { ciphertext: bytesToBase64(sealed.ciphertext), envelope: sealed.envelope }

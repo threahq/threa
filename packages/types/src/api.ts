@@ -464,6 +464,10 @@ export interface EnclaveSealedSubstep {
   snapshotEnvelope?: EnclaveStreamEnvelope
 }
 
+export interface EnclavePriorTranscript extends EnclaveSealedMessage {
+  sessionId: string
+}
+
 export interface EnclaveSessionAssignment {
   sessionId: string
   workspaceId: string
@@ -473,7 +477,7 @@ export interface EnclaveSessionAssignment {
   wraps: EnclaveSskWrap[]
   history: (EnclaveSealedStreamMessage & { sequence: string })[]
   threadOpening?: EnclaveSealedStreamMessage
-  prompt: EnclaveSealedStreamMessage
+  prompt: EnclaveSealedStreamMessage & { sequence?: string }
   temporal?: EnclaveMessageTemporal
   system: string
   systemVolatile?: string
@@ -490,6 +494,7 @@ export interface EnclaveSessionAssignment {
   maxChars?: number
   priorSummary?: EnclaveSealedMessage
   summaryCursor?: string
+  priorTranscripts?: EnclavePriorTranscript[]
 }
 
 export interface SealedTurnContext {

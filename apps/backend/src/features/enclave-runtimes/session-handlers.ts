@@ -7,7 +7,7 @@ import {
   AuthorTypes,
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   ENCLAVE_CALLBACK_TOKEN_HEADER,
-  ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES,
+  ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
   TitleSources,
   EnclaveNamingDecisionSchema,
   type EnclaveMidTurnMessage,
@@ -118,7 +118,7 @@ function acceptSealedTranscript(
   const parsed = sealedTranscriptSchema.safeParse(raw)
   if (!parsed.success) return reject("malformed")
   const { ciphertext, envelope } = parsed.data
-  if (Buffer.byteLength(ciphertext, "base64") > ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES) return reject("oversize")
+  if (Buffer.byteLength(ciphertext, "base64") > ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES) return reject("oversize")
   if (rootStreamId === null) return reject("stream_gone")
   const keyGeneration = session.replyKeyGeneration
   if (keyGeneration == null || envelope.keyGeneration !== keyGeneration) return reject("wrong_key_generation")

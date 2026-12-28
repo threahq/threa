@@ -6,7 +6,7 @@ import { buildTranscriptAad, bytesToBase64 } from "@threahq/crypto"
 import {
   AuthorTypes,
   ENCLAVE_CALLBACK_TOKEN_HEADER,
-  ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES,
+  ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES,
   AgentSessionStatuses,
 } from "@threahq/types"
 import * as db from "../../db"
@@ -682,8 +682,8 @@ describe("createEnclaveSessionHandlers.complete with a sealed transcript", () =>
     expect(stored.sealedTranscript).toBeNull()
   })
 
-  it("should complete without the transcript when it exceeds the cap", async () => {
-    const oversized = Buffer.alloc(ENCLAVE_SEALED_TRANSCRIPT_MAX_BYTES + 1).toString("base64")
+  it("should complete without the transcript when it exceeds the replay budget", async () => {
+    const oversized = Buffer.alloc(ENCLAVE_TRANSCRIPT_REPLAY_BUDGET_BYTES + 1).toString("base64")
     const stored = await completeWith({ sealedTranscript: sealedTranscript({ ciphertext: oversized }) })
     expect(stored.sealedTranscript).toBeNull()
   })

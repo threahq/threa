@@ -231,6 +231,17 @@ export {
 } from "./runtime/tool-trust-boundary"
 export { urlHasProvenance, type UrlProvenanceSources } from "./runtime/url-provenance"
 export { formatMessagesWithTemporal } from "./runtime/message-format"
+export {
+  isNewSinceReplay,
+  maxSequence,
+  messageTag,
+  replayStored,
+  summaryTurn,
+  type ReplayChainSession,
+  type ReplayCompaction,
+  type ReplaySource,
+  type ReplayTranscript,
+} from "./runtime/conversation-replay"
 export { enclaveToolNamesForPolicy } from "./runtime/enclave-tools"
 export {
   MSG_AUTHOR_TAG,
