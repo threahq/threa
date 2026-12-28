@@ -24,6 +24,7 @@ import {
 } from "@/stores/workspace-store"
 import { useStableBoardView, type BoardViewFilter, type BoardViewPost } from "@/hooks/use-stable-board-view"
 import { useBoardScopes } from "@/hooks/use-board-scopes"
+import { useUnreadRootStreams } from "@/components/board/use-unread-stream-count"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { useBoardStreamSubscriptions } from "@/hooks/use-board-stream-subscriptions"
 import { useWorkspaceConversations, useBoardExclusions } from "@/hooks/use-conversations"
@@ -180,14 +181,14 @@ export function BoardFeed({
   const scopes = useBoardScopes(workspaceId, selection)
   const unreadState = useWorkspaceUnreadState(workspaceId)
   const mutedStreamIds = useBoardMutedStreamIds(workspaceId)
+  const unreadRootStreams = useUnreadRootStreams(workspaceId)
   const liveUnreadStreamIds = useMemo(() => {
     if (!unreadOnly || !unreadState) return null
-    const ids = new Set<string>()
-    for (const [streamId, count] of Object.entries(unreadState.unreadCounts)) {
-      if (count > 0 && !mutedStreamIds.has(streamId)) ids.add(streamId)
-    }
+    const ids = new Set(unreadRootStreams.map((stream) => stream.id))
+    for (const [streamId, count] of Object.entries(unreadState.unreadCounts)) if (count > 0) ids.add(streamId)
+    for (const streamId of mutedStreamIds) ids.delete(streamId)
     return ids
-  }, [unreadOnly, unreadState, mutedStreamIds])
+  }, [unreadOnly, unreadState, unreadRootStreams, mutedStreamIds])
   const unreadFloorRef = useRef<Set<string>>(new Set())
   const unreadFloorSnapshotRef = useRef<ReadonlySet<string> | null>(null)
   const [clearedUnreadIds, setClearedUnreadIds] = useState<ReadonlySet<string>>(EMPTY_CLEARED_UNREAD)

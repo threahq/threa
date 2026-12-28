@@ -42,7 +42,7 @@ Two controls in the board's header narrow the feed. **Unread** is a toggle that 
 - **Streams** picks individual channels, DMs and scratchpads, with a search box. Each list holds up to 50 streams.
 - **Type** picks Channels, DMs, Scratchpads or System.
 - **Labels** picks from your own [labels](/guide/labels). It appears once you have a label.
-- **Unread** shows only conversations in streams that have unread messages for you. Streams you have muted are left out. A card you have read stays in the view until you leave it or press **Clear from unread** on the card. When other filters or the Mine lens leave out some of those streams, the toggle shows both numbers: "Unread 1/3" means one of your three unread streams is in the view. If they leave out all of them, the page says so, and **Clear filters** shows them while Unread stays on.
+- **Unread** shows only conversations in streams that have unread messages for you. A channel counts as unread when only one of its threads is. Streams you have muted are left out. A card you have read stays in the view until you leave it or press **Clear from unread** on the card. When other filters or the Mine lens leave out some of those streams, the toggle shows both numbers: "Unread 1/3" means one of your three unread streams is in the view. If they leave out all of them, the page says so, and **Clear filters** shows them while Unread stays on.
 - **Archived** adds conversations from archived streams, which are hidden by default.
 - **With drafts** shows only conversations where you have a draft.
 

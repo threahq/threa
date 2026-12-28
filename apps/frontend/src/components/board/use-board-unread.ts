@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 import { DEFAULT_BOARD_LENS, matchesBoardLens, type BoardScopeStreamType } from "@threahq/types"
-import { useUnreadStreams } from "@/components/board/use-unread-stream-count"
+import { useUnreadRootStreams } from "@/components/board/use-unread-stream-count"
 import { useBoardScopes } from "@/hooks/use-board-scopes"
 import { matchesDrafts, matchesStreamScopes } from "@/hooks/use-stable-board-view"
 import type { BoardFeedSelection } from "@/lib/board/filter-state"
@@ -14,7 +14,7 @@ export interface BoardUnread {
 }
 
 export function useBoardUnread(workspaceId: string, selection: BoardFeedSelection): BoardUnread {
-  const unread = useUnreadStreams(workspaceId)
+  const unread = useUnreadRootStreams(workspaceId)
   const muted = useBoardMutedStreamIds(workspaceId)
   const scopes = useBoardScopes(workspaceId, selection)
   const narrowsWithinStreams = scopes.lens !== DEFAULT_BOARD_LENS || scopes.drafts !== null
@@ -26,22 +26,15 @@ export function useBoardUnread(workspaceId: string, selection: BoardFeedSelectio
       (post) => matchesBoardLens(post, scopes.lens) && matchesDrafts(post, scopes.drafts)
     )
     const matchingIn = new Set(matching.map((post) => post.rootStreamId ?? post.conversation.streamId))
-    const unreadById = new Map(unread.map((stream) => [stream.id, stream]))
-    const roots = unread.flatMap((stream) => {
-      const root = unreadById.get(stream.rootStreamId ?? stream.id)
-      return root && !muted.has(root.id) ? [root] : []
-    })
-    const shown = roots.filter((root) => {
-      const inScope = matchesStreamScopes(
-        {
-          rootStreamId: root.id,
-          rootStreamType: root.type as BoardScopeStreamType,
-          conversation: { streamId: root.id },
-        },
-        scopes
-      )
-      return inScope && (!narrowsWithinStreams || matchingIn.has(root.id))
-    })
-    return { total: unread.length, shown: shown.length, hiddenByFilters: roots.length - shown.length }
+    const onBoard = unread.filter((stream) => !muted.has(stream.id))
+    const shown = onBoard.filter(
+      ({ id, type }) =>
+        matchesStreamScopes(
+          { rootStreamId: id, rootStreamType: type as BoardScopeStreamType, conversation: { streamId: id } },
+          scopes
+        ) &&
+        (!narrowsWithinStreams || matchingIn.has(id))
+    )
+    return { total: unread.length, shown: shown.length, hiddenByFilters: onBoard.length - shown.length }
   }, [posts, scopes, unread, muted, narrowsWithinStreams])
 }

@@ -687,30 +687,21 @@ describe("BoardPage unread view", () => {
       expect(screen.getByRole("button", { name: "Unread 1/2" })).toBeInTheDocument()
     })
 
-    it("should not blame the filters for an unread thread under a read stream", async () => {
+    it("should show a stream whose only unread is in a thread, and count the two as one", async () => {
       vi.mocked(workspaceStoreModule.useWorkspaceStreams).mockReturnValue([
         { id: "stream_1", type: "channel", visibility: "private", parentStreamId: null },
         { id: "thread_1", type: "thread", visibility: "private", parentStreamId: "stream_1", rootStreamId: "stream_1" },
       ] as never)
       unreadCounts = { thread_1: 1 }
-      mountBoard([makePost()], { entry: `${UNREAD_ENTRY}&in=stream_1` })
+      const post = makePost({}, { contentMarkdown: "Topic with a thread." })
+      const { rerenderWith } = mountBoard([post], { entry: `${UNREAD_ENTRY}&in=stream_1` })
 
-      expect(await screen.findByText("Nothing here right now")).toBeInTheDocument()
+      expect(await screen.findByText("Topic with a thread.")).toBeInTheDocument()
       expect(screen.getByRole("button", { name: "Unread 1" })).toBeInTheDocument()
-      expect(screen.queryByRole("link", { name: "Clear filters" })).toBeNull()
-    })
 
-    it("should not count that thread as shown", async () => {
-      vi.mocked(workspaceStoreModule.useWorkspaceStreams).mockReturnValue([
-        { id: "stream_1", type: "channel", visibility: "private", parentStreamId: null },
-        { id: "stream_2", type: "channel", visibility: "private", parentStreamId: null },
-        { id: "thread_1", type: "thread", visibility: "private", parentStreamId: "stream_1", rootStreamId: "stream_1" },
-      ] as never)
-      unreadCounts = { stream_2: 1, thread_1: 1 }
-      mountBoard([makePost()], { entry: `${UNREAD_ENTRY}&in=stream_1` })
-
-      expect(await screen.findByText("1 unread stream is hidden by your filters")).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Unread 0/2" })).toBeInTheDocument()
+      unreadCounts = { stream_1: 2, thread_1: 1 }
+      rerenderWith([post])
+      expect(screen.getByRole("button", { name: "Unread 1" })).toBeInTheDocument()
     })
 
     it("should show one number when only a muted stream is left out", async () => {
