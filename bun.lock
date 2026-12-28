@@ -43,6 +43,7 @@
         "@socket.io/postgres-adapter": "^0.4",
         "@threahq/agent-runtime": "workspace:*",
         "@threahq/backend-common": "workspace:*",
+        "@threahq/crypto": "workspace:*",
         "@threahq/memory": "workspace:*",
         "@threahq/prosemirror": "workspace:*",
         "@threahq/record": "workspace:*",
@@ -87,7 +88,6 @@
         "zod": "^4.2.0",
       },
       "devDependencies": {
-        "@threahq/crypto": "workspace:*",
         "@threahq/enclave": "workspace:*",
         "@types/compression": "^1.8.1",
         "@types/cookie-parser": "^1",
