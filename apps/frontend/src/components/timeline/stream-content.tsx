@@ -202,6 +202,7 @@ import {
   takeHold,
   UNREAD_MARKER_TOP_GAP_PX,
 } from "@/hooks/use-scroll-to-message"
+import { useScrollToRow } from "@/hooks/use-scroll-to-row"
 import type { JumpResult } from "@/components/timeline/conversation-overlay/jump"
 
 const THREAD_HIDDEN_EVENT_TYPES = new Set<StreamEvent["eventType"]>(["member_joined", "member_added", "member_left"])
@@ -2143,6 +2144,7 @@ export function StreamContent({
     userInteractedAtRef.current = performance.now()
     disableAutoScroll()
   })
+  const scrollToRow = useScrollToRow(listRef, rowKeys)
   const readNavigationMark = useStableCallback(() => `${currentJumpGeneration()}:${searchNavVersionRef.current}`)
   const panelNavigation = useOwnedNavigationCancel(currentJumpGeneration, abandonPendingNavigation)
   userInteractRef.current = panelNavigation.cancel
@@ -2163,9 +2165,7 @@ export function StreamContent({
           },
           scrollToItem: (index) => {
             takeOverFromStrip()
-            try {
-              listRef.current?.scrollToIndex(index, { align: "center" })
-            } catch {}
+            scrollToRow(index)
           },
           scrollByScreen: (direction) => {
             takeOverFromStrip()
@@ -2192,6 +2192,7 @@ export function StreamContent({
     virtualScrollerEl,
     virtualScrollerRef,
     takeOverFromStrip,
+    scrollToRow,
     stripGoToDay,
     stripGoToEnd,
     readNavigationMark,
