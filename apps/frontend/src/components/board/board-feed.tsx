@@ -95,10 +95,10 @@ const STREAM_EMPTY_COPY = {
   body: "Conversations in this stream show up here as cards.",
 }
 
-function filteredUnreadCopy(streams: number): { title: string; body: string } {
+function filteredUnreadTitle(streams: number): string {
   return streams === 1
-    ? { title: "1 unread stream is hidden by your filters", body: "Clear them to see it here." }
-    : { title: `${streams} unread streams are hidden by your filters`, body: "Clear them to see them here." }
+    ? "1 unread stream is hidden by your filters"
+    : `${streams} unread streams are hidden by your filters`
 }
 
 function recencyBucket(activityMs: number, nowMs: number): string {
@@ -706,11 +706,13 @@ export function BoardFeed({
       ) : null
     } else {
       const isFiltered = isBoardFiltered(selection) || unreadOnly || draftsOnly
-      let copy = narrowsBoardFeed(selection) ? SCOPED_EMPTY_COPY : LENS_EMPTY_COPY[lens]
+      let copy: { title: string; body?: string } = narrowsBoardFeed(selection)
+        ? SCOPED_EMPTY_COPY
+        : LENS_EMPTY_COPY[lens]
       if (surface === "stream") copy = STREAM_EMPTY_COPY
       let clear = isFiltered && clearFiltersTo ? { to: clearFiltersTo, label: "Show everything" } : null
       if (filteredUnread && filteredUnread.streams > 0) {
-        copy = filteredUnreadCopy(filteredUnread.streams)
+        copy = { title: filteredUnreadTitle(filteredUnread.streams) }
         clear = { to: filteredUnread.clearTo, label: "Clear filters" }
       }
       stateContent = (
@@ -719,7 +721,7 @@ export function BoardFeed({
             <BoardIcon className="h-6 w-6" />
           </div>
           <p className="text-sm font-medium">{copy.title}</p>
-          <p className="max-w-sm text-sm text-muted-foreground">{copy.body}</p>
+          {copy.body && <p className="max-w-sm text-sm text-muted-foreground">{copy.body}</p>}
           {clear && (
             <Link to={clear.to} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "mt-1")}>
               {clear.label}

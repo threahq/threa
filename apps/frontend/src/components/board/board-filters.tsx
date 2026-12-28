@@ -53,7 +53,7 @@ export function BoardFilterControls({ workspaceId, unread }: { workspaceId: stri
   )
 }
 
-function UnreadToggle({ unread: { total, shown } }: { unread: BoardUnread }) {
+function UnreadToggle({ unread: { total, shown, hiddenByFilters } }: { unread: BoardUnread }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.toString()
   const active = searchParams.get(BOARD_UNREAD_PARAM) === BOARD_UNREAD_ON
@@ -67,7 +67,7 @@ function UnreadToggle({ unread: { total, shown } }: { unread: BoardUnread }) {
       className={cn("gap-1 px-2 font-normal", active ? "bg-muted text-foreground" : "text-muted-foreground")}
     >
       Unread{" "}
-      {total > 0 && <span className="tabular-nums">{active && shown < total ? `${shown}/${total}` : total}</span>}
+      {total > 0 && <span className="tabular-nums">{active && hiddenByFilters > 0 ? `${shown}/${total}` : total}</span>}
     </Button>
   )
 }

@@ -26,6 +26,7 @@ export function useBoardPosts(workspaceId: string, opts?: { enabled?: boolean })
   const result = useLiveQuery(
     async () => ({
       forWorkspaceId: workspaceId,
+      forEnabled: enabled,
       rows: enabled
         ? await db.conversations
             .where("[workspaceId+_lastActivityMs]")
@@ -36,7 +37,7 @@ export function useBoardPosts(workspaceId: string, opts?: { enabled?: boolean })
     }),
     [workspaceId, enabled]
   )
-  if (!result || result.forWorkspaceId !== workspaceId) return undefined
+  if (!result || result.forWorkspaceId !== workspaceId || result.forEnabled !== enabled) return undefined
   return result.rows
 }
 
