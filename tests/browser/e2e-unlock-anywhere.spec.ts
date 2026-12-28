@@ -107,6 +107,10 @@ async function openUnlockDialog(page: Page) {
   return dialog
 }
 
+function historyIndex(page: Page): Promise<number> {
+  return page.evaluate(() => (window.history.state as { idx: number }).idx)
+}
+
 async function setStayUnlocked(page: Page, checkboxId: string, stayUnlocked: boolean): Promise<void> {
   const checkbox = page.locator(`#${checkboxId}`)
   if ((await checkbox.isChecked()) !== stayUnlocked) await checkbox.click()
@@ -156,11 +160,16 @@ test.describe("E2E unlock anywhere", () => {
     }
 
     await page.reload()
+    await expect(page.getByText(ENCRYPTED_GATE)).toBeVisible({ timeout: 15_000 })
+    const entryBeforeDialog = await historyIndex(page)
     const passphraseUnlock = await openUnlockDialog(page)
     await setStayUnlocked(page, "e2e-unlock-trust-device", true)
     await passphraseUnlock.locator("#e2e-unlock-passphrase").fill(PASSPHRASE)
     await passphraseUnlock.getByRole("button", { name: /^Unlock$/ }).click()
     await expect(page.getByText(secret).first()).toBeVisible({ timeout: 20_000 })
+    await expect
+      .poll(() => historyIndex(page), { message: "closing the dialog should step back over its history entry" })
+      .toBe(entryBeforeDialog)
 
     await page.reload()
     await expect(page.getByText(secret).first()).toBeVisible({ timeout: 20_000 })
