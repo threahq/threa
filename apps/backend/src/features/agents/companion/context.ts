@@ -108,7 +108,7 @@ export interface AgentContext {
   contextStreamIds: string[]
 }
 
-async function resolveScratchpadCustomPrompt(
+export async function resolveScratchpadCustomPrompt(
   db: Pool,
   stream: Stream,
   preferences: UserPreferences | undefined

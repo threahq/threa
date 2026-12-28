@@ -1,7 +1,8 @@
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import type { EvalSuite, EvalContext } from "../../framework/types"
 import { companionCases, type CompanionInput, type CompanionExpected, type CompanionHistoryMessage } from "./cases"
-import type { CompanionOutput, CompanionTrajectoryStep, CompanionTurn } from "./types"
+import type { CompanionOutput, CompanionTurn } from "./types"
+import { assertWebSearchEngines, getModelConfig, stubStorage, toTrajectoryStep, toWebSearchCalls } from "./shared"
 import {
   shouldRespondEvaluator,
   contentContainsEvaluator,
@@ -31,7 +32,6 @@ import {
   PersonaAgent,
   type PersonaAgentInput,
   type PersonaAgentDeps,
-  type AgentSessionStep,
   WorkspaceAgent,
   PeopleResolver,
   GeneralResearcher,
@@ -63,7 +63,6 @@ import { UserRepository } from "../../../src/features/workspaces"
 import { MessageRepository } from "../../../src/features/messaging"
 import { createModelRegistry, DecisionsAvailability } from "@threahq/agent-runtime"
 import { WorkspaceAIResidencyPolicy } from "../../../src/features/ai-usage"
-import type { StorageProvider } from "../../../src/lib/storage/s3-client"
 import { EventService } from "../../../src/features/messaging"
 import type { Server } from "socket.io"
 import type { Pool } from "pg"
@@ -80,14 +79,6 @@ import {
 } from "../../../src/lib/id"
 import { insertEvalPersona } from "../../framework/eval-persona"
 import { loadGuideArticles } from "@threahq/user-guide"
-
-function getModelConfig(ctx: EvalContext): { model: string; temperature: number } {
-  const override = ctx.componentOverrides?.["companion"]
-  return {
-    model: override?.model ?? ctx.permutation.model,
-    temperature: override?.temperature ?? ctx.permutation.temperature ?? COMPANION_TEMPERATURE,
-  }
-}
 
 const STREAM_TYPE_TO_DB_STREAM_TYPE: Record<
   CompanionInput["streamType"],
@@ -386,24 +377,6 @@ async function postUserTurn(ctx: EvalContext, streamId: string, content: string,
   return message.id
 }
 
-function toTrajectoryStep(step: AgentSessionStep): CompanionTrajectoryStep {
-  return {
-    stepType: step.stepType,
-    completed: step.completedAt !== null,
-    sourceUrls: (step.sources ?? []).flatMap((source) => (typeof source.url === "string" ? [source.url] : [])),
-    sourceMemoIds: (step.sources ?? []).flatMap((source) => (source.memoId ? [source.memoId] : [])),
-    sourceStreamIds: (step.sources ?? []).flatMap((source) => (source.streamId ? [source.streamId] : [])),
-    sourceMessageIds: (step.sources ?? []).flatMap((source) => (source.messageId ? [source.messageId] : [])),
-    durationMs: step.completedAt ? step.completedAt.getTime() - step.startedAt.getTime() : null,
-    ...(step.stepType === "tool_error" ||
-    step.stepType === "tool_call" ||
-    step.stepType === "workspace_search" ||
-    step.stepType === "visit_page"
-      ? { content: typeof step.content === "string" ? Array.from(step.content).slice(0, 4000).join("") : null }
-      : {}),
-  }
-}
-
 function readRecalledMemoIds(steps: Array<{ stepType: string; content: unknown }>): string[] {
   const step = steps.find((s) => s.stepType === "context_received")
   if (typeof step?.content !== "string") return []
@@ -425,11 +398,7 @@ export async function runCompanionTask(
   }
 
   try {
-    if (requireWebSearch && ctx.credentials.webSearchEngines.length === 0) {
-      throw new Error(
-        "Companion evals need a web search engine with its key (EXA_API_KEY and/or SERPER_API_KEY) for full web_search tool access"
-      )
-    }
+    if (requireWebSearch) assertWebSearchEngines(ctx)
 
     const { personaId, streamId } = await setupTestData(input, ctx)
     let createdThreadId: string | undefined
@@ -557,43 +526,6 @@ export async function runCompanionTask(
       return { id: threadId }
     }
 
-    const stubStorage: StorageProvider = {
-      getObjectSize: async () => 0,
-      objectExists: async () => false,
-      getObjectStat: async () => ({ sizeBytes: 0, etag: "stub-etag" }),
-      getSignedDownloadUrl: async () => "",
-      getObject: async () => Buffer.alloc(0),
-      getObjectRange: async () => Buffer.alloc(0),
-      getObjectStream: async () => {
-        throw new Error("Not implemented in stub")
-      },
-      getObjectContent: async () => {
-        throw new Error("Not implemented in stub")
-      },
-      putObject: async () => {},
-      putObjectFile: async () => {},
-      delete: async () => {},
-      copyObject: async () => {},
-      createMultipartUpload: async () => {
-        throw new Error("Not implemented in stub")
-      },
-      getSignedUploadPartUrl: async () => {
-        throw new Error("Not implemented in stub")
-      },
-      listUploadedParts: async () => {
-        throw new Error("Not implemented in stub")
-      },
-      completeMultipartUpload: async () => {
-        throw new Error("Not implemented in stub")
-      },
-      abortMultipartUpload: async () => {
-        throw new Error("Not implemented in stub")
-      },
-      putObjectStream: async () => {
-        throw new Error("Not implemented in stub")
-      },
-    }
-
     const attachmentService = new AttachmentService(
       ctx.pool,
       stubStorage,
@@ -679,12 +611,7 @@ export async function runCompanionTask(
       return {
         message,
         messages: agentMessages.map((m) => ({ content: m.contentMarkdown })),
-        toolCalls: steps
-          .filter((step) => step.stepType === "web_search" && step.completedAt !== null)
-          .map((step) => ({
-            name: "web_search",
-            args: { query: typeof step.content === "string" ? step.content : undefined },
-          })),
+        toolCalls: toWebSearchCalls(steps),
         trajectory: steps.map(toTrajectoryStep),
         recalledMemoIds: readRecalledMemoIds(steps),
         error,

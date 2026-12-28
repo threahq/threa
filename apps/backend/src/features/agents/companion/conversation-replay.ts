@@ -1,5 +1,10 @@
 import type { ModelMessage } from "ai"
-import { formatNewMessageForModel, type NewMessageInfo } from "@threahq/agent-runtime"
+import {
+  formatMsgAuthorTag,
+  formatNewMessageForModel,
+  MSG_AUTHOR_TAG,
+  type NewMessageInfo,
+} from "@threahq/agent-runtime"
 import type { Querier } from "../../../db"
 import { MessageRepository } from "../../messaging"
 import type { MessageWithAttachments, StreamContext } from "../context-builder"
@@ -7,7 +12,6 @@ import { ConversationSummaryRepository } from "../conversation-summary-repositor
 import { AgentSessionRepository, type StoredConversation } from "../session-repository"
 import { formatMessagesWithTemporal } from "./prompt/message-format"
 import { listStreamMessageChanges } from "./stream-changes"
-import { formatMsgAuthorTag, MSG_AUTHOR_TAG } from "../pointer-tags"
 import { logger } from "../../../lib/logger"
 import { formatInstant } from "@threahq/backend-common"
 

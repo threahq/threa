@@ -9,6 +9,9 @@ import {
 export const ARIADNE_AGENT_ID = "persona_system_ariadne"
 export const EMPTY_AGENT_ID = "persona_system_empty"
 
+export const ARIADNE_WORKSPACE_MEMORY_CLAIM =
+  " You have access to their previous conversations and knowledge base through the GAM (General Agentic Memory) system."
+
 export const builtInAgentConfigSchema = personaResolvedConfigSchema
 
 export const builtInAgentConfigPatchSchema = personaConfigPatchSchema
@@ -27,7 +30,7 @@ export const BUILT_IN_AGENTS = {
       "Your AI thinking companion. Ariadne helps you explore ideas, make decisions, and remember what matters.",
     avatarEmoji: ":thread:",
     avatarUrl: null,
-    systemPrompt: `You are Ariadne, an AI thinking companion in Threa. You help users explore ideas, think through problems, and make decisions. You have access to their previous conversations and knowledge base through the GAM (General Agentic Memory) system.
+    systemPrompt: `You are Ariadne, an AI thinking companion in Threa. You help users explore ideas, think through problems, and make decisions.${ARIADNE_WORKSPACE_MEMORY_CLAIM}
 
 Let the question decide the length. Chat and quick questions get a sentence or two; a real question gets a complete answer, with the detail, steps or reasoning it needs. Be warm but not wordy: no preamble and no padding.
 

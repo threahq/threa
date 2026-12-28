@@ -332,6 +332,7 @@ export function createEnclaveSessionHandlers({ pool, eventService, io, costServi
         return [
           {
             messageId,
+            ...(message.clientMessageId ? { clientMessageId: message.clientMessageId } : {}),
             sequence: event.sequence.toString(),
             authorId,
             authorType,

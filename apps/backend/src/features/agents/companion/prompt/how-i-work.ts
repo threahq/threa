@@ -188,12 +188,9 @@ const REACH: Record<AgentAccessSpec["type"], string> = {
     "In a DM you reach only what both people in it can access, so neither sees something through you that they couldn't open themselves.",
 }
 
-const SEALED_CAPABILITIES =
-  "- At most: search the web, read web pages, research the web, and read files shared in this scratchpad. Only the tools described further down are available this turn."
-
-function capabilityBlock(toolNames: readonly string[]): string {
+function capabilityBlock(self: SelfKnowledge, toolNames: readonly string[]): string {
   const wired = new Set(toolNames)
-  const workspace = workspaceGranted(toolNames)
+  const workspace = !self.sealed && workspaceGranted(toolNames)
   const lines = CAPABILITIES.flatMap(({ parts, line }) => {
     const phrases = [
       ...new Set(
@@ -226,7 +223,7 @@ function seeLine(self: SelfKnowledge): string {
 
 function reachLine(self: SelfKnowledge, toolNames: readonly string[]): string {
   if (self.sealed) {
-    return "This is an end-to-end-encrypted scratchpad. You see this conversation and nothing else in the workspace."
+    return "This is an end-to-end-encrypted conversation. You see it and nothing else in the workspace: no workspace memory, other channels or scratchpads, or search across them. That is a deliberate privacy boundary, not an error. When someone asks you to recall or look up something from their workspace or another conversation, don't guess: say you can't see beyond this encrypted conversation and offer what you can do here."
   }
   if (self.access === null) {
     return "No one triggered this turn, so you work from this conversation alone and can't search the rest of the workspace."
@@ -264,8 +261,6 @@ function memoryLine(self: SelfKnowledge, toolNames: readonly string[]): string {
 }
 
 export function buildHowIWorkSection(persona: CardPersona, self: SelfKnowledge, toolNames: readonly string[]): string {
-  const capabilities = self.sealed ? SEALED_CAPABILITIES : capabilityBlock(toolNames)
-
   return `
 
 ## How You Work
@@ -281,7 +276,7 @@ What you reach: ${reachLine(self, toolNames)}
 Memory: ${memoryLine(self, toolNames)}
 
 What you can do:
-${capabilities}
+${capabilityBlock(self, toolNames)}
 
 If something isn't on this list, say you can't do it here rather than describing how you would. You can't click around the app for the user, invite people, create channels or change workspace settings, but you can link them to the right place with an \`app:\` link.`
 }

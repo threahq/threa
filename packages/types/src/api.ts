@@ -42,7 +42,7 @@ import type {
   BoardView,
   ThreadSummary,
 } from "./domain"
-import type { UserPreferences } from "./preferences"
+import type { DateFormat, TimeFormat, UserPreferences } from "./preferences"
 import type { WorkspaceSettings } from "./workspace-settings"
 import type { FeatureFlagLayers } from "./feature-flags"
 import type { SidebarConfig } from "./sidebar"
@@ -400,6 +400,21 @@ export interface EnclaveSealedMessage {
 
 export type EnclaveSealedThreadOpening = EnclaveSealedMessage & { role: "user" | "assistant" }
 
+export interface EnclaveSealedStreamMessage extends EnclaveSealedMessage {
+  messageId: string
+  clientMessageId?: string
+  authorId: string
+  authorType: AuthorType
+  authorName: string
+  createdAt: string
+}
+
+export interface EnclaveMessageTemporal {
+  timezone: string
+  dateFormat: DateFormat
+  timeFormat: TimeFormat
+}
+
 export interface EnclaveSskWrap {
   keyGeneration: number
   wrapEnc: string
@@ -455,12 +470,14 @@ export interface EnclaveSessionAssignment {
   streamId: string
   callbackToken: string
   wraps: EnclaveSskWrap[]
-  history: (EnclaveSealedMessage & { role: "user" | "assistant"; sequence: string })[]
-  threadOpening?: EnclaveSealedThreadOpening
-  prompt: EnclaveSealedMessage
+  history: (EnclaveSealedStreamMessage & { sequence: string })[]
+  threadOpening?: EnclaveSealedStreamMessage
+  prompt: EnclaveSealedStreamMessage
+  temporal?: EnclaveMessageTemporal
   system: string
   systemVolatile?: string
   model: string
+  fallbackModels?: string[]
   temperature?: number
   maxTokens?: number
   reply: { keyGeneration: number; senderId: string }
@@ -507,6 +524,7 @@ export interface EnclaveSessionHeartbeatResponse {
 
 export interface EnclaveMidTurnMessage {
   messageId: string
+  clientMessageId?: string
   sequence: string
   authorId: string
   authorType: AuthorType

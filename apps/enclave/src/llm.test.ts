@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { EnclaveConfig } from "./config"
-import { createOpenRouterChat } from "./llm"
+import { createOpenRouterChat, OpenRouterRequestError } from "./llm"
 
 const SECRET_PROMPT = "my decrypted diary entry"
 
@@ -22,6 +22,6 @@ describe("createOpenRouterChat", () => {
       (err: unknown) => err
     )
 
-    expect(error).toEqual(new Error("OpenRouter request failed: 400"))
+    expect(error).toEqual(new OpenRouterRequestError(400))
   })
 })

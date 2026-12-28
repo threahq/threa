@@ -1,4 +1,7 @@
 import type { WebSearchEngineKeys } from "@threahq/agent-runtime/runtime"
+
+export const OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+
 export interface EnclaveConfig {
   port: number
   backendBaseUrl: string
@@ -42,7 +45,7 @@ export function loadEnclaveConfig(): EnclaveConfig {
     sourceCommitSha: process.env.GIT_SHA || "unknown",
     buildHash: process.env.BUILD_HASH || "unknown",
     openRouterApiKey: process.env.OPENROUTER_API_KEY!,
-    openRouterBaseUrl: (process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, ""),
+    openRouterBaseUrl: (process.env.OPENROUTER_BASE_URL || OPENROUTER_DEFAULT_BASE_URL).replace(/\/$/, ""),
     webSearchKeys: {
       exa: process.env.EXA_API_KEY || undefined,
       serper: process.env.SERPER_API_KEY || undefined,

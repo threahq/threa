@@ -35,6 +35,7 @@ bun run eval -- --config evals/companion-model-comparison.yaml -s persona-style
 | Suite                 | Description                         |
 | --------------------- | ----------------------------------- |
 | `companion`           | Full companion agent with tools     |
+| `companion-sealed`    | Companion cases via the enclave     |
 | `stream-naming`       | Stream name generation              |
 | `boundary-extraction` | Conversation boundary detection     |
 | `multimodal-vision`   | Vision/attachment understanding     |
@@ -117,6 +118,27 @@ single-run suite once masked every live failure mode these suites now encode).
 Use `--runs N` when tuning prompts or comparing models: each case reports a
 pass rate ("4/6"), run-level evaluators aggregate across all runs, and
 `--min-pass-rate` sets the threshold a case must clear for the exit code.
+
+## Sealed delivery: companion cases through the enclave
+
+`companion-sealed` runs the companion cases an encrypted scratchpad supports
+through the real encrypted path. Each case's messages are sealed under a test
+stream key with the frontend's AAD, wrapped to a test enclave key, claimed
+through `EnclaveClaimService`, and answered by `runEnclaveTurn` in-process. The
+replies are decrypted and graded by the unchanged companion evaluators, so a
+pass-rate gap against `companion` on the same cases measures the delivery path,
+not the grading.
+
+`sealedIneligibility` names why each other case is left out: channels, DMs and
+threads, workspace memory and prepared recall, sessions across turns, the guide
+tool, bot or persona authors, and pinned clocks. It is not in the default
+suite list, so a plain `bun run eval` never pays for it. A paired comparison
+runs both halves on the same cases:
+
+```bash
+bun run eval -- -s companion -c "$(bun -e 'import { companionSealedSuite as s } from "./evals/suites/companion/sealed-delivery"; console.log(s.cases.map((c) => c.id).join(","))')" --budget 5 --json plaintext.json
+bun run eval -- -s companion-sealed --budget 5 --json sealed.json
+```
 
 ## Model overrides are verified at runtime
 

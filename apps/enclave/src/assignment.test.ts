@@ -9,7 +9,15 @@ const BASE: EnclaveSessionAssignment = {
   streamId: "stream_x",
   wraps: [{ keyGeneration: 0, wrapEnc: "ZW5j", wrapCt: "Y3Q=" }],
   history: [],
-  prompt: { ciphertext: "Y3Q=", envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" } },
+  prompt: {
+    ciphertext: "Y3Q=",
+    envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" },
+    messageId: "msg_user",
+    authorId: "usr_owner",
+    authorType: "user",
+    authorName: "Owner",
+    createdAt: "2026-06-13T09:00:00.000Z",
+  },
   system: "You are Ariadne.",
   model: "anthropic/claude-sonnet-4.6",
   reply: { keyGeneration: 0, senderId: "persona_ariadne" },
@@ -37,11 +45,20 @@ describe("sessionAssignmentSchema", () => {
 
 describe("sessionAssignmentSchema field retention", () => {
   const sealed = { ciphertext: "Y3Q=", envelope: { v: 2, keyGeneration: 0, iv: "aXY=", aad: "YWFk" } }
+  const meta = {
+    messageId: "msg_user",
+    authorId: "usr_owner",
+    authorType: "user" as const,
+    authorName: "Owner",
+    createdAt: "2026-06-13T09:00:00.000Z",
+  }
   const FULL: Required<EnclaveSessionAssignment> = {
     ...BASE,
-    history: [{ ...sealed, role: "user", sequence: "41" }],
-    threadOpening: { ...sealed, role: "user" },
+    history: [{ ...sealed, ...meta, clientMessageId: "client_1", sequence: "41" }],
+    threadOpening: { ...sealed, ...meta },
+    temporal: { timezone: "Europe/Stockholm", dateFormat: "YYYY-MM-DD", timeFormat: "24h" },
     systemVolatile: "Today is Tuesday.",
+    fallbackModels: ["anthropic/claude-haiku-5.5"],
     temperature: 0.3,
     maxTokens: 1024,
     trigger: { messageId: "msg_1", authorName: "Ada", authorType: "user", createdAt: "2026-01-01T00:00:00.000Z" },
@@ -63,6 +80,12 @@ describe("sessionAssignmentSchema field retention", () => {
 
   it("should keep every declared assignment field when the backend ships all of them", () => {
     expect(sessionAssignmentSchema.parse(FULL)).toEqual(FULL)
+  })
+})
+
+describe("sessionAssignmentSchema fallback models", () => {
+  it("should default to no fallback models when an older backend omits them", () => {
+    expect(sessionAssignmentSchema.parse(BASE).fallbackModels).toEqual([])
   })
 })
 

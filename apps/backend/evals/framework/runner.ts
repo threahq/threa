@@ -1,6 +1,7 @@
 import { APICallError, NoObjectGeneratedError } from "ai"
 import { assertNoHeldConnection } from "@threahq/backend-common"
 import { createWebSearchEngines } from "@threahq/agent-runtime"
+import { OpenRouterRequestError } from "@threahq/enclave/src/llm"
 import type {
   EvalSuite,
   EvalContext,
@@ -10,7 +11,7 @@ import type {
   SuiteResult,
   RunnerOptions,
 } from "./types"
-import { createSpendGuard, createUsageAccumulator, type SpendGuard } from "./types"
+import { createSpendGuard, createUsageAccumulator, type ModelCallTracker, type SpendGuard } from "./types"
 import { setupEvalDatabase, setupEvalTemplate, type EvalDatabaseResult, type EvalTemplateResult } from "./database"
 import {
   createAI,
@@ -21,7 +22,6 @@ import {
   type GenerateObjectOptions,
   type GenerateTextOptions,
   type GenerateTextWithToolsOptions,
-  type UsageWithCost,
 } from "@threahq/agent-runtime"
 import type { UsageAccumulator } from "./types"
 import { createWorkspaceFixture, loadWorkspaceFixture, type WorkspaceFixture } from "../fixtures/workspace"
@@ -92,6 +92,7 @@ export function createEvalAI(): AI {
 
 export function isCreditRejection(error: unknown): boolean {
   if (APICallError.isInstance(error) && error.statusCode === 402) return true
+  if (error instanceof OpenRouterRequestError && error.status === 402) return true
   const parts = [
     error instanceof Error ? error.message : String(error),
     APICallError.isInstance(error) && typeof error.responseBody === "string" ? error.responseBody : "",
@@ -101,19 +102,15 @@ export function isCreditRejection(error: unknown): boolean {
   )
 }
 
-export function createUsageTrackingAI(
-  ai: AI,
+export function createModelCallTracker(
   accumulator: UsageAccumulator,
   credit?: { rejections: number },
   spend?: SpendGuard
-): AI {
-  const track = async <T extends { usage?: UsageWithCost }>(
-    model: string | undefined,
-    call: () => Promise<T>
-  ): Promise<T> => {
+): ModelCallTracker {
+  return async (model, call) => {
     spend?.signal.throwIfAborted()
     if (model) accumulator.recordModel(model)
-    let result: T
+    let result
     try {
       result = await call()
     } catch (error) {
@@ -129,6 +126,15 @@ export function createUsageTrackingAI(
     }
     return result
   }
+}
+
+export function createUsageTrackingAI(
+  ai: AI,
+  accumulator: UsageAccumulator,
+  credit?: { rejections: number },
+  spend?: SpendGuard
+): AI {
+  const track = createModelCallTracker(accumulator, credit, spend)
 
   return {
     ...ai,
@@ -256,6 +262,7 @@ async function runPermutation<TInput, TOutput, TExpected>(
   const credit = { rejections: 0 }
   const spend = options.spend ?? createSpendGuard()
   const trackingAI = createUsageTrackingAI(ai, usageAccumulator, credit, spend)
+  const trackModelCall = createModelCallTracker(usageAccumulator, credit, spend)
 
   const baseResolver = createStaticConfigResolver()
   const yamlResolver = createEvalConfigResolverFromYaml(baseResolver, options.componentOverrides)
@@ -277,6 +284,7 @@ async function runPermutation<TInput, TOutput, TExpected>(
     userId: fixture.userId,
     permutation,
     usage: usageAccumulator,
+    trackModelCall,
     signal: spend.signal,
     credentials: {
       webSearchEngines: createWebSearchEngines({

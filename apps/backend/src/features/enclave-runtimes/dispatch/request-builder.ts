@@ -1,22 +1,19 @@
-import type {
-  EnclaveNamingInstruction,
-  EnclaveSessionAssignment,
-  EnclaveStreamEnvelope,
-  ToolPrivacyPolicy,
-} from "@threahq/types"
 import {
-  toSealedHistory,
-  toSealedThreadOpening,
-  type E2eStream,
-  type E2eStreamActor,
-  type StreamE2eKeyWrap,
-} from "../../e2e-streams"
+  ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS,
+  type EnclaveMessageTemporal,
+  type EnclaveNamingInstruction,
+  type EnclaveSessionAssignment,
+  type EnclaveStreamEnvelope,
+  type ToolPrivacyPolicy,
+} from "@threahq/types"
+import { toEnclaveSealedMessage, type E2eStream, type E2eStreamActor, type StreamE2eKeyWrap } from "../../e2e-streams"
 import type { Message } from "../../messaging"
 
 export interface PersonaInvokeConfig {
   systemPrompt: string
   systemVolatilePrompt: string
   model: string
+  fallbackModels: string[]
   temperature: number | null
   maxTokens: number | null
 }
@@ -27,7 +24,8 @@ export interface BuildInvokeInputs {
   eikKeyId: string
   wraps: StreamE2eKeyWrap[]
   trigger: Message
-  triggerAuthorName?: string
+  authorNames: ReadonlyMap<string, string>
+  temporal?: EnclaveMessageTemporal
   priorMessages: Message[]
   threadOpening: Message | null
   persona: PersonaInvokeConfig
@@ -44,14 +42,15 @@ export interface BuildInvokeInputs {
 }
 
 export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): EnclaveSessionAssignment | null {
-  const { e2e, actors, eikKeyId, wraps, trigger, priorMessages, persona } = inputs
+  const { e2e, actors, eikKeyId, wraps, trigger, priorMessages, persona, authorNames } = inputs
 
   if (!actors.some((a) => a.kind === "enclave")) return null
-  if (!trigger.ciphertext || !trigger.envelope) return null
+  const prompt = toEnclaveSealedMessage(trigger, authorNames)
+  if (!prompt) return null
 
   const enclaveWraps = wraps.filter((w) => w.recipientKind === "enclave")
   const currentGen = e2e.currentKeyGeneration
-  const triggerGen = (trigger.envelope as EnclaveStreamEnvelope).keyGeneration
+  const triggerGen = prompt.envelope.keyGeneration
   const hasWrap = (generation: number) =>
     enclaveWraps.some((w) => w.recipientKeyId === eikKeyId && w.keyGeneration === generation)
 
@@ -61,7 +60,11 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     .filter((w) => w.recipientKeyId === eikKeyId)
     .map((w) => ({ keyGeneration: w.keyGeneration, wrapEnc: w.wrapEnc, wrapCt: w.wrapCt }))
 
-  const threadOpening = toSealedThreadOpening(inputs.threadOpening, inputs.replySenderId)
+  const threadOpening = inputs.threadOpening ? toEnclaveSealedMessage(inputs.threadOpening, authorNames) : undefined
+  const history = priorMessages.flatMap((message) => {
+    const sealed = toEnclaveSealedMessage(message, authorNames)
+    return sealed ? [{ ...sealed, sequence: message.sequence.toString() }] : []
+  })
 
   return {
     sessionId: inputs.sessionId,
@@ -69,17 +72,18 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     workspaceId: e2e.workspaceId,
     streamId: e2e.streamId,
     wraps: chosenWraps,
-    history: toSealedHistory(priorMessages, inputs.replySenderId),
+    history,
     ...(threadOpening && { threadOpening }),
-    prompt: {
-      ciphertext: trigger.ciphertext.toString("base64"),
-      envelope: trigger.envelope as EnclaveStreamEnvelope,
-    },
+    prompt,
+    ...(inputs.temporal ? { temporal: inputs.temporal } : {}),
     system: persona.systemPrompt,
     ...(persona.systemVolatilePrompt ? { systemVolatile: persona.systemVolatilePrompt } : {}),
     model: persona.model,
+    fallbackModels: persona.fallbackModels,
     ...(persona.temperature !== null ? { temperature: persona.temperature } : {}),
-    ...(persona.maxTokens !== null ? { maxTokens: persona.maxTokens } : {}),
+    ...(persona.maxTokens !== null
+      ? { maxTokens: Math.min(persona.maxTokens, ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS) }
+      : {}),
     ...(inputs.allowedToolCategories ? { allowedToolCategories: inputs.allowedToolCategories } : {}),
     ...(inputs.attachmentCiphertexts && inputs.attachmentCiphertexts.length > 0
       ? { attachmentCiphertexts: inputs.attachmentCiphertexts }
@@ -90,15 +94,11 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     ...(inputs.priorSummary ? { priorSummary: inputs.priorSummary } : {}),
     ...(inputs.summaryCursor !== undefined ? { summaryCursor: inputs.summaryCursor } : {}),
     reply: { keyGeneration: currentGen, senderId: inputs.replySenderId },
-    ...(inputs.triggerAuthorName
-      ? {
-          trigger: {
-            messageId: trigger.id,
-            authorName: inputs.triggerAuthorName,
-            authorType: trigger.authorType,
-            createdAt: trigger.createdAt.toISOString(),
-          },
-        }
-      : {}),
+    trigger: {
+      messageId: prompt.messageId,
+      authorName: prompt.authorName,
+      authorType: prompt.authorType,
+      createdAt: prompt.createdAt,
+    },
   }
 }

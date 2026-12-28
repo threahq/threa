@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
+import { createModelRegistry } from "@threahq/agent-runtime"
 import { AuthorTypes, type EnclaveStreamEnvelope } from "@threahq/types"
 import { addTestMember, setupIsolatedTestDatabase, withTransaction } from "./setup"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -10,7 +11,7 @@ import {
   E2eStreamsRepository,
   StreamE2eKeyWrapsRepository,
 } from "../../src/features/e2e-streams"
-import { AISpendGate } from "../../src/features/ai-usage"
+import { AISpendGate, WorkspaceAIResidencyPolicy } from "../../src/features/ai-usage"
 import { EnclaveClaimService, EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
 import { enclaveInvocationId, streamId, userId, workspaceId } from "../../src/lib/id"
 
@@ -135,6 +136,11 @@ describe("an enclave turn in an encrypted thread", () => {
       storage: { getObject: async () => Buffer.alloc(0) } as never,
       userPreferencesService: { getPreferences: async () => ({}) } as never,
       spendGate: new AISpendGate({ pool }),
+      modelPlacement: {
+        modelRegistry: createModelRegistry(),
+        aiResidency: new WorkspaceAIResidencyPolicy({ pool }),
+        loadModelEntitlements: async () => ({ premiumModels: false, lockedModels: false }),
+      },
     })
     return service.claimTurn(keyId)
   }
@@ -147,9 +153,20 @@ describe("an enclave turn in an encrypted thread", () => {
       threadOpening: {
         ciphertext: Buffer.from("sealed opening").toString("base64"),
         envelope: envelope(),
-        role: "user",
+        messageId: expect.stringMatching(/^msg_/),
+        authorId: expect.stringMatching(/^usr_/),
+        authorType: "user",
       },
       prompt: { ciphertext: Buffer.from("sealed first reply").toString("base64") },
     })
+  })
+
+  test("should build the thread section when the trigger is a thread reply", async () => {
+    const assignment = await claimFirstThreadReply()
+
+    expect(assignment?.systemVolatile).toContain(
+      "## Context\n\nYou are in a thread. This is a focused thread branching from a parent conversation."
+    )
+    expect(assignment?.systemVolatile).not.toContain("You are in a personal scratchpad")
   })
 })

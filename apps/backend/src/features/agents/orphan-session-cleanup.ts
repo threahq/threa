@@ -1,6 +1,6 @@
 import { AgentSessionStatuses } from "@threahq/types"
 import type { Pool } from "pg"
-import type { AISpendDenialReason } from "@threahq/types"
+import type { AgentSessionFailureKind, AISpendDenialReason } from "@threahq/types"
 import type { Server } from "socket.io"
 import type { Querier } from "../../db"
 import { AgentSessionRepository } from "./session-repository"
@@ -25,7 +25,7 @@ export async function failSessionWithLifecycleInTransaction(
   stream: Awaited<ReturnType<typeof StreamRepository.findById>>,
   error: string,
   onFailed?: (tx: Querier) => Promise<void>,
-  options: { spendDenial?: AISpendDenialReason } = {}
+  options: { spendDenial?: AISpendDenialReason; failureKind?: AgentSessionFailureKind } = {}
 ): Promise<boolean> {
   const { id: sessionId, workspaceId, streamId, personaId } = session
   const failed = await AgentSessionRepository.updateStatus(tx, workspaceId, sessionId, AgentSessionStatuses.FAILED, {
@@ -49,6 +49,7 @@ export async function failSessionWithLifecycleInTransaction(
         traceId: sessionId,
         failedAt: new Date().toISOString(),
         ...(options.spendDenial && { spendDenial: options.spendDenial }),
+        ...(options.failureKind && { failureKind: options.failureKind }),
       },
       actorId: personaId,
       actorType: "persona",

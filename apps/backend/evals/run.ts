@@ -5,6 +5,7 @@ import { runSuites, runFromConfigFile } from "./framework/runner"
 import { rescoreReport } from "./framework/rescore"
 import { createSpendGuard, type RunnerOptions } from "./framework/types"
 import { companionSuite } from "./suites/companion/suite"
+import { companionSealedSuite } from "./suites/companion/sealed-delivery"
 import { streamNamingSuite } from "./suites/stream-naming/suite"
 import { boundaryExtractionSuite } from "./suites/boundary-extraction/suite"
 import { multimodalVisionSuite } from "./suites/multimodal-vision/suite"
@@ -41,7 +42,13 @@ const defaultSuites = [
   memoLiveCaptureSuite,
 ]
 
-const allSuites = [...defaultSuites, groupMemBenchSuite, groupMemBenchNoMemorySuite, groupMemBenchRecallSuite]
+const allSuites = [
+  ...defaultSuites,
+  companionSealedSuite,
+  groupMemBenchSuite,
+  groupMemBenchNoMemorySuite,
+  groupMemBenchRecallSuite,
+]
 
 function printHelp(): void {
   const suiteNames = allSuites.map((s) => s.name).join(", ")

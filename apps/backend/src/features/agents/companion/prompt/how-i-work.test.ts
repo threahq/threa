@@ -49,13 +49,17 @@ describe("buildHowIWorkSection", () => {
     expect(card).not.toContain("summaries of your earlier sessions")
   })
 
-  test("should defer to the enclave's tools, drop escalation and mention no memos when sealed", () => {
-    const card = buildHowIWorkSection(ariadne, { sealed: true }, [])
+  test("should list the enclave's tools, drop escalation and mention no memos when sealed", () => {
+    const card = buildHowIWorkSection(ariadne, { sealed: true }, [
+      AgentToolNames.READ_URL,
+      AgentToolNames.READ_ATTACHMENT,
+    ])
 
     expect(capabilities(card)).toEqual([
-      "At most: search the web, read web pages, research the web, and read files shared in this scratchpad. Only the tools described further down are available this turn.",
+      "Read web pages.",
+      "Read shared files (documents, PDFs, spreadsheets and images).",
     ])
-    expect(card).toContain("end-to-end-encrypted scratchpad")
+    expect(card).toContain("end-to-end-encrypted conversation")
     expect(card).toContain(
       "What you see: the messages in this conversation and the files people share in it, nothing more. You don't watch"
     )

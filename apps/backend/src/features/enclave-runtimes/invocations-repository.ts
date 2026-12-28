@@ -283,24 +283,47 @@ export const EnclaveInvocationsRepository = {
     `)
   },
 
-  async parkExhausted(
-    db: Querier,
-    params: { maxAttempts: number; pendingMaxAgeMs: number }
-  ): Promise<EnclaveInvocation[]> {
+  async parkExhausted(db: Querier, params: { maxAttempts: number }): Promise<EnclaveInvocation[]> {
     const result = await db.query<EnclaveInvocationRow>(sql`
       -- threa:cross-workspace enclave_invocations -- poll-cadence sweep across workspaces
       UPDATE enclave_invocations
       SET status = 'parked',
-          error_message = COALESCE(error_message, CASE
-            WHEN status = 'claimed' THEN 'Claim attempts exhausted without completion'
-            ELSE 'No live enclave key could serve this stream in time'
-          END),
+          error_message = COALESCE(error_message, 'Claim attempts exhausted without completion'),
           updated_at = NOW()
-      WHERE (status = 'claimed' AND claim_expires_at < NOW() AND attempts >= ${params.maxAttempts})
-         OR (status = 'pending' AND created_at < NOW() - (${params.pendingMaxAgeMs} || ' milliseconds')::interval)
+      WHERE status = 'claimed' AND claim_expires_at < NOW() AND attempts >= ${params.maxAttempts}
       RETURNING *
     `)
     return result.rows.map(mapRow)
+  },
+
+  async findStalePending(
+    db: Querier,
+    params: { pendingMaxAgeMs: number }
+  ): Promise<Array<{ id: string; workspaceId: string }>> {
+    const result = await db.query<{ id: string; workspace_id: string }>(sql`
+      -- threa:cross-workspace enclave_invocations -- poll-cadence sweep across workspaces
+      SELECT id, workspace_id FROM enclave_invocations
+      WHERE status = 'pending' AND created_at < NOW() - (${params.pendingMaxAgeMs} || ' milliseconds')::interval
+      ORDER BY created_at ASC, id ASC
+    `)
+    return result.rows.map((row) => ({ id: row.id, workspaceId: row.workspace_id }))
+  },
+
+  async parkStalePending(
+    db: Querier,
+    workspaceId: string,
+    params: { id: string; pendingMaxAgeMs: number; errorMessage: string }
+  ): Promise<EnclaveInvocation | null> {
+    const result = await db.query<EnclaveInvocationRow>(sql`
+      UPDATE enclave_invocations
+      SET status = 'parked', error_message = ${params.errorMessage}, updated_at = NOW()
+      WHERE workspace_id = ${workspaceId}
+        AND id = ${params.id}
+        AND status = 'pending'
+        AND created_at < NOW() - (${params.pendingMaxAgeMs} || ' milliseconds')::interval
+      RETURNING *
+    `)
+    return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
   async findUnservablePending(

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Pool } from "pg"
-import type { SpendGate } from "@threahq/agent-runtime"
+import { createModelRegistry, type SpendGate } from "@threahq/agent-runtime"
 import * as db from "../../db"
 import * as agents from "../agents"
-import { AgentSessionRepository, ConversationSummaryRepository, hashCallbackToken } from "../agents"
+import { AgentSessionRepository, ConversationSummaryRepository, PersonaRepository, hashCallbackToken } from "../agents"
 import { StreamRepository, StreamEventRepository, StreamPoliciesRepository } from "../streams"
 import * as streamsModule from "../streams"
 import { OutboxRepository } from "../../lib/outbox"
@@ -30,12 +30,14 @@ import {
   AgentSessionStatuses,
 } from "@threahq/types"
 import {
+  ENCLAVE_NO_PLACEABLE_MODEL_ERROR,
   EnclaveClaimService,
   enqueueEnclaveInvocation,
   MAX_INLINE_ATTACHMENT_COUNT,
   REWRAP_WEBPUSH_GRACE_MS,
   REWRAP_WEBPUSH_REEMIT_MS,
   STALE_RUNNING_HEARTBEAT_MS,
+  type EnclaveModelPlacementDeps,
 } from "./claim-service"
 import { ENCLAVE_CLAIM_LONG_POLL_MAX_MS } from "./handlers"
 import { ENCLAVE_INVOCATION_CHANNEL } from "./claim-nudge"
@@ -87,6 +89,8 @@ const TRIGGER = {
   envelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" },
 } as unknown as Message
 
+const ARIADNE = { ...agents.getBuiltInAgentConfig(agents.ARIADNE_AGENT_ID)!, ownerUserId: null } as never
+
 afterEach(() => mock.restore())
 
 const FAKE_STORAGE = { getObject: async () => Buffer.from("") } as unknown as StorageProvider
@@ -101,6 +105,7 @@ function arrangeClaim(invocation: EnclaveInvocation = INVOCATION) {
   const failClaimed = spyOn(EnclaveInvocationsRepository, "failClaimed").mockResolvedValue(undefined)
   const attachSession = spyOn(EnclaveInvocationsRepository, "attachSession").mockResolvedValue(undefined)
   spyOn(EnclaveInvocationsRepository, "parkExhausted").mockResolvedValue([])
+  spyOn(EnclaveInvocationsRepository, "findStalePending").mockResolvedValue([])
   spyOn(E2eStreamsRepository, "getByStreamId").mockResolvedValue(E2E)
   spyOn(E2eStreamActorsRepository, "listForStream").mockResolvedValue([ENCLAVE_ACTOR])
   spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue(null)
@@ -114,6 +119,7 @@ function arrangeClaim(invocation: EnclaveInvocation = INVOCATION) {
   spyOn(StreamPoliciesRepository, "getToolPolicy").mockResolvedValue(null)
   spyOn(streamsModule, "assertStreamWritable").mockResolvedValue({} as never)
   spyOn(UserRepository, "findByIds").mockResolvedValue([{ name: "Kris" }] as never)
+  spyOn(PersonaRepository, "findById").mockResolvedValue(ARIADNE)
   spyOn(agents, "buildEnclaveSystemPrompt").mockResolvedValue({ stable: "You are Ariadne.", volatile: "" })
 
   const tx = { __tx: true } as never
@@ -126,12 +132,19 @@ const argsAfterDb = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.ma
 
 const ALLOW_ALL: SpendGate = { admit: async () => ({ allowed: true }) }
 
+const UNPINNED_PLACEMENT: EnclaveModelPlacementDeps = {
+  modelRegistry: createModelRegistry(),
+  aiResidency: { isPinned: async () => false },
+  loadModelEntitlements: async () => ({ premiumModels: false, lockedModels: false }),
+}
+
 function service() {
   return new EnclaveClaimService({
     pool,
     storage: FAKE_STORAGE,
     userPreferencesService: FAKE_PREFERENCES,
     spendGate: ALLOW_ALL,
+    modelPlacement: UNPINNED_PLACEMENT,
   })
 }
 
@@ -213,12 +226,130 @@ describe("EnclaveClaimService.claimTurn", () => {
     expect(insertSession.mock.calls[0]![1]).toMatchObject({ streamId: "stream_1" })
   })
 
+  it("should use the workspace's persona override when one exists", async () => {
+    arrangeClaim()
+    const findPersona = spyOn(PersonaRepository, "findById").mockResolvedValue({
+      ...agents.getBuiltInAgentConfig(agents.ARIADNE_AGENT_ID)!,
+      model: "openai/gpt-6-luna",
+      tonePrompt: "Answer like a lighthouse keeper.",
+    } as never)
+    const buildPrompt = spyOn(agents, "buildEnclaveSystemPrompt").mockResolvedValue({ stable: "S", volatile: "" })
+    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
+      id: "session_1",
+      createdAt: new Date(),
+    } as never)
+    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
+    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
+
+    const assignment = await service().claimTurn("eik_live")
+
+    expect(findPersona).toHaveBeenCalledWith(pool, "ws_1", agents.ARIADNE_AGENT_ID)
+    expect(assignment!.model).toBe("openai/gpt-6-luna")
+    expect(buildPrompt.mock.calls[0]![0].persona).toMatchObject({
+      id: agents.ARIADNE_AGENT_ID,
+      model: "openai/gpt-6-luna",
+      tonePrompt: "Answer like a lighthouse keeper.",
+    })
+  })
+
+  describe("model placement", () => {
+    const SONNET = "anthropic/claude-sonnet-4.6"
+    const claimWith = async (model: string, modelPlacement: EnclaveModelPlacementDeps) => {
+      arrangeClaim()
+      spyOn(PersonaRepository, "findById").mockResolvedValue({ ...(ARIADNE as object), model } as never)
+      spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
+        id: "session_1",
+        createdAt: new Date(),
+      } as never)
+      spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
+      spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
+      const assignment = await new EnclaveClaimService({
+        pool,
+        storage: FAKE_STORAGE,
+        userPreferencesService: FAKE_PREFERENCES,
+        spendGate: ALLOW_ALL,
+        modelPlacement,
+      }).claimTurn("eik_live")
+      return { model: assignment!.model, fallbackModels: assignment!.fallbackModels }
+    }
+
+    it("should send the fallback models in order when the assignment is built", async () => {
+      expect(await claimWith(SONNET, UNPINNED_PLACEMENT)).toEqual({
+        model: SONNET,
+        fallbackModels: ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna"],
+      })
+    })
+
+    it("should never place a single-region model when the workspace is residency-pinned", async () => {
+      const registry = createModelRegistry()
+      const placement = (pinned: boolean): EnclaveModelPlacementDeps => ({
+        ...UNPINNED_PLACEMENT,
+        modelRegistry: { ...registry, isSingleRegion: (model) => model === SONNET },
+        aiResidency: { isPinned: async () => pinned },
+      })
+      expect({
+        pinned: await claimWith(SONNET, placement(true)),
+        unpinned: await claimWith(SONNET, placement(false)),
+      }).toEqual({
+        pinned: { model: "anthropic/claude-haiku-5.5", fallbackModels: ["openai/gpt-6-luna"] },
+        unpinned: { model: SONNET, fallbackModels: ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna"] },
+      })
+    })
+
+    it("should switch to a model OpenRouter serves when the persona's model has no OpenRouter route", async () => {
+      expect(await claimWith("subq/subq-savant-1.5", UNPINNED_PLACEMENT)).toEqual({
+        model: "anthropic/claude-haiku-5.5",
+        fallbackModels: ["openai/gpt-6-luna"],
+      })
+    })
+
+    it("should hold back a premium model until the workspace opts in", async () => {
+      const PREMIUM = "anthropic/claude-opus-5.6"
+      expect({
+        off: await claimWith(PREMIUM, UNPINNED_PLACEMENT),
+        on: await claimWith(PREMIUM, {
+          ...UNPINNED_PLACEMENT,
+          loadModelEntitlements: async () => ({ premiumModels: true, lockedModels: false }),
+        }),
+      }).toEqual({
+        off: { model: "anthropic/claude-haiku-5.5", fallbackModels: ["openai/gpt-6-luna"] },
+        on: { model: PREMIUM, fallbackModels: ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna"] },
+      })
+    })
+  })
+
+  it("should build the prompt from the thread, not its root, when the trigger is a thread reply", async () => {
+    arrangeClaim({ ...INVOCATION, rootStreamId: "stream_root" })
+    spyOn(StreamRepository, "findById").mockImplementation((async (_p: unknown, _workspaceId: string, id: string) =>
+      id === "stream_1"
+        ? { id: "stream_1", workspaceId: "ws_1", type: "thread", rootStreamId: "stream_root" }
+        : { id: "stream_root", workspaceId: "ws_1", rootStreamId: null }) as never)
+    spyOn(E2eStreamsRepository, "getByStreamId").mockResolvedValue({ ...E2E, streamId: "stream_root" })
+    const buildPrompt = spyOn(agents, "buildEnclaveSystemPrompt").mockResolvedValue({ stable: "S", volatile: "" })
+    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
+      id: "session_1",
+      createdAt: new Date(),
+    } as never)
+    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
+    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
+
+    await service().claimTurn("eik_live")
+
+    expect(buildPrompt.mock.calls[0]![0]).toMatchObject({
+      stream: { id: "stream_1", type: "thread" },
+      invokingUserId: "usr_kris",
+      toolPolicy: null,
+    })
+  })
+
   it("ships attachment ciphertext for the trigger AND recent history, trigger first", async () => {
     arrangeClaim()
     spyOn(MessageRepository, "findSurrounding").mockResolvedValue([
       {
         id: "msg_history",
+        authorId: "usr_kris",
         authorType: "user",
+        createdAt: new Date("2026-06-02T09:20:00.000Z"),
         sequence: 1n,
         ciphertext: Buffer.from("cipher:earlier"),
         envelope: { v: 2, keyGeneration: 1, iv: "aXY=", aad: "YWFk" },
@@ -244,6 +375,7 @@ describe("EnclaveClaimService.claimTurn", () => {
       storage: { getObject } as unknown as StorageProvider,
       userPreferencesService: FAKE_PREFERENCES,
       spendGate: ALLOW_ALL,
+      modelPlacement: UNPINNED_PLACEMENT,
     })
     const assignment = await svc.claimTurn("eik_live")
 
@@ -367,6 +499,7 @@ describe("EnclaveClaimService invocation writes carry the claimed row's workspac
       storage: FAKE_STORAGE,
       userPreferencesService: FAKE_PREFERENCES,
       spendGate: { admit: async () => ({ allowed: false, reason: "user_disabled" }) },
+      modelPlacement: UNPINNED_PLACEMENT,
     })
 
     expect(await denying.claimTurn("eik_live")).toBeNull()
@@ -374,6 +507,40 @@ describe("EnclaveClaimService invocation writes carry the claimed row's workspac
     const deniedSessionId = (failSession.mock.calls[0]![1] as { id: string }).id
     expect(argsAfterDb(attachSession)).toEqual([[{ workspaceId: "ws_1", id: "einv_1", sessionId: deniedSessionId }]])
     expect(argsAfterDb(failClaimed)).toEqual(failedClaim("AI_SPEND_DENIED:user_disabled"))
+  })
+
+  it("should fail the turn visibly when residency pinning blocks every model in the chain", async () => {
+    const { attachSession, failClaimed } = arrangeClaim()
+    stubSessionInsert("session_unplaceable")
+    const failSession = spyOn(agents, "failSessionWithLifecycleInTransaction").mockImplementation((async (
+      tx: never,
+      _session: unknown,
+      _stream: unknown,
+      _error: string,
+      onFailed?: (tx: never) => Promise<void>
+    ) => {
+      await onFailed?.(tx)
+      return true
+    }) as never)
+    const registry = createModelRegistry()
+    const unplaceable = new EnclaveClaimService({
+      pool,
+      storage: FAKE_STORAGE,
+      userPreferencesService: FAKE_PREFERENCES,
+      spendGate: ALLOW_ALL,
+      modelPlacement: {
+        ...UNPINNED_PLACEMENT,
+        modelRegistry: { ...registry, isSingleRegion: () => true },
+        aiResidency: { isPinned: async () => true },
+      },
+    })
+
+    expect(await unplaceable.claimTurn("eik_live")).toBeNull()
+
+    const failedSessionId = (failSession.mock.calls[0]![1] as { id: string }).id
+    expect(failSession.mock.calls[0]![3]).toBe(ENCLAVE_NO_PLACEABLE_MODEL_ERROR)
+    expect(argsAfterDb(attachSession)).toEqual([[{ workspaceId: "ws_1", id: "einv_1", sessionId: failedSessionId }]])
+    expect(argsAfterDb(failClaimed)).toEqual(failedClaim("NO_PLACEABLE_MODEL"))
   })
 })
 
@@ -411,6 +578,7 @@ describe("enqueueEnclaveInvocation wake-up nudge", () => {
 describe("EnclaveClaimService re-wrap nudge sweep", () => {
   function arrangeNudge(createdAt: Date) {
     spyOn(EnclaveInvocationsRepository, "parkExhausted").mockResolvedValue([])
+    spyOn(EnclaveInvocationsRepository, "findStalePending").mockResolvedValue([])
     spyOn(EnclaveInvocationsRepository, "findNextClaimable").mockResolvedValue(null)
     spyOn(EnclaveInvocationsRepository, "findUnservablePending").mockResolvedValue([
       { id: "einv_stuck", workspaceId: "ws_1", rootStreamId: "stream_root", ownerUserId: "usr_owner", createdAt },

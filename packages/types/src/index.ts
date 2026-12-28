@@ -235,6 +235,9 @@ export {
   AGENT_SESSION_STATUSES,
   type AgentSessionStatus,
   AgentSessionStatuses,
+  AGENT_SESSION_FAILURE_KINDS,
+  type AgentSessionFailureKind,
+  AgentSessionFailureKinds,
   PDF_PAGE_CLASSIFICATIONS,
   type PdfPageClassification,
   PdfPageClassifications,
@@ -630,6 +633,8 @@ export type {
   EnclaveStreamEnvelope,
   EnclaveSealedMessage,
   EnclaveSealedThreadOpening,
+  EnclaveSealedStreamMessage,
+  EnclaveMessageTemporal,
   EnclaveSskWrap,
   SealedReply,
   SealedComplete,
@@ -858,6 +863,7 @@ export {
 } from "./enclave-naming"
 
 export {
+  ENCLAVE_ASSIGNMENT_MAX_COMPLETION_TOKENS,
   ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
   ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
   ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
@@ -1600,3 +1606,5 @@ export {
   type IngestOpResult,
   type IngestRejectionCode,
 } from "./ingest"
+
+export { formatTime, formatDate, getDateKey } from "./temporal-format"

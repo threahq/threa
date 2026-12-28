@@ -1,5 +1,10 @@
-import { StreamTypes } from "@threahq/types"
+import { E2E_PLACEHOLDER_CONTENT_MARKDOWN, StreamTypes } from "@threahq/types"
 import type { StreamContext } from "../../context-builder"
+
+function readableAnchorContent(content: string | undefined): string | null {
+  const trimmed = content?.trim()
+  return trimmed && trimmed !== E2E_PLACEHOLDER_CONTENT_MARKDOWN ? trimmed : null
+}
 
 export function buildScratchpadPrompt(context: StreamContext, workspaceResearchEnabled: boolean): string {
   let section = "\n\n## Context\n\n"
@@ -60,24 +65,27 @@ export function buildThreadPrompt(context: StreamContext): string {
     section += `\n\nThread description: ${context.streamInfo.description}`
   }
 
-  if (context.threadContext && context.threadContext.path.length > 1) {
+  const path = context.threadContext?.path ?? []
+  const pathKnown = path.some((entry) => entry.displayName || readableAnchorContent(entry.anchorMessage?.content))
+  if (context.threadContext && path.length > 1 && pathKnown) {
     section += `\n\nThread hierarchy (${context.threadContext.depth} levels deep):\n`
 
-    for (let i = 0; i < context.threadContext.path.length; i++) {
-      const entry = context.threadContext.path[i]
+    for (let i = 0; i < path.length; i++) {
+      const entry = path[i]
       const indent = "  ".repeat(i)
       const name = entry.displayName ?? "Untitled"
 
       if (i === 0) {
         section += `${indent}[Root] ${name}\n`
-      } else if (i === context.threadContext.path.length - 1) {
+      } else if (i === path.length - 1) {
         section += `${indent}[Current] ${name}\n`
       } else {
         section += `${indent}└─ ${name}\n`
       }
 
-      if (entry.anchorMessage) {
-        section += `${indent}   Spawned from: "${entry.anchorMessage.content}" (by ${entry.anchorMessage.authorName})\n`
+      const anchorContent = readableAnchorContent(entry.anchorMessage?.content)
+      if (entry.anchorMessage && anchorContent) {
+        section += `${indent}   Spawned from: "${anchorContent}" (by ${entry.anchorMessage.authorName})\n`
       }
     }
   }

@@ -13,7 +13,7 @@ import {
   StreamE2eKeyWrapsRepository,
 } from "../../src/features/e2e-streams"
 import { AgentSessionRepository, ARIADNE_AGENT_ID, hashCallbackToken } from "../../src/features/agents"
-import { AICostService, AIBudgetRepository, AISpendGate } from "../../src/features/ai-usage"
+import { AICostService, AIBudgetRepository, AISpendGate, WorkspaceAIResidencyPolicy } from "../../src/features/ai-usage"
 import { VoiceTranscriptionService } from "../../src/features/voice-transcription"
 import { UserPreferencesService } from "../../src/features/user-preferences"
 import { EnclaveClaimService, EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
@@ -175,6 +175,11 @@ describe("AI spend limits at the voice and enclave egress points", () => {
       storage: { getObject: async () => Buffer.alloc(0) } as never,
       userPreferencesService: { getPreferences: async () => ({}) } as never,
       spendGate,
+      modelPlacement: {
+        modelRegistry: createModelRegistry(),
+        aiResidency: new WorkspaceAIResidencyPolicy({ pool }),
+        loadModelEntitlements: async () => ({ premiumModels: false, lockedModels: false }),
+      },
     })
 
     expect(await service.claimTurn(keyId)).toBeNull()

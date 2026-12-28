@@ -6,9 +6,16 @@ import {
   TitleSources,
   type EnclaveSessionAssignment,
   type EnclaveStreamEnvelope,
+  AgentSessionFailureKinds,
   AgentSessionStatuses,
 } from "@threahq/types"
-import { AISpendDeniedError, TURN_DIGEST_INJECT_COUNT, type SpendGate } from "@threahq/agent-runtime"
+import {
+  AISpendDeniedError,
+  TURN_DIGEST_INJECT_COUNT,
+  parseModelId,
+  type ModelRegistry,
+  type SpendGate,
+} from "@threahq/agent-runtime"
 import { sessionId as newSessionId, eventId, enclaveInvocationId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 import { withTransaction, type Querier } from "../../db"
@@ -33,10 +40,14 @@ import {
   DEFAULT_CONTEXT_WINDOW_CHARS,
   ARIADNE_AGENT_ID,
   buildEnclaveSystemPrompt,
-  getBuiltInAgentConfig,
+  PersonaRepository,
   failSessionWithLifecycleInTransaction,
   hashCallbackToken,
   isE2eCapablePersona,
+  loadModelPlacement,
+  resolveActorNames,
+  resolveModelChain,
+  type ModelPlacementDeps,
 } from "../agents"
 import { buildEnclaveSessionAssignment } from "./dispatch/request-builder"
 import { ENCLAVE_RUNTIME_STALENESS_MS } from "./service"
@@ -56,11 +67,21 @@ export const MAX_INLINE_ATTACHMENT_COUNT = 64
 
 const MAX_NO_OP_CLAIMS_PER_POLL = 20
 
+export const ENCLAVE_NO_PLACEABLE_MODEL_ERROR =
+  "Ariadne can't answer in this encrypted chat right now: none of the models it can use is available to this workspace."
+
 export const STALE_RUNNING_HEARTBEAT_MS = 60_000
 
 export const REWRAP_WEBPUSH_REEMIT_MS = 10 * 60 * 1000
 
 export const REWRAP_WEBPUSH_GRACE_MS = 2 * 60 * 1000
+
+export const ENCLAVE_RECONNECT_TIMEOUT_ERROR =
+  "Ariadne couldn't reconnect to this encrypted chat in time. Open Threa while unlocked so Ariadne can pick it up, then ask again."
+
+export const ENCLAVE_PENDING_TIMEOUT_ERROR = "Ariadne couldn't pick up this encrypted chat in time. Please ask again."
+
+const ENCLAVE_PENDING_PARK_REASON = "No live enclave key could serve this stream in time"
 
 type BuildOutcome = { kind: "assignment"; assignment: EnclaveSessionAssignment } | { kind: "no_op" } | { kind: "defer" }
 
@@ -69,7 +90,14 @@ export interface EnclaveClaimServiceDeps {
   storage: StorageProvider
   userPreferencesService: UserPreferencesService
   spendGate: SpendGate
+  modelPlacement: EnclaveModelPlacementDeps
 }
+
+export type EnclaveModelPlacementDeps = Omit<ModelPlacementDeps, "routesFor" | "modelRegistry"> & {
+  modelRegistry: ModelPlacementDeps["modelRegistry"] & Pick<ModelRegistry, "getRoutes">
+}
+
+const ENCLAVE_MODEL_PROVIDER = "openrouter"
 
 export const ENCLAVE_AGENT_FUNCTION_ID = "enclave-agent-loop"
 
@@ -78,18 +106,43 @@ export class EnclaveClaimService {
   private readonly storage: StorageProvider
   private readonly userPreferencesService: UserPreferencesService
   private readonly spendGate: SpendGate
+  private readonly modelPlacement: EnclaveModelPlacementDeps
 
   constructor(deps: EnclaveClaimServiceDeps) {
     this.pool = deps.pool
     this.storage = deps.storage
     this.userPreferencesService = deps.userPreferencesService
     this.spendGate = deps.spendGate
+    this.modelPlacement = deps.modelPlacement
+  }
+
+  private async placeModels(
+    workspaceId: string,
+    persona: { model: string; escalationModel: string | null }
+  ): Promise<{ model: string; fallbackModels: string[] } | null> {
+    const { modelRegistry } = this.modelPlacement
+    const placement = await loadModelPlacement(
+      {
+        ...this.modelPlacement,
+        routesFor: (model) =>
+          modelRegistry
+            .getRoutes(model)
+            .filter((route) => route.provider === ENCLAVE_MODEL_PROVIDER)
+            .map((route) => route.route),
+      },
+      workspaceId
+    )
+    const [model, ...fallbackModels] = resolveModelChain(persona, {
+      ...placement,
+      purpose: { kind: "catch_up" },
+      supersededSession: null,
+    }).map((route) => parseModelId(route).modelId)
+    return model ? { model, fallbackModels } : null
   }
 
   async claimTurn(keyId: string): Promise<EnclaveSessionAssignment | null> {
     const parked = await EnclaveInvocationsRepository.parkExhausted(this.pool, {
       maxAttempts: ENCLAVE_CLAIM_MAX_ATTEMPTS,
-      pendingMaxAgeMs: ENCLAVE_PENDING_PARK_AFTER_MS,
     })
     for (const row of parked) {
       logger.error(
@@ -97,6 +150,7 @@ export class EnclaveClaimService {
         "Enclave invocation parked (dead-lettered)"
       )
     }
+    await this.parkStalePending()
 
     await this.nudgeUnservableOwners()
 
@@ -209,6 +263,95 @@ export class EnclaveClaimService {
     }
   }
 
+  private async parkStalePending(): Promise<void> {
+    const stale = await EnclaveInvocationsRepository.findStalePending(this.pool, {
+      pendingMaxAgeMs: ENCLAVE_PENDING_PARK_AFTER_MS,
+    })
+    if (stale.length === 0) return
+    const rewrapWouldServe = new Set(
+      (
+        await EnclaveInvocationsRepository.findUnservablePending(this.pool, {
+          stalenessMs: ENCLAVE_RUNTIME_STALENESS_MS,
+        })
+      ).map((row) => row.id)
+    )
+    for (const row of stale) {
+      try {
+        const parked = await withTransaction(this.pool, (tx) =>
+          this.parkWithFailedTurn(tx, row, rewrapWouldServe.has(row.id))
+        )
+        if (parked) {
+          logger.error(
+            { invocationId: parked.id, workspaceId: parked.workspaceId, streamId: parked.streamId },
+            "Enclave invocation parked: no live enclave key could serve this stream in time"
+          )
+        }
+      } catch (err) {
+        logger.error({ err, invocationId: row.id, workspaceId: row.workspaceId }, "Enclave park failed")
+      }
+    }
+  }
+
+  private async parkWithFailedTurn(
+    tx: PoolClient,
+    row: { id: string; workspaceId: string },
+    rewrapWouldServe: boolean
+  ): Promise<EnclaveInvocation | null> {
+    const parked = await EnclaveInvocationsRepository.parkStalePending(tx, row.workspaceId, {
+      id: row.id,
+      pendingMaxAgeMs: ENCLAVE_PENDING_PARK_AFTER_MS,
+      errorMessage: ENCLAVE_PENDING_PARK_REASON,
+    })
+    if (!parked) return null
+
+    const { workspaceId, streamId, messageId: triggerMessageId } = parked
+    const stream = await StreamRepository.findById(tx, workspaceId, streamId)
+    const trigger = await MessageRepository.findById(tx, workspaceId, triggerMessageId)
+    const persona = await PersonaRepository.findById(tx, workspaceId, ARIADNE_AGENT_ID)
+    if (!stream || !trigger || !persona) {
+      logger.warn(
+        { invocationId: parked.id, streamFound: !!stream, triggerFound: !!trigger, personaFound: !!persona },
+        "Enclave invocation parked without a failed turn"
+      )
+      return parked
+    }
+
+    const failedSessionId = newSessionId()
+    const created = await AgentSessionRepository.insertRunningOrSkip(tx, {
+      id: failedSessionId,
+      workspaceId,
+      streamId,
+      personaId: ARIADNE_AGENT_ID,
+      triggerMessageId,
+      initialSequence: 0n,
+    })
+    if (!created) {
+      logger.warn(
+        { invocationId: parked.id, reason: "session_exists" },
+        "Enclave invocation parked without a failed turn"
+      )
+      return parked
+    }
+
+    await this.insertStartedEvent(tx, {
+      workspaceId,
+      stream,
+      sessionId: failedSessionId,
+      personaName: persona.name,
+      triggerMessageId,
+      startedAt: created.createdAt,
+    })
+    await failSessionWithLifecycleInTransaction(
+      tx,
+      { id: failedSessionId, workspaceId, streamId, personaId: ARIADNE_AGENT_ID },
+      stream,
+      rewrapWouldServe ? ENCLAVE_RECONNECT_TIMEOUT_ERROR : ENCLAVE_PENDING_TIMEOUT_ERROR,
+      undefined,
+      rewrapWouldServe ? { failureKind: AgentSessionFailureKinds.ENCLAVE_RECONNECT_TIMEOUT } : undefined
+    )
+    return parked
+  }
+
   private async emitRewrapNudge(row: UnservablePendingInvocation, now: number): Promise<void> {
     const { workspaceId, rootStreamId, ownerUserId } = row
 
@@ -271,8 +414,8 @@ export class EnclaveClaimService {
     }
 
     if (!isE2eCapablePersona(ARIADNE_AGENT_ID)) return completeAsNoOp("persona not e2e-capable")
-    const persona = getBuiltInAgentConfig(ARIADNE_AGENT_ID)
-    if (!persona) return completeAsNoOp("persona config missing")
+    const persona = await PersonaRepository.findById(pool, workspaceId, ARIADNE_AGENT_ID)
+    if (!persona || persona.status !== "active") return completeAsNoOp("persona not found or inactive")
 
     const trigger = await MessageRepository.findById(pool, workspaceId, triggerId)
     if (!trigger || !trigger.ciphertext) return completeAsNoOp("trigger message gone or not E2E")
@@ -312,15 +455,16 @@ export class EnclaveClaimService {
       return true
     }
 
-    const admission = { workspaceId, userId: trigger.authorId, functionId: ENCLAVE_AGENT_FUNCTION_ID }
-    const decision = await this.spendGate.admit(admission)
-    if (!decision.allowed) {
-      const denial = new AISpendDeniedError(admission, decision.reason)
-      const outcome = await withTransaction(pool, async (tx) => {
+    const failTurnVisibly = (params: {
+      error: string
+      claimError: string
+      options?: Parameters<typeof failSessionWithLifecycleInTransaction>[5]
+    }) =>
+      withTransaction(pool, async (tx) => {
         if (!(await ensureTriggerWritable(tx))) return "refused" as const
-        const deniedSessionId = newSessionId()
+        const failedSessionId = newSessionId()
         const created = await AgentSessionRepository.insertRunningOrSkip(tx, {
-          id: deniedSessionId,
+          id: failedSessionId,
           workspaceId,
           streamId,
           personaId: ARIADNE_AGENT_ID,
@@ -332,32 +476,58 @@ export class EnclaveClaimService {
         await EnclaveInvocationsRepository.attachSession(tx, {
           workspaceId,
           id: invocation.id,
-          sessionId: deniedSessionId,
+          sessionId: failedSessionId,
         })
         await this.insertStartedEvent(tx, {
           workspaceId,
           stream: triggerStream,
-          sessionId: deniedSessionId,
+          sessionId: failedSessionId,
           personaName: persona.name,
           triggerMessageId: triggerId,
           startedAt: created.createdAt,
         })
         await failSessionWithLifecycleInTransaction(
           tx,
-          { id: deniedSessionId, workspaceId, streamId, personaId: ARIADNE_AGENT_ID },
+          { id: failedSessionId, workspaceId, streamId, personaId: ARIADNE_AGENT_ID },
           triggerStream,
-          denial.message,
+          params.error,
           (failTx) =>
             EnclaveInvocationsRepository.failClaimed(failTx, {
               workspaceId,
               id: invocation.id,
               keyId,
               claimToken,
-              errorMessage: `AI_SPEND_DENIED:${decision.reason}`,
+              errorMessage: params.claimError,
             }),
-          { spendDenial: decision.reason }
+          params.options
         )
         return "failed" as const
+      })
+
+    const models = await this.placeModels(workspaceId, persona)
+    if (!models) {
+      const outcome = await failTurnVisibly({
+        error: ENCLAVE_NO_PLACEABLE_MODEL_ERROR,
+        claimError: "NO_PLACEABLE_MODEL",
+      })
+      if (outcome === "busy") return completeAsNoOp("another session is running for this stream")
+      if (outcome === "failed") {
+        logger.warn(
+          { invocationId: invocation.id, workspaceId, streamId, model: persona.model },
+          "Enclave turn failed: no placeable model"
+        )
+      }
+      return { kind: "no_op" }
+    }
+
+    const admission = { workspaceId, userId: trigger.authorId, functionId: ENCLAVE_AGENT_FUNCTION_ID }
+    const decision = await this.spendGate.admit(admission)
+    if (!decision.allowed) {
+      const denial = new AISpendDeniedError(admission, decision.reason)
+      const outcome = await failTurnVisibly({
+        error: denial.message,
+        claimError: `AI_SPEND_DENIED:${decision.reason}`,
+        options: { spendDenial: decision.reason },
       })
       if (outcome === "busy") return completeAsNoOp("another session is running for this stream")
       if (outcome === "failed") {
@@ -376,26 +546,28 @@ export class EnclaveClaimService {
       return { kind: "no_op" }
     }
 
-    const [wraps, window, rootStream, preferences, authors, allowedToolCategories] = await Promise.all([
+    const [wraps, window, preferences, authors, allowedToolCategories] = await Promise.all([
       StreamE2eKeyWrapsRepository.listForStream(pool, workspaceId, e2eStreamId),
       MessageWindows.around(pool, triggerStream, triggerId, CONTEXT_WINDOW_CANDIDATE_CEILING, 0),
-      triggerStream.rootStreamId
-        ? StreamRepository.findById(pool, workspaceId, triggerStream.rootStreamId)
-        : Promise.resolve(triggerStream),
       this.userPreferencesService.getPreferences(workspaceId, trigger.authorId),
       UserRepository.findByIds(pool, workspaceId, [trigger.authorId]),
       StreamPoliciesRepository.getToolPolicy(pool, workspaceId, triggerStream),
     ])
-    if (!rootStream) return completeAsNoOp("root stream gone")
     const { opening: threadOpening, messages: surrounding } = window
-    const triggerAuthorName = authors[0]?.name
+    const authorNames = await resolveActorNames(pool, workspaceId, [
+      trigger.authorId,
+      ...surrounding.map((m) => m.authorId),
+      ...(threadOpening ? [threadOpening.authorId] : []),
+    ])
 
     const systemPrompt = await buildEnclaveSystemPrompt({
       pool,
-      stream: rootStream,
+      stream: triggerStream,
+      invokingUserId: trigger.authorId,
       preferences,
       deviceTimezone: authors[0]?.timezone ?? undefined,
       persona,
+      toolPolicy: allowedToolCategories,
     })
 
     const attachmentCiphertextIds = [
@@ -438,13 +610,15 @@ export class EnclaveClaimService {
       eikKeyId: keyId,
       wraps,
       trigger,
-      triggerAuthorName,
+      authorNames,
+      ...(systemPrompt.temporal ? { temporal: systemPrompt.temporal } : {}),
       priorMessages: surrounding.filter((m) => m.id !== triggerId),
       threadOpening,
       persona: {
         systemPrompt: systemPrompt.stable,
         systemVolatilePrompt: systemPrompt.volatile,
-        model: persona.model,
+        model: models.model,
+        fallbackModels: models.fallbackModels,
         temperature: persona.temperature,
         maxTokens: persona.maxTokens,
       },
