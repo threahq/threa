@@ -94,7 +94,7 @@ export const sessionAssignmentSchema = z
       .optional(),
     naming: EnclaveNamingInstructionSchema.optional(),
     recentDigests: z
-      .array(sealedMessageSchema.extend({ completedAt: z.string().min(1) }))
+      .array(sealedMessageSchema.extend({ completedAt: z.string().min(1), stepId: z.string().min(1).optional() }))
       .max(MAX_RECENT_DIGESTS)
       .optional(),
     maxChars: z.number().int().min(1).max(MAX_WINDOW_CHARS).optional(),

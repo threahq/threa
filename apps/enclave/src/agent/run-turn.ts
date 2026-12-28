@@ -10,6 +10,7 @@ import {
   buildWrapAad,
   bytesToBase64,
   decryptAttachmentBytes,
+  isAadFor,
   isMessageAadFor,
   openMessageAsString,
   parseSealedPayload,
@@ -195,6 +196,17 @@ export async function runEnclaveTurn(
   for (const item of request.recentDigests ?? []) {
     const digestSsk = sskByGeneration.get(item.envelope.keyGeneration)
     if (!digestSsk) continue
+    const sealedForStep =
+      item.stepId !== undefined &&
+      isMessageAadFor(item.envelope.aad, {
+        streamId: request.streamId,
+        messageIds: [item.stepId],
+        senderId: request.reply.senderId,
+      })
+    if (!sealedForStep) {
+      logger.warn({ sessionId: request.sessionId }, "Turn digest's seal does not match its step; dropped")
+      continue
+    }
     try {
       const raw = await openMessageAsString({
         key: digestSsk,
@@ -212,21 +224,29 @@ export async function runEnclaveTurn(
   const summaryCursor = request.summaryCursor ? BigInt(request.summaryCursor) : null
   let priorSummaryText: string | null = null
   let priorSummaryUnreadable = false
-  if (request.priorSummary) {
-    const summarySsk = sskByGeneration.get(request.priorSummary.envelope.keyGeneration)
-    if (summarySsk) {
+  const sealedSummary = request.priorSummary
+  if (sealedSummary) {
+    const summarySsk = sskByGeneration.get(sealedSummary.envelope.keyGeneration)
+    const expectedAad = buildSummaryAad({
+      streamId: request.streamId,
+      keyGeneration: sealedSummary.envelope.keyGeneration,
+    })
+    if (!isAadFor(sealedSummary.envelope.aad, expectedAad)) {
+      logger.warn({ sessionId: request.sessionId }, "Prior summary's seal does not match this stream; dropped")
+      priorSummaryUnreadable = true
+    } else if (!summarySsk) {
+      priorSummaryUnreadable = true
+    } else {
       try {
         priorSummaryText = await openMessageAsString({
           key: summarySsk,
-          envelope: request.priorSummary.envelope,
-          ciphertext: base64ToBytes(request.priorSummary.ciphertext),
+          envelope: sealedSummary.envelope,
+          ciphertext: base64ToBytes(sealedSummary.ciphertext),
         })
       } catch {
         priorSummaryText = null
         priorSummaryUnreadable = true
       }
-    } else {
-      priorSummaryUnreadable = true
     }
   }
   const memoryBlock = formatConversationMemoryForPrompt(priorSummaryText)

@@ -595,6 +595,7 @@ export class EnclaveClaimService {
         ciphertext: row.step.contentCiphertext!,
         envelope: row.step.contentEnvelope as EnclaveStreamEnvelope,
         completedAt: (row.step.completedAt ?? row.sessionCreatedAt).toISOString(),
+        stepId: row.step.id,
       }))
 
     const priorSummary = summaryRow?.sealed

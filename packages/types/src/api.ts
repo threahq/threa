@@ -485,7 +485,7 @@ export interface EnclaveSessionAssignment {
   allowedToolCategories?: ToolPrivacyCategory[]
   attachmentCiphertexts?: { attachmentId: string; ciphertext: string }[]
   naming?: import("./enclave-naming").EnclaveNamingInstruction
-  recentDigests?: (EnclaveSealedMessage & { completedAt: string })[]
+  recentDigests?: (EnclaveSealedMessage & { completedAt: string; stepId?: string })[]
   maxChars?: number
   priorSummary?: EnclaveSealedMessage
   summaryCursor?: string

@@ -35,7 +35,7 @@ export interface BuildInvokeInputs {
   allowedToolCategories: ToolPrivacyPolicy
   attachmentCiphertexts?: { attachmentId: string; ciphertext: string }[]
   naming?: EnclaveNamingInstruction
-  recentDigests?: { ciphertext: string; envelope: EnclaveStreamEnvelope; completedAt: string }[]
+  recentDigests?: { ciphertext: string; envelope: EnclaveStreamEnvelope; completedAt: string; stepId: string }[]
   maxChars?: number
   priorSummary?: { ciphertext: string; envelope: EnclaveStreamEnvelope }
   summaryCursor?: string

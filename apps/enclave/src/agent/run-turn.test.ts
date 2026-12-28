@@ -94,14 +94,41 @@ async function sealUnder(
   }
 }
 
-async function sealSummaryUnder(ssk: Uint8Array, text: string, keyGeneration = GEN) {
+async function sealSummaryUnder(ssk: Uint8Array, text: string, keyGeneration = GEN, streamId = STREAM_ID) {
   const sealed = await sealMessage({
     key: ssk,
     keyGeneration,
     payload: text,
-    aad: buildSummaryAad({ streamId: STREAM_ID, keyGeneration }),
+    aad: buildSummaryAad({ streamId, keyGeneration }),
   })
   return { ciphertext: bytesToBase64(sealed.ciphertext), envelope: sealed.envelope }
+}
+
+async function sealDigestUnder(ssk: Uint8Array, findings: string, sealedForStepId: string, senderId: string) {
+  const sealed = await sealMessage({
+    key: ssk,
+    keyGeneration: GEN,
+    payload: JSON.stringify({ findings, toolsCalled: ["read_url"] }),
+    aad: buildMessageAad({ streamId: STREAM_ID, messageId: sealedForStepId, senderId }),
+  })
+  return {
+    ciphertext: bytesToBase64(sealed.ciphertext),
+    envelope: sealed.envelope,
+    completedAt: "2026-06-13T08:00:00.000Z",
+  }
+}
+
+async function systemPromptWith(over: (ssk: Uint8Array) => Promise<Partial<EnclaveSessionAssignment>>) {
+  const keyPair = await createEnclaveKeyPair()
+  const ssk = generateStreamKey()
+  const wrap = await wrapSskToEnclave(keyPair, ssk)
+  const prompt = await sealUnder(ssk, "What did we find?", "msg_user", "usr_owner")
+  const chat = stubChat(textReply("Here it is."))
+  await runEnclaveTurn(
+    { keyPair, rawChat: chat.fn, ...collector() },
+    baseRequest({ wraps: [wrap], prompt, ...(await over(ssk)) })
+  )
+  return systemText(chat.seen[0])
 }
 
 function stubChat(responses: RawChatResult | RawChatResult[]): { fn: RawChatFn; seen: RawChatRequest[] } {
@@ -572,6 +599,65 @@ describe("runEnclaveTurn", () => {
     )
 
     expect(summarized).toBe(false)
+  })
+
+  describe("when the backend ships prior memory", () => {
+    it("should show a prior summary when its seal belongs to this stream", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        priorSummary: await sealSummaryUnder(ssk, "The tide table lives in the blue binder."),
+      }))
+      expect(system).toContain("The tide table lives in the blue binder.")
+    })
+
+    it("should ignore a prior summary whose seal belongs to another stream", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        priorSummary: await sealSummaryUnder(ssk, "The tide table lives in the blue binder.", GEN, "stream_other"),
+      }))
+      expect(system).not.toContain("blue binder")
+    })
+
+    it("should show a turn digest when its seal names its step and the persona", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        recentDigests: [
+          {
+            ...(await sealDigestUnder(ssk, "Low tide is at 06:12.", "step_digest", "persona_ariadne")),
+            stepId: "step_digest",
+          },
+        ],
+      }))
+      expect(system).toContain("Low tide is at 06:12.")
+    })
+
+    it("should ignore a turn digest whose seal names another step", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        recentDigests: [
+          {
+            ...(await sealDigestUnder(ssk, "Low tide is at 06:12.", "step_other", "persona_ariadne")),
+            stepId: "step_digest",
+          },
+        ],
+      }))
+      expect(system).not.toContain("Low tide")
+    })
+
+    it("should ignore a turn digest whose seal names another sender", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        recentDigests: [
+          {
+            ...(await sealDigestUnder(ssk, "Low tide is at 06:12.", "step_digest", "usr_owner")),
+            stepId: "step_digest",
+          },
+        ],
+      }))
+      expect(system).not.toContain("Low tide")
+    })
+
+    it("should ignore a turn digest when the backend does not say which step sealed it", async () => {
+      const system = await systemPromptWith(async (ssk) => ({
+        recentDigests: [await sealDigestUnder(ssk, "Low tide is at 06:12.", "step_digest", "persona_ariadne")],
+      }))
+      expect(system).not.toContain("Low tide")
+    })
   })
 
   it("should tell web_search the current time when the enclave offers it", async () => {
