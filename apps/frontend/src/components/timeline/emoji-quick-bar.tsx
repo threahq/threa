@@ -2,6 +2,7 @@ import { SmilePlus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { EmojiEntry } from "@threahq/types"
 import { EmojiGlyph } from "@/components/workspace-emoji"
+import { reactedByMeClass } from "./reaction-styles"
 
 interface EmojiQuickBarProps {
   activeEmojis: EmojiEntry[]
@@ -34,7 +35,7 @@ export function EmojiQuickBar({
     <button
       key={entry.shortcode}
       type="button"
-      className={cn(btnClass, "bg-primary/10 ring-1 ring-primary/30 active:bg-primary/20")}
+      className={cn(btnClass, reactedByMeClass, "active:bg-primary/20")}
       title={`:${entry.shortcode}:`}
       onClick={() => onReact(entry.shortcode)}
     >
@@ -46,7 +47,7 @@ export function EmojiQuickBar({
     <button
       key={entry.shortcode}
       type="button"
-      className={cn(btnClass, "ring-1 ring-border hover:bg-muted active:bg-muted/80")}
+      className={cn(btnClass, "hover:bg-muted active:bg-muted/80")}
       title={`:${entry.shortcode}:`}
       onClick={() => onReact(entry.shortcode)}
     >
@@ -59,7 +60,7 @@ export function EmojiQuickBar({
       type="button"
       className={cn(
         btnClass,
-        "bg-primary/10 ring-1 ring-primary/30 active:bg-primary/20 text-xs font-semibold text-primary/80 tabular-nums"
+        "hover:bg-muted active:bg-muted/80 text-xs font-medium text-muted-foreground tabular-nums"
       )}
       aria-label={`${overflowCount} more reactions`}
       onClick={onOpenFullPicker}
