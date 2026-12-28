@@ -47,7 +47,7 @@ export function EmojiQuickBar({
     <button
       key={entry.shortcode}
       type="button"
-      className={cn(btnClass, "ring-1 ring-inset ring-border hover:bg-muted active:bg-muted/80")}
+      className={cn(btnClass, "hover:bg-muted active:bg-muted/80")}
       title={`:${entry.shortcode}:`}
       onClick={() => onReact(entry.shortcode)}
     >
@@ -60,8 +60,7 @@ export function EmojiQuickBar({
       type="button"
       className={cn(
         btnClass,
-        reactedByMeClass,
-        "active:bg-primary/20 text-xs font-semibold text-primary/80 tabular-nums"
+        "hover:bg-muted active:bg-muted/80 text-xs font-medium text-muted-foreground tabular-nums"
       )}
       aria-label={`${overflowCount} more reactions`}
       onClick={onOpenFullPicker}

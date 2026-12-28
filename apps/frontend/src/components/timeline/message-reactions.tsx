@@ -249,7 +249,12 @@ export const ReactionPill = forwardRef<
         </span>
         {hasReacted && onToggle && <X className="reveal-actions-hover-only absolute inset-0 h-4 w-4 text-primary/70" />}
       </span>
-      <span className="text-xs leading-none tabular-nums text-muted-foreground">
+      <span
+        className={cn(
+          "text-xs leading-none tabular-nums",
+          hasReacted ? "font-medium text-primary" : "text-muted-foreground"
+        )}
+      >
         <RollingNumber value={userIds.length} />
       </span>
     </button>
