@@ -23,6 +23,7 @@ export const scrollPositioningEffectAllowlist = {
   "apps/frontend/src/hooks/use-board-card-reveal-anchor.ts": 1,
   "apps/frontend/src/hooks/use-scroll-behavior.ts": 2,
   "apps/frontend/src/hooks/use-scroll-to-element.ts": 1,
+  "apps/frontend/src/hooks/use-scroll-to-row.ts": 1,
   "apps/frontend/src/hooks/use-timeline-scroll.ts": 3,
   "apps/frontend/src/hooks/use-visual-viewport.ts": 1,
 }
