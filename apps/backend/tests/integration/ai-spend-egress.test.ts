@@ -16,9 +16,21 @@ import { AgentSessionRepository, ARIADNE_AGENT_ID, hashCallbackToken } from "../
 import { AICostService, AIBudgetRepository, AISpendGate, WorkspaceAIResidencyPolicy } from "../../src/features/ai-usage"
 import { VoiceTranscriptionService } from "../../src/features/voice-transcription"
 import { UserPreferencesService } from "../../src/features/user-preferences"
-import { EnclaveClaimService, EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
+import {
+  EnclaveClaimService,
+  EnclaveInvocationsRepository,
+  EnclaveRuntimesRepository,
+} from "../../src/features/enclave-runtimes"
 import { createEnclaveSessionHandlers } from "../../src/features/enclave-runtimes/session-handlers"
-import { aiBudgetId, enclaveInvocationId, sessionId, streamId, userId, workspaceId } from "../../src/lib/id"
+import {
+  aiBudgetId,
+  enclaveInvocationId,
+  enclaveRuntimeId,
+  sessionId,
+  streamId,
+  userId,
+  workspaceId,
+} from "../../src/lib/id"
 
 describe("AI spend limits at the voice and enclave egress points", () => {
   let pool: Pool
@@ -149,6 +161,12 @@ describe("AI spend limits at the voice and enclave egress points", () => {
     const { workspace, memberId } = await seedWorkspace({ aiDisabled: true })
     const { target, trigger } = await seedSealedTrigger(workspace, memberId)
     const keyId = `eik_${crypto.randomUUID()}`
+    await EnclaveRuntimesRepository.registerKey(pool, {
+      id: enclaveRuntimeId(),
+      instanceId: `inst_${keyId}`,
+      keyId,
+      publicKey: new Uint8Array(32),
+    })
     await StreamE2eKeyWrapsRepository.insertMany(pool, [
       {
         workspaceId: workspace,

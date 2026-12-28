@@ -175,9 +175,15 @@ export const EnclaveInvocationsRepository = {
     params: { invocationId: string; keyId: string; claimToken: string; claimTtlSeconds: number; maxAttempts: number }
   ): Promise<EnclaveInvocation | null> {
     const result = await db.query<EnclaveInvocationRow>(sql`
-      WITH candidate AS (
+      WITH live_key AS (
+        SELECT 1 FROM enclave_runtimes
+        WHERE key_id = ${params.keyId} AND revoked_at IS NULL
+        FOR SHARE
+      ),
+      candidate AS (
         SELECT i.id FROM enclave_invocations i
         WHERE i.workspace_id = ${workspaceId}
+          AND EXISTS (SELECT 1 FROM live_key)
           AND (i.status = 'pending' OR (i.status = 'claimed' AND i.claim_expires_at < NOW()))
           AND i.id = ${params.invocationId}
           AND i.attempts < ${params.maxAttempts}
