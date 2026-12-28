@@ -380,6 +380,7 @@ type LandingDecisionTable = {
   [K in StreamLanding["kind"]]: NonEmpty<LandingCase<Extract<StreamLanding, { kind: K }>>>
 } & {
   wait: NonEmpty<LandingCase<"wait">>
+  "load-anchor": NonEmpty<LandingCase<"load-anchor">>
 }
 
 const LANDING_BASE: LandingArgs = {
@@ -391,6 +392,7 @@ const LANDING_BASE: LandingArgs = {
   isPushNavigation: false,
   anchor: { targetId: "msg_9", offsetPx: -12 },
   anchorInWindow: true,
+  anchorLoad: "idle",
   unreadOpenPosition: "marker",
   readStateResolved: true,
   dividerEventId: "event_5",
@@ -404,6 +406,11 @@ const LANDING_CASES = {
     { name: "a deep link owns the landing outright", args: { hasDeepLink: true }, expected: { kind: "deep-link" } },
     { name: "jump mode owns the landing outright", args: { isJumpMode: true }, expected: { kind: "deep-link" } },
     {
+      name: "a jump that superseded the anchor load owns the landing",
+      args: { isJumpMode: true, anchorInWindow: false, anchorLoad: "failed" },
+      expected: { kind: "deep-link" },
+    },
+    {
       name: "a deep link owns the landing even mid-load",
       args: { hasDeepLink: true, isLoading: true, hasItems: false },
       expected: { kind: "deep-link" },
@@ -413,6 +420,11 @@ const LANDING_CASES = {
     {
       name: "a user gesture owns the landing, so nothing moves a position the user chose",
       args: { userInteractedAt: 42 },
+      expected: { kind: "owned" },
+    },
+    {
+      name: "a user gesture during the anchor load owns the landing",
+      args: { userInteractedAt: 42, anchorInWindow: false, anchorLoad: "loading" },
       expected: { kind: "owned" },
     },
   ],
@@ -427,6 +439,23 @@ const LANDING_CASES = {
       args: { unreadOpenPosition: null },
       expected: RESTORE_LANDING,
     },
+    {
+      name: "the window loaded around a far-back anchor lands on the anchor, not as a deep link",
+      args: { isJumpMode: true, anchorLoad: "loading" },
+      expected: RESTORE_LANDING,
+    },
+  ],
+  "load-anchor": [
+    {
+      name: "an anchor outside the window is loaded before anything lands, even with unreads waiting",
+      args: { anchorInWindow: false },
+      expected: "load-anchor",
+    },
+    {
+      name: "nothing lands elsewhere while the anchor loads",
+      args: { anchorInWindow: false, anchorLoad: "loading", unreadOpenPosition: "latest" },
+      expected: "load-anchor",
+    },
   ],
   marker: [
     {
@@ -435,16 +464,16 @@ const LANDING_CASES = {
       expected: MARKER_LANDING,
     },
     {
-      name: "a stale anchor (row not in the window) falls through to the marker instead of racing it",
-      args: { anchorInWindow: false },
+      name: "an anchor that could not be loaded falls through to the marker instead of racing it",
+      args: { anchorInWindow: false, anchorLoad: "failed" },
       expected: MARKER_LANDING,
     },
     { name: "no anchor with unreads lands on the marker", args: { anchor: null }, expected: MARKER_LANDING },
   ],
   tail: [
     {
-      name: "a stale anchor with the latest preference falls through to the tail",
-      args: { anchorInWindow: false, unreadOpenPosition: "latest" },
+      name: "an anchor that could not be loaded falls through to the tail with the latest preference",
+      args: { anchorInWindow: false, anchorLoad: "failed", unreadOpenPosition: "latest" },
       expected: { kind: "tail" },
     },
     {

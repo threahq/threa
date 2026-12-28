@@ -170,6 +170,7 @@ import { QuoteReplyProvider } from "./quote-reply-context"
 import { ConversationReplyProvider } from "./conversation-reply-context"
 import { SlotsProvider } from "@/components/slots/context"
 import { HostArchivedProvider } from "./host-archived-context"
+import { useAnchorLoad, type AnchorLoadStatus } from "@/hooks/use-anchor-load"
 import { useStreamSlots } from "@/hooks/use-stream-slots"
 import { usePaneCovered } from "@/components/panes"
 import { TextSelectionQuote } from "./text-selection-quote"
@@ -459,15 +460,19 @@ export function resolveStreamLanding(args: {
   isPushNavigation: boolean
   anchor: { targetId: string; offsetPx: number } | null
   anchorInWindow: boolean
+  anchorLoad: AnchorLoadStatus
   unreadOpenPosition: UnreadOpenPosition | null
   readStateResolved: boolean
   dividerEventId: string | undefined
-}): "wait" | StreamLanding {
-  if (args.hasDeepLink || args.isJumpMode) return { kind: "deep-link" }
+}): "wait" | "load-anchor" | StreamLanding {
+  if (args.hasDeepLink || (args.isJumpMode && args.anchorLoad !== "loading")) return { kind: "deep-link" }
   if (args.userInteractedAt > 0) return { kind: "owned" }
   if (args.isLoading || !args.hasItems) return "wait"
-  if (!args.isPushNavigation && args.anchor !== null && args.anchorInWindow) {
-    return { kind: "restore", targetId: args.anchor.targetId, offsetPx: args.anchor.offsetPx }
+  if (!args.isPushNavigation && args.anchor !== null) {
+    if (args.anchorInWindow) {
+      return { kind: "restore", targetId: args.anchor.targetId, offsetPx: args.anchor.offsetPx }
+    }
+    if (args.anchorLoad !== "failed") return "load-anchor"
   }
   if (args.unreadOpenPosition === null) return "wait"
   if (args.unreadOpenPosition === "marker") {
@@ -1310,6 +1315,7 @@ export function StreamContent({
   }
 
   const landingPendingRef = useRef(true)
+  const landingTargetMissingRef = useRef(false)
 
   const programmaticScrollAtRef = useRef(0)
   const sweepOriginRef = useRef<string | null>(null)
@@ -1340,6 +1346,7 @@ export function StreamContent({
     isJumpMode,
     userInteractedAtRef,
     landingPendingRef,
+    landingTargetMissingRef,
     programmaticScrollAtRef,
     onDetachedResizeRef: detachedResizeRef,
     onUserInteractRef: userInteractRef,
@@ -1877,6 +1884,14 @@ export function StreamContent({
     landingPendingRef.current = true
     detachedHoldRef.current = null
   }
+  const { anchorLoad, startAnchorLoad, endAnchorLoad, giveUpAnchorLoad } = useAnchorLoad({
+    opening: landingRef.current,
+    jumpToEvent,
+    exitJumpMode,
+    cancelPendingJump,
+    currentJumpGeneration,
+  })
+  landingTargetMissingRef.current = anchorLoad === "loading"
 
   const applyDetachedHold = useCallback(() => {
     const hold = detachedHoldRef.current
@@ -1911,15 +1926,21 @@ export function StreamContent({
         !isLoading &&
         visibleItems.length > 0 &&
         findTimelineTargetIndex(visibleItems, anchor.targetId) >= 0,
+      anchorLoad,
       unreadOpenPosition,
       readStateResolved: frontierSequence !== undefined,
       dividerEventId,
     })
     if (landing === "wait") return
+    if (landing === "load-anchor") {
+      if (anchor) startAnchorLoad(anchor.targetId)
+      return
+    }
     const positional = landing.kind === "restore" || landing.kind === "marker"
     if (useVirtualized && positional && !virtualScrollerEl) return
     landingRef.current.decided = true
     landingPendingRef.current = false
+    endAnchorLoad()
     if (landing.kind === "deep-link" || landing.kind === "owned" || landing.kind === "tail") {
       releaseDeferredReveal()
       return
@@ -1972,6 +1993,9 @@ export function StreamContent({
     isJumpMode,
     skipInitialScroll,
     visibleItems,
+    anchorLoad,
+    startAnchorLoad,
+    endAnchorLoad,
     unreadOpenPosition,
     frontierSequence,
     dividerEventId,
@@ -1992,6 +2016,7 @@ export function StreamContent({
     let timer = 0
     const snapshot = () => {
       timer = 0
+      if (landingPendingRef.current && userInteractedAtRef.current === 0) return
       if (isFollowingTailRef.current) {
         clearTimelineAnchor(workspaceId, streamId)
         detachedHoldRef.current = null
@@ -2147,7 +2172,10 @@ export function StreamContent({
   const scrollToRow = useScrollToRow(listRef, rowKeys)
   const readNavigationMark = useStableCallback(() => `${currentJumpGeneration()}:${searchNavVersionRef.current}`)
   const panelNavigation = useOwnedNavigationCancel(currentJumpGeneration, abandonPendingNavigation)
-  userInteractRef.current = panelNavigation.cancel
+  userInteractRef.current = () => {
+    panelNavigation.cancel()
+    giveUpAnchorLoad()
+  }
   const stripGoToDay = useStableCallback((day: string) => panelNavigation.own(() => jumpToDay(localDayDate(day))))
   const stripGoToEnd = useStableCallback(handleJumpToLatest)
   const jumpToConversationMessage = useStableCallback((messageId: string) =>
@@ -2690,8 +2718,19 @@ const TimelineMessageList = memo(function TimelineMessageList({
 
   const olderFetchCooldownRef = useRef(0)
   const newerFetchCooldownRef = useRef(0)
-  const olderFetchRecheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const edgeRecheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const FETCH_COOLDOWN_MS = 500
+
+  const recheckEdgesIn = useCallback(
+    (delayMs: number) => {
+      if (edgeRecheckTimerRef.current !== null) return
+      edgeRecheckTimerRef.current = setTimeout(() => {
+        edgeRecheckTimerRef.current = null
+        edgePaginationRef.current()
+      }, delayMs)
+    },
+    [edgePaginationRef]
+  )
 
   const handleStartReached = useCallback(() => {
     const followingLiveTail = isFollowingTailRef.current
@@ -2700,29 +2739,27 @@ const TimelineMessageList = memo(function TimelineMessageList({
     if (!shouldPrefetchOlderHistory({ followingLiveTail, scrollerScrollable, hasOlderEvents, isFetchingOlder })) return
     const now = performance.now()
     if (now < olderFetchCooldownRef.current) {
-      if (olderFetchRecheckTimerRef.current === null) {
-        olderFetchRecheckTimerRef.current = setTimeout(() => {
-          olderFetchRecheckTimerRef.current = null
-          edgePaginationRef.current()
-        }, olderFetchCooldownRef.current - now)
-      }
+      recheckEdgesIn(olderFetchCooldownRef.current - now)
       return
     }
     const started = fetchOlderEvents()
     if (started !== false) {
       olderFetchCooldownRef.current = now + FETCH_COOLDOWN_MS
     }
-  }, [hasOlderEvents, isFetchingOlder, fetchOlderEvents, isFollowingTailRef, scrollerRef])
+  }, [hasOlderEvents, isFetchingOlder, fetchOlderEvents, isFollowingTailRef, scrollerRef, recheckEdgesIn])
 
   const handleEndReached = useCallback(() => {
     if (!hasNewerEvents || isFetchingNewer) return
     const now = performance.now()
-    if (now < newerFetchCooldownRef.current) return
+    if (now < newerFetchCooldownRef.current) {
+      recheckEdgesIn(newerFetchCooldownRef.current - now)
+      return
+    }
     const started = fetchNewerEvents()
     if (started !== false) {
       newerFetchCooldownRef.current = now + FETCH_COOLDOWN_MS
     }
-  }, [hasNewerEvents, isFetchingNewer, fetchNewerEvents])
+  }, [hasNewerEvents, isFetchingNewer, fetchNewerEvents, recheckEdgesIn])
 
   const updateDatePill = useCallback(() => {
     const list = listRef.current
@@ -2780,8 +2817,8 @@ const TimelineMessageList = memo(function TimelineMessageList({
 
   useEffect(() => {
     return () => {
-      if (olderFetchRecheckTimerRef.current !== null) clearTimeout(olderFetchRecheckTimerRef.current)
-      olderFetchRecheckTimerRef.current = null
+      if (edgeRecheckTimerRef.current !== null) clearTimeout(edgeRecheckTimerRef.current)
+      edgeRecheckTimerRef.current = null
     }
   }, [streamId])
 

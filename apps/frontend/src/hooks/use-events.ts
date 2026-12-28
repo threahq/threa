@@ -5,7 +5,7 @@ import { useQueryClient, useInfiniteQuery } from "@tanstack/react-query"
 import { db, sequenceToNum, type CachedEvent } from "@/db"
 import { putEventsBounded, skipNoOpEventRewrites } from "@/db/event-writes"
 import { EVENT_PAGE_SIZE } from "@/lib/constants"
-import { useStreamEvents } from "@/stores/stream-store"
+import { useCurrentEvents, useStreamEvents } from "@/stores/stream-store"
 import { useBatchedValue } from "@/stores/apply-window"
 import { isTerminalBootstrapError, shouldSuppressBootstrapError } from "@/lib/query-load-state"
 import { computeTimelineHoles, holesSignature, type TimelineHole } from "@/sync/contiguity"
@@ -199,6 +199,8 @@ function dedupeAndSort(eventArrays: StreamEvent[][]): StreamEvent[] {
   }
   return sortBySequence(Array.from(eventMap.values()))
 }
+
+const NO_EVENTS: StreamEvent[] = []
 
 const HEALED_THREAD_STAT_KEYS = ["threadId", "replyCount", "threadSummary"] as const
 
@@ -398,18 +400,6 @@ export function useEvents(workspaceId: string, streamId: string, options?: { ena
     unpersistedEvents.length > 0 ||
     (liveTailBridge?.streamId === streamId && liveTailBridge.events.length > 0)
 
-  useEffect(() => {
-    if (!liveTailBridge) return
-    if (liveTailBridge.streamId !== streamId) {
-      setLiveTailBridge((current) => (current === liveTailBridge ? null : current))
-      return
-    }
-    const persistedIds = new Set(effectiveEvents.map((event) => event.id))
-    if (liveTailBridge.events.every((event) => persistedIds.has(event.id))) {
-      setLiveTailBridge((current) => (current === liveTailBridge ? null : current))
-    }
-  }, [effectiveEvents, liveTailBridge, streamId])
-
   const cachedWindowFloor = useMemo(() => getCachedWindowFloor(effectiveEvents, EVENT_PAGE_SIZE), [effectiveEvents])
   const displayFloor = useMemo(() => {
     const serverFloor = getDisplayFloor(bootstrapFloor, olderFloor)
@@ -418,18 +408,38 @@ export function useEvents(workspaceId: string, streamId: string, options?: { ena
     return cachedWindowFloor
   }, [bootstrapFloor, olderFloor, suppressBootstrapError, cachedWindowFloor])
 
-  const persistedEvents = useMemo(() => {
-    if (jumpState) {
-      const olderEvents = olderData?.pages.flatMap((page) => page.events).filter(Boolean) ?? []
-      const newerEvents = newerData?.pages.flatMap((page) => page.events).filter(Boolean) ?? []
-      return dedupeAndSort([jumpState.events, olderEvents, newerEvents])
-    }
+  const fetchedRows = useMemo(() => {
+    if (!jumpState) return liveTailBridge?.streamId === streamId ? liveTailBridge.events : NO_EVENTS
+    const olderEvents = olderData?.pages.flatMap((page) => page.events).filter(Boolean) ?? []
+    const newerEvents = newerData?.pages.flatMap((page) => page.events).filter(Boolean) ?? []
+    return dedupeAndSort([jumpState.events, olderEvents, newerEvents])
+  }, [olderData, newerData, jumpState, liveTailBridge, streamId])
+  const fetchedEvents = useCurrentEvents(workspaceId, fetchedRows)
 
-    const liveEvents = getRenderableEvents(effectiveEvents, displayFloor) as unknown as StreamEvent[]
-    return !liveTailBridge || liveTailBridge.streamId !== streamId
-      ? liveEvents
-      : dedupeAndSort([liveTailBridge.events, liveEvents])
-  }, [effectiveEvents, olderData, newerData, jumpState, displayFloor, liveTailBridge, streamId])
+  const liveEvents = useMemo(
+    () => getRenderableEvents(effectiveEvents, displayFloor) as unknown as StreamEvent[],
+    [effectiveEvents, displayFloor]
+  )
+
+  useEffect(() => {
+    if (!liveTailBridge || jumpState) return
+    const liveIds = new Set(liveEvents.map((event) => event.id))
+    const newest = liveTailBridge.events.at(-1)
+    const fellBehindLiveWindow =
+      bootstrapFloor !== null && newest !== undefined && BigInt(newest.sequence) < bootstrapFloor
+    if (
+      liveTailBridge.streamId !== streamId ||
+      fellBehindLiveWindow ||
+      fetchedEvents.every((event) => liveIds.has(event.id))
+    ) {
+      setLiveTailBridge((current) => (current === liveTailBridge ? null : current))
+    }
+  }, [liveEvents, fetchedEvents, liveTailBridge, bootstrapFloor, jumpState, streamId])
+
+  const persistedEvents = useMemo(() => {
+    if (jumpState) return fetchedEvents
+    return fetchedEvents.length === 0 ? liveEvents : dedupeAndSort([fetchedEvents, liveEvents])
+  }, [liveEvents, jumpState, fetchedEvents])
 
   const syncEngine = useOptionalSyncEngine()
   const holes = useMemo<TimelineHole[]>(
@@ -561,6 +571,12 @@ export function useEvents(workspaceId: string, streamId: string, options?: { ena
     queryClient.removeQueries({ queryKey: eventKeys.list(workspaceId, streamId) })
     queryClient.removeQueries({ queryKey: eventKeys.newer(workspaceId, streamId) })
   }, [queryClient, workspaceId, streamId])
+
+  useEffect(() => {
+    if (!jumpState || hasNewerEvents || isFetchingNewer) return
+    setLiveTailBridge({ streamId, events: fetchedRows })
+    exitJumpMode()
+  }, [jumpState, hasNewerEvents, isFetchingNewer, streamId, fetchedRows, exitJumpMode])
 
   const jumpGenerationRef = useRef(0)
 

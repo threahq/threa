@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { db, sequenceToNum, type CachedEvent, type CachedStream } from "@/db"
 import { observeRangeRead } from "@/db/sqlite-mirror/storage-diagnostics"
+import type { StreamEvent } from "@threahq/types"
 import { getDraftPromotionEvents, releaseDraftPromotionEvents } from "@/lib/draft-promotions"
 import { getPerfCapture, NO_CAPTURE } from "@/lib/perf/capture"
 import { useLiveWrites } from "@/sync/live-writes-context"
@@ -368,6 +369,25 @@ function useDeferredWritesLanded(streamId: string | undefined): boolean {
     }
   }, [waiting, liveWrites, streamId])
   return !waiting
+}
+
+export function useCurrentEvents(workspaceId: string, fetched: StreamEvent[]): StreamEvent[] {
+  const lookup = useLiveQuery(async () => {
+    const rows = await trackRead(() => db.events.bulkGet(fetched.map((event) => [workspaceId, event.id])))
+    return { askedFor: fetched, rows }
+  }, [workspaceId, fetched])
+  const sharedRef = useRef<CachedEvent[] | null>(null)
+  return useMemo(() => {
+    if (!lookup || fetched.length === 0) return fetched
+    const rows = shareEventIdentities(
+      sharedRef.current,
+      lookup.rows.filter((row, i): row is CachedEvent => row?.streamId === lookup.askedFor[i].streamId)
+    )
+    sharedRef.current = rows
+    const rowsById = new Map<string, StreamEvent>(rows.map((row) => [row.id, row as unknown as StreamEvent]))
+    const askedForIds = new Set(lookup.askedFor.map((event) => event.id))
+    return fetched.flatMap((event) => rowsById.get(event.id) ?? (askedForIds.has(event.id) ? [] : event))
+  }, [fetched, lookup])
 }
 
 export function shareEventIdentities(prev: CachedEvent[] | null, next: CachedEvent[]): CachedEvent[] {
