@@ -1,6 +1,7 @@
 import { logger } from "../../../lib/logger"
 import { voiceConfig } from "../config"
 import {
+  BYTES_PER_MS,
   openRealtimeSession,
   selectSteeringTerms,
   type RealtimeEvents,
@@ -13,6 +14,13 @@ const KEYTERM_LIMITS = { maxTerms: 50, maxLength: 20 }
 const COMMITTABLE_SILENCE_MS = 400
 const EMPTY_COMMITS_AT_STREAM_END = 3
 
+type Seconds = number
+
+interface TimedWord {
+  text: string
+  start: Seconds
+}
+
 export class RealtimeElevenLabsStrategy implements TranscriptionStrategy {
   constructor(private readonly config: { apiKey: string }) {}
 
@@ -21,8 +29,20 @@ export class RealtimeElevenLabsStrategy implements TranscriptionStrategy {
   }
 }
 
+function textWithoutWordsMadeUpInFlushSilence(words: TimedWord[], heardMs: number): string {
+  return words
+    .filter(({ start }) => start * 1000 < heardMs)
+    .map(({ text }) => text)
+    .join("")
+    .trim()
+}
+
 function elevenLabsProtocol(apiKey: string, opts: TranscriptionOpenOptions): RealtimeProtocol {
-  const params = new URLSearchParams({ model_id: opts.model.replace(/-/g, "_"), commit_strategy: "vad" })
+  const params = new URLSearchParams({
+    model_id: opts.model.replace(/-/g, "_"),
+    commit_strategy: "vad",
+    include_timestamps: "true",
+  })
   if (opts.language) params.set("language_code", opts.language)
   for (const keyterm of selectSteeringTerms(opts.vocabulary, KEYTERM_LIMITS)) params.append("keyterms", keyterm)
 
@@ -34,12 +54,15 @@ function elevenLabsProtocol(apiKey: string, opts: TranscriptionOpenOptions): Rea
       sample_rate: voiceConfig.sampleRateHz,
     })
 
-  const silence = Buffer.alloc((COMMITTABLE_SILENCE_MS * voiceConfig.sampleRateHz * 2) / 1000).toString("base64")
+  const silence = Buffer.alloc(COMMITTABLE_SILENCE_MS * BYTES_PER_MS).toString("base64")
   const commitSilence = audioChunk(silence, true)
-  let consecutiveEmptyCommits = 0
-  const transcribed = (text: string, isFinal: boolean, events: RealtimeEvents) => {
-    consecutiveEmptyCommits = 0
-    events.delta({ text, isFinal })
+  let heardMs = 0
+  let emptyCommitsSinceAudioOrText = 0
+  const interim = (text: string, events: RealtimeEvents) => events.delta({ text, isFinal: false })
+  const countEmptyCommit = (events: RealtimeEvents) => {
+    if (++emptyCommitsSinceAudioOrText < EMPTY_COMMITS_AT_STREAM_END) return
+    interim("", events)
+    events.streamEnded()
   }
 
   return {
@@ -48,18 +71,41 @@ function elevenLabsProtocol(apiKey: string, opts: TranscriptionOpenOptions): Rea
     url: `${REALTIME_URL}?${params.toString()}`,
     headers: { "xi-api-key": apiKey },
     flushMessages: Array.from({ length: EMPTY_COMMITS_AT_STREAM_END + 1 }, () => commitSilence),
-    encodeAudio: (frame) => audioChunk(frame.toString("base64"), false),
+    encodeAudio(frame) {
+      heardMs += frame.length / BYTES_PER_MS
+      emptyCommitsSinceAudioOrText = 0
+      return audioChunk(frame.toString("base64"), false)
+    },
     handleMessage(raw, events) {
-      const message = raw as { message_type?: string; text?: string; error?: string; message?: string }
+      const message = raw as {
+        message_type?: string
+        text?: string
+        words?: TimedWord[] | null
+        error?: string
+        message?: string
+      }
       switch (message.message_type) {
         case "partial_transcript":
-          if (message.text) transcribed(message.text, false, events)
+          if (message.text) interim(message.text, events)
           return
         case "committed_transcript":
-        case "committed_transcript_with_timestamps":
-          if (message.text) transcribed(message.text, true, events)
-          else if (++consecutiveEmptyCommits >= EMPTY_COMMITS_AT_STREAM_END) events.streamEnded()
+          if (message.text) interim(message.text, events)
+          else countEmptyCommit(events)
           return
+        case "committed_transcript_with_timestamps": {
+          if (!message.text) return
+          const text = message.words?.length
+            ? textWithoutWordsMadeUpInFlushSilence(message.words, heardMs)
+            : message.text
+          if (text) {
+            emptyCommitsSinceAudioOrText = 0
+            events.delta({ text, isFinal: true })
+          } else {
+            interim("", events)
+            countEmptyCommit(events)
+          }
+          return
+        }
         case "input_error":
           events.inputError(message.error ?? message.message)
           return

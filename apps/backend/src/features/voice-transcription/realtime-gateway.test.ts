@@ -3,6 +3,8 @@ import type { Server } from "socket.io"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { logger } from "../../lib/logger"
 import { registerVoiceGateway } from "./realtime-gateway"
+import { FakeWebSocket, installFakeWebSocket, openFakeSession } from "./transcription/fake-web-socket.test-helper"
+import { RealtimeElevenLabsStrategy } from "./transcription/realtime-elevenlabs"
 import type { TranscriptionSession } from "./transcription/strategy"
 
 type DeltaCb = (delta: { text: string; isFinal: boolean }) => void
@@ -656,4 +658,43 @@ describe("registerVoiceGateway polish", () => {
       socket.emitted.filter((e) => e.event === "voice:transcript:delta" && (e.payload as { isFinal: boolean }).isFinal)
     ).toHaveLength(0)
   })
+})
+
+describe("registerVoiceGateway with ElevenLabs", () => {
+  installFakeWebSocket()
+
+  it.each([3, 4])(
+    "should leave out an interim made up after the last commit when a take is stopped (protocol %i)",
+    async (maxProtocolVersion) => {
+      const { socket } = setup({
+        open: async () => {
+          const strategy = new RealtimeElevenLabsStrategy({ apiKey: "key" })
+          return (await openFakeSession(strategy, { model: "scribe-v3-live" })).session
+        },
+      })
+      await socket.trigger("voice:start", { ...START_PAYLOAD, maxProtocolVersion })
+      socket.trigger("voice:audio", Buffer.alloc(16_000 * 2))
+      const stopping = socket.trigger("voice:stop", { mode: "format" })
+
+      const provider = FakeWebSocket.last!
+      const empty = { message_type: "committed_transcript", text: "" }
+      provider.receive({ message_type: "committed_transcript", text: "hello" })
+      provider.receive({
+        message_type: "committed_transcript_with_timestamps",
+        text: "hello",
+        words: [{ text: "hello", start: 0.1, end: 0.4, type: "word" }],
+      })
+      provider.receive(empty)
+      provider.receive(empty)
+      provider.receive({ message_type: "partial_transcript", text: "Ja." })
+      provider.receive(empty)
+      await stopping
+
+      const deltas = socket.emitted
+        .filter((event) => event.event === "voice:transcript:delta")
+        .map((event) => event.payload as { text: string; isFinal: boolean })
+      expect(deltas.filter((delta) => delta.isFinal).map((delta) => delta.text)).toEqual(["hello"])
+      expect(deltas.at(-1)).toMatchObject({ text: "", isFinal: false })
+    }
+  )
 })
