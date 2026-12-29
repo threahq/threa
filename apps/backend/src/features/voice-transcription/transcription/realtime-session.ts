@@ -3,7 +3,7 @@ import { logger } from "../../../lib/logger"
 import { voiceConfig } from "../config"
 import type { TranscriptionDelta, TranscriptionError, TranscriptionResult, TranscriptionSession } from "./strategy"
 
-const BYTES_PER_MS = (voiceConfig.sampleRateHz * 2) / 1000
+export const BYTES_PER_MS = (voiceConfig.sampleRateHz * 2) / 1000
 const SLOWEST_PROVIDER_SPEED = 1.25
 
 export interface RealtimeEvents {
