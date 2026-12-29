@@ -60,7 +60,7 @@ const MARKDOWN_COPY_TIMEOUT_MS = 3000
 const MAX_MARKDOWN_COPY_BYTES = 1024 * 1024
 const BROWSER_TIMEOUT_MS = 20000
 const THIN_PAGE_CHARS = 300
-const REFUSED_STATUSES = new Set([401, 403, 429, 503])
+const BROWSER_RETRY_STATUSES = new Set([429, 503])
 
 const PAGE_ACCEPT =
   "text/markdown, text/html;q=0.9, application/xhtml+xml;q=0.9, application/json;q=0.9, text/plain;q=0.8, */*;q=0.5"
@@ -158,7 +158,7 @@ When to use read_url:
         if (!response.ok) {
           logger.warn({ url: input.url, status: response.status }, "Failed to fetch URL")
           const failure = `Failed to fetch URL: ${response.status} ${response.statusText}`
-          if (pageBrowser && REFUSED_STATUSES.has(response.status)) {
+          if (pageBrowser && BROWSER_RETRY_STATUSES.has(response.status)) {
             const seen = await readInBrowser(pageBrowser, input.url, signal, failure)
             if ("error" in seen) return { output: JSON.stringify({ error: seen.error, url: input.url }) }
             return respond(seen, part)

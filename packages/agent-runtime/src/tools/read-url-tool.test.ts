@@ -299,8 +299,20 @@ describe("read-url-tool", () => {
       expect(browser.reads).toEqual(["https://app.example.com/"])
     })
 
-    it("reads a page that refuses a plain request in a browser", async () => {
-      routeFetch({ "https://example.com/walled": { status: 403, type: "text/html", body: "Forbidden" } })
+    it.each([401, 403])("should not try a browser when a site answers %i", async (status) => {
+      routeFetch({ "https://example.com/refused": { status, type: "text/html", body: "No" } })
+      const browser = fakeBrowser(async () => "# Refused\n\nThe article.")
+
+      const parsed = await read("https://example.com/refused", { pageBrowser: browser.pageBrowser })
+
+      expect({ error: parsed.error, reads: browser.reads }).toEqual({
+        error: expect.stringContaining(`Failed to fetch URL: ${status}`),
+        reads: [],
+      })
+    })
+
+    it("should read a page in a browser when it is too busy for a plain request", async () => {
+      routeFetch({ "https://example.com/walled": { status: 503, type: "text/html", body: "Busy" } })
       const browser = fakeBrowser(async () => "# Walled\n\nThe article.")
 
       const parsed = await read("https://example.com/walled", { pageBrowser: browser.pageBrowser })
