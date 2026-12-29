@@ -45,10 +45,9 @@ import { contactEmail } from "../lib/config"
       <div class="wrap">
         <h2 id="block-title" class="h2">How to block them</h2>
         <p class="body">
-          Refuse requests with a user agent that starts with <code>Threa/</code>.
-          An AI agent that is refused may still open the page in a hosted browser,
-          which has a different user agent. Threa doesn't read
-          <code>robots.txt</code>, so a rule there has no effect.
+          Answer requests with a user agent that starts with <code>Threa/</code>
+          with a 403. Threa doesn't read <code>robots.txt</code>, so a rule there
+          has no effect.
         </p>
       </div>
     </section>
