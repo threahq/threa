@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/", "/about", "/encryption", "/developers", "/developers/*", "/guide", "/guide/*"],
+  "include": ["/", "/about", "/encryption", "/bot", "/developers", "/developers/*", "/guide", "/guide/*"],
   "exclude": []
 }
