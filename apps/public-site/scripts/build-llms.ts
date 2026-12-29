@@ -135,6 +135,13 @@ const SITE_PAGES: Page[] = [
     title: "Sealed scratchpads",
     blurb: "End-to-end encrypted scratchpads: what is sealed, how to turn it on, and what it costs.",
   },
+  {
+    route: "/bot",
+    html: "bot/index.html",
+    md: "bot.md",
+    title: "Why Threa visited your site",
+    blurb: "For site owners: why Threa requests web pages, how to block it, and how to reach us.",
+  },
 ]
 
 const GUIDE_ARTICLES = loadGuideArticles()

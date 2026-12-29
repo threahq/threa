@@ -1,4 +1,6 @@
 ---
+import { contactEmail } from "../lib/config"
+
 const columns = [
   {
     title: "Product",
@@ -23,6 +25,7 @@ const columns = [
       { href: "/about", label: "About" },
       { href: "https://github.com/threahq/threa", label: "Source on GitHub" },
       { href: "/developers/feature-requests", label: "Request a feature" },
+      { href: `mailto:${contactEmail}`, label: contactEmail },
     ],
   },
 ]

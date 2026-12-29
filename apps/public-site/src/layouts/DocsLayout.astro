@@ -5,6 +5,7 @@ import BaseHead from "../components/BaseHead.astro"
 import SvgDefs from "../components/SvgDefs.astro"
 import ThemeToggle from "../components/ThemeToggle.astro"
 import { SIDE_WIDTH } from "../lib/docs-side-width"
+import { contactEmail } from "../lib/config"
 import { guideNav } from "../lib/user-guide"
 
 type NavGroup = { group: string; items: { slug: string; label: string; href: string }[] }
@@ -387,6 +388,7 @@ const schema: Record<string, unknown>[] = [
               <li><a href={markdownHref}>View as Markdown</a></li>
             )}
             {areaConfig.footLinks.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+            <li><a href={`mailto:${contactEmail}`}>{contactEmail}</a></li>
             <li><a href="/">threa.io</a></li>
           </ul>
         </footer>

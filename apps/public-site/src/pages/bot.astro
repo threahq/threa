@@ -1,0 +1,78 @@
+---
+import { threaFetchUserAgent } from "@threahq/types"
+import Layout from "../layouts/Layout.astro"
+import SvgDefs from "../components/SvgDefs.astro"
+import SiteHeader from "../components/SiteHeader.astro"
+import SiteFooter from "../components/SiteFooter.astro"
+import { contactEmail } from "../lib/config"
+---
+
+<Layout
+  title="Why Threa visited your site – Threa"
+  description="Threa opens a web page when someone shares a link to it or an AI agent reads it for them. How to recognize the requests, how to block them, and how to reach us."
+>
+  <SvgDefs />
+  <SiteHeader />
+
+  <main id="main">
+    <section class="section hero" aria-labelledby="bot-title">
+      <div class="wrap">
+        <h1 id="bot-title" class="h1">Why Threa visited your site</h1>
+        <p class="lede bot-lede">
+          <a href="/">Threa</a> is a team chat app. It opens a page when someone
+          using Threa adds a link to it, or when an AI agent reads it for them.
+          It doesn't crawl the web.
+        </p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="requests-title">
+      <div class="wrap">
+        <h2 id="requests-title" class="h2">What the requests look like</h2>
+        <p class="body">
+          Most requests have a user agent that says what they are for, like this:<br />
+          <code>{threaFetchUserAgent("Link Preview")}</code>
+        </p>
+        <ul class="body bot-kinds">
+          <li><strong>Link Preview</strong> finds the title, description, picture and icon to show with a link.</li>
+          <li><strong>Agent Reader</strong> reads a page for an AI agent that is helping someone.</li>
+          <li><strong>Emoji Import</strong> downloads custom emoji that someone is adding to Threa.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="block-title">
+      <div class="wrap">
+        <h2 id="block-title" class="h2">How to block them</h2>
+        <p class="body">
+          Refuse requests with a user agent that starts with <code>Threa/</code>.
+          An AI agent that is refused may still open the page in a hosted browser,
+          which has a different user agent. Threa doesn't read
+          <code>robots.txt</code>, so a rule there has no effect.
+        </p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="contact-title">
+      <div class="wrap">
+        <h2 id="contact-title" class="h2">Contact</h2>
+        <p class="body">
+          If Threa is causing trouble on your site, write to
+          <a href={`mailto:${contactEmail}`}>{contactEmail}</a>. Tell us which page
+          it was and roughly when it happened.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <SiteFooter />
+</Layout>
+
+<style>
+  .bot-lede {
+    margin-top: 24px;
+  }
+  .bot-kinds {
+    padding-left: 1.2em;
+  }
+</style>
