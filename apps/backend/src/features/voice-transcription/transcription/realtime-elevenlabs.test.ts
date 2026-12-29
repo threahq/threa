@@ -9,7 +9,7 @@ const openSession = (vocabulary?: string[]) =>
 
 const EMPTY_COMMIT = { message_type: "committed_transcript", text: "" }
 
-const word = (text: string, start: number) => ({ text, start, end: start + 0.1, type: "word" })
+const word = (text: string, start: number, duration = 0.2) => ({ text, start, end: start + duration, type: "word" })
 const space = (start: number) => ({ text: " ", start, end: start + 0.1, type: "spacing" })
 
 const commitSentTwice = (text: string, words: object[] | null = null) => [
@@ -101,7 +101,7 @@ describe("RealtimeElevenLabsStrategy audio + transcripts", () => {
     expect(errors).toEqual([])
   })
 
-  test.each([[null], [[]], [[word("hello", 0.1), space(0.4), word("you", 0.5)]]])(
+  test.each([[null], [[word("hello", 0.1), space(0.4), word("you", 0.5)]]])(
     "should make committed text final once, on the message with timestamps (words: %j)",
     async (words) => {
       const { session, socket, deltas } = await openSession()
@@ -118,11 +118,20 @@ describe("RealtimeElevenLabsStrategy audio + transcripts", () => {
     }
   )
 
+  test("should keep a word that the end of the audio cuts off", async () => {
+    const { session, socket, deltas } = await openSession()
+    session.pushAudio(oneSecond())
+
+    for (const message of commitSentTwice("ten", [word("ten", 0.8, 0.26)])) socket.receive(message)
+
+    expect(deltas.at(-1)).toEqual({ text: "ten", isFinal: true })
+  })
+
   test("should drop a made-up word that starts after the audio when it shares a commit with real words", async () => {
     const { session, socket, deltas } = await openSession()
     session.pushAudio(oneSecond())
 
-    const words = [word("bra", 0.2), space(0.4), word("ju.", 0.9), space(1), word("Där.", 1.3)]
+    const words = [word("bra", 0.2), space(0.4), word("ju.", 0.7), space(0.9), word("Där.", 1.3)]
     for (const message of commitSentTwice("bra ju. Där.", words)) socket.receive(message)
 
     expect(deltas).toEqual([
@@ -131,13 +140,18 @@ describe("RealtimeElevenLabsStrategy audio + transcripts", () => {
     ])
   })
 
-  test("should count a commit with only a made-up word as empty when a take is flushed", async () => {
+  test.each([
+    ["starts after the audio", [word("Där.", 1.3)]],
+    ["is mostly after the audio", [word("Där.", 0.95, 0.4)]],
+    ["is too short to have been said", [word("Där.", 0.8, 0.02)]],
+    ["has no timing", []],
+  ])("should count a commit as empty when its only word %s", async (_, words) => {
     const { session, socket, deltas } = await openSession()
     session.pushAudio(oneSecond())
     let flushed = false
     const flush = session.flush().then(() => (flushed = true))
 
-    for (const message of [EMPTY_COMMIT, ...commitSentTwice("Där.", [word("Där.", 1.3)])]) socket.receive(message)
+    for (const message of [EMPTY_COMMIT, ...commitSentTwice("Där.", words)]) socket.receive(message)
     await Bun.sleep(0)
     expect(flushed).toBe(false)
     expect(deltas).toEqual([

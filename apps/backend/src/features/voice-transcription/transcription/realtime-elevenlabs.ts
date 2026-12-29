@@ -13,12 +13,14 @@ const REALTIME_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
 const KEYTERM_LIMITS = { maxTerms: 50, maxLength: 20 }
 const COMMITTABLE_SILENCE_MS = 400
 const EMPTY_COMMITS_AT_STREAM_END = 3
+const SHORTEST_SPOKEN_COMMIT_MS = 100
 
 type Seconds = number
 
 interface TimedWord {
   text: string
   start: Seconds
+  end: Seconds
 }
 
 export class RealtimeElevenLabsStrategy implements TranscriptionStrategy {
@@ -29,9 +31,11 @@ export class RealtimeElevenLabsStrategy implements TranscriptionStrategy {
   }
 }
 
-function textWithoutWordsMadeUpInFlushSilence(words: TimedWord[], heardMs: number): string {
-  return words
-    .filter(({ start }) => start * 1000 < heardMs)
+function textWithoutWordsMadeUpInSilence(words: TimedWord[], heardMs: number): string {
+  const heard = words.filter(({ start, end }) => ((start + end) / 2) * 1000 < heardMs)
+  const spokenMs = heard.length ? (heard[heard.length - 1].end - heard[0].start) * 1000 : 0
+  if (spokenMs < SHORTEST_SPOKEN_COMMIT_MS) return ""
+  return heard
     .map(({ text }) => text)
     .join("")
     .trim()
@@ -94,9 +98,7 @@ function elevenLabsProtocol(apiKey: string, opts: TranscriptionOpenOptions): Rea
           return
         case "committed_transcript_with_timestamps": {
           if (!message.text) return
-          const text = message.words?.length
-            ? textWithoutWordsMadeUpInFlushSilence(message.words, heardMs)
-            : message.text
+          const text = message.words ? textWithoutWordsMadeUpInSilence(message.words, heardMs) : message.text
           if (text) {
             emptyCommitsSinceAudioOrText = 0
             events.delta({ text, isFinal: true })
