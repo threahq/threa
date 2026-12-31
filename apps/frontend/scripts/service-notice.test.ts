@@ -1,5 +1,5 @@
 import { exportJWK, generateKeyPair, SignJWT } from "jose"
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { onRequest as publicRoute } from "../functions/service-status.json"
 import { onRequest as operatorRoute } from "../functions/ops/service-notice"
 import {
@@ -23,15 +23,11 @@ const signer = new SignJWT({})
 const assertion = await signer.setExpirationTime("1h").sign(keys.privateKey)
 const publicKey = { ...(await exportJWK(keys.publicKey)), alg: "RS256", kid: "notice-test" }
 
-beforeAll(() => {
+beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string) => {
     expect(url).toBe(access.NOTICE_ACCESS_ISSUER + "/cdn-cgi/access/certs")
     return Response.json({ keys: [publicKey] })
   })
-})
-
-afterAll(() => {
-  vi.unstubAllGlobals()
 })
 
 function createStorage(initial: unknown) {

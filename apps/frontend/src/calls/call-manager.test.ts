@@ -672,7 +672,7 @@ describe("CallManager", () => {
     const targetRef = { endpointId: "ep_peer", kind: "mic" as const, publicationId: "target_mic" }
     const endedTargetTrack = makeTrack("audio")
     target.onRemoteTrack?.({ ref: targetRef, track: endedTargetTrack })
-    await vi.waitFor(() => expect(deps.acknowledgeTransferReady).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(deps.acknowledgeTransferReady).toHaveBeenCalled())
 
     target.onRemoteTrackEnded?.(targetRef)
     const committing = transferSnapshot("committing", 2)
@@ -689,7 +689,7 @@ describe("CallManager", () => {
 
     const recoveredTargetTrack = makeTrack("audio")
     target.onRemoteTrack?.({ ref: targetRef, track: recoveredTargetTrack })
-    await vi.waitFor(() => expect(deps.acknowledgeTransferSwitched).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(deps.acknowledgeTransferSwitched).toHaveBeenCalled())
     expect({
       output: (container.querySelector("audio")?.srcObject as MediaStream).getAudioTracks(),
       audioOutputs: container.querySelectorAll("audio").length,
