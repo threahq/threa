@@ -79,6 +79,8 @@ describe("AI daily spend cap", () => {
       SELECT id FROM conversations WHERE workspace_id = ${workspaceId}
     `)
 
+    const now = new Date()
+    const nextUtcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
     await recorder.recordUsage(usage(workspaceId, 1))
     await app.ingest(integrationKey, [message("C0SYNTH01", 20, "U0SYNTHA1", "Synthetic second message")])
     const deferred = await until(async () => {
@@ -90,12 +92,10 @@ describe("AI daily spend cap", () => {
       }>(sql`
         SELECT process_after, failed_count, dlq_at, completed_at FROM queue_messages
         WHERE workspace_id = ${workspaceId} AND queue_name = ${MemoryJobQueues.BOUNDARY_EXTRACT}
-          AND completed_at IS NULL AND process_after > NOW() + INTERVAL '1 minute'
+          AND completed_at IS NULL AND process_after > ${new Date(nextUtcMidnight - 1000)}
       `)
       return result.rows[0] ?? null
     })
-    const now = new Date()
-    const nextUtcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
 
     expect({
       conversationsBelow: conversationsBelow.rows.length,
