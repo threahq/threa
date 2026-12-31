@@ -165,7 +165,10 @@ Dexie.disableBfCache = true
 globalThis.indexedDB = new IDBFactory()
 Dexie.dependencies.indexedDB = globalThis.indexedDB
 setActiveDb(new ThreaDatabase("threa"))
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  flushModuleStoreCaches()
+})
 
 function restoreGlobalProperties(): void {
   const windowKeys = [

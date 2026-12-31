@@ -16,6 +16,12 @@ function pointerRestsOnTrigger() {
   })
 }
 
+function focusCameFromTheKeyboard() {
+  vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector: string) {
+    return selector === ":focus-visible" ? this === document.activeElement : nativeMatches.call(this, selector)
+  })
+}
+
 async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 }
@@ -115,6 +121,7 @@ describe("LazyTooltip", () => {
   it("keeps keyboard focus on the trigger it swaps in and shows the tooltip", async () => {
     const user = userEvent.setup()
     const ref = createRef<HTMLButtonElement>()
+    focusCameFromTheKeyboard()
     renderTooltip({ ref })
     await user.tab()
     const trigger = screen.getByRole("button", { name: "Reply" })

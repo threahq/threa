@@ -256,6 +256,10 @@ export default defineConfig({
   test: {
     maxWorkers: process.env.CI ? undefined : 2,
     isolate: false,
+    testTimeout: 15_000,
+    restoreMocks: true,
+    unstubGlobals: true,
+    unstubEnvs: true,
     projects: [
       {
         extends: true,

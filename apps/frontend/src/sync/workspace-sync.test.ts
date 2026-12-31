@@ -163,25 +163,11 @@ function makeStream(id: string, overrides: Partial<Stream> = {}): Stream {
   }
 }
 
-describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
-  beforeEach(async () => {
-    await Promise.all([
-      db.workspaces.clear(),
-      db.workspaceUsers.clear(),
-      db.streams.clear(),
-      db.streamMemberships.clear(),
-      db.streamReadState.clear(),
-      db.dmPeers.clear(),
-      db.personas.clear(),
-      db.bots.clear(),
-      db.actorCopies.clear(),
-      db.unreadState.clear(),
-      db.userPreferences.clear(),
-      db.sidebarConfigs.clear(),
-      db.workspaceMetadata.clear(),
-    ])
-  })
+beforeEach(async () => {
+  await Promise.all(db.tables.map((table) => table.clear()))
+})
 
+describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
   it("runs again from the start when SQLite storage lost its owner before the apply committed", async () => {
     const lost = new DOMException("The tab running SQLite storage closed during this transaction", "OwnerLostError")
     const transaction = vi.spyOn(getActiveDb(), "transaction").mockRejectedValueOnce(lost)
@@ -766,9 +752,8 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
       return { ...structuredClone(diffBase), ...overrides }
     }
 
-    beforeEach(async () => {
+    beforeEach(() => {
       resetRowConfirmations()
-      await Promise.all([db.labels.clear(), db.labelAssignments.clear()])
     })
 
     afterEach(() => {
@@ -1333,17 +1318,6 @@ function makeWorkspaceUser() {
 }
 
 describe("registerWorkspaceSocketHandlers", () => {
-  beforeEach(async () => {
-    await Promise.all([
-      db.streams.clear(),
-      db.actorCopies.clear(),
-      db.streamMemberships.clear(),
-      db.streamReadState.clear(),
-      db.dmPeers.clear(),
-      db.unreadState.clear(),
-    ])
-  })
-
   const handlerRefs = {
     getCurrentStreamId: () => undefined,
     getCurrentUser: () => ({ id: "workos_1" }),
@@ -3475,16 +3449,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
     return { emit, cleanup }
   }
 
-  beforeEach(async () => {
-    await Promise.all([
-      db.streams.clear(),
-      db.streamMemberships.clear(),
-      db.streamReadState.clear(),
-      db.workspaceUsers.clear(),
-      db.unreadState.clear(),
-    ])
-  })
-
   it("applies stream:activity ordinals as absolutes — duplicates converge", async () => {
     const queryClient = new QueryClient()
     await seedCounterFixture(queryClient)
@@ -3806,10 +3770,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
 })
 
 describe("latest ordinal seeding and reconnect merge (sync phase 2c)", () => {
-  beforeEach(async () => {
-    await Promise.all([db.unreadState.clear(), db.streamReadState.clear()])
-  })
-
   it("applyWorkspaceBootstrap heals a drifted stream even when another stream keeps the local row fresh", async () => {
     const fetchStartedAt = Date.now() - 1000
     await db.unreadState.put({
@@ -3938,9 +3898,8 @@ describe("agent-activity sidebar socket handlers", () => {
     })
   }
 
-  beforeEach(async () => {
+  beforeEach(() => {
     resetAgentActivityStore()
-    await db.streams.clear()
   })
 
   it("upserts on started, resolving the channel root, and removes on completed", async () => {
@@ -4203,10 +4162,6 @@ describe("stream:member_removed board cleanup", () => {
     )
     return queryClient
   }
-
-  beforeEach(async () => {
-    await db.conversations.clear()
-  })
 
   it("drops the stream's board rows when the viewer loses access to a private stream", async () => {
     await seedBoardRow("conv_x", "ws_1", "thread_x", "chan_x")
@@ -4609,10 +4564,6 @@ describe("stream:activity is the single preview writer", () => {
     return { emit, cleanup }
   }
 
-  beforeEach(async () => {
-    await Promise.all([db.streams.clear(), db.unreadState.clear()])
-  })
-
   it("stream:activity writes the server markdown as the preview content", async () => {
     const streamId = "stream_activity_markdown"
     await seedStreamRow(streamId)
@@ -4680,10 +4631,6 @@ describe("workspace users and personas that share an id across workspaces (real 
     a.workspaceId.localeCompare(b.workspaceId)
   const usersByWorkspace = async () => (await db.workspaceUsers.toArray()).sort(byWorkspace)
   const personasByWorkspace = async () => (await db.personas.toArray()).sort(byWorkspace)
-
-  beforeEach(async () => {
-    await Promise.all([db.workspaceUsers.clear(), db.personas.clear()])
-  })
 
   it("should delete only the removed workspace's user when workspace_user:removed shares the id", async () => {
     const userA = { ...userIn("ws_a"), _cachedAt: OLD }
@@ -4772,9 +4719,8 @@ describe("a guest's people roster refresh (real IndexedDB)", () => {
     return { emit, emitAsync, cleanup, bootstrapUsers, queryClient }
   }
 
-  beforeEach(async () => {
+  beforeEach(() => {
     listUsers = vi.spyOn(workspacesApi, "listUsers")
-    await Promise.all([db.workspaceUsers.clear(), db.streams.clear(), db.streamMemberships.clear()])
   })
 
   afterEach(() => {
