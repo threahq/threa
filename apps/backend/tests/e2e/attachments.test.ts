@@ -138,6 +138,36 @@ describe("File Attachments E2E", () => {
       expect(downloaded).toBe(content)
     })
 
+    test("should download a zip-based file under its own name and a neutral type when storage sniffed it as a zip", async () => {
+      const client = new TestClient()
+      await loginAs(client, testEmail("download-apk"), "Download APK Test")
+      const workspace = await createWorkspace(client, `Download APK WS ${testRunId}`)
+      const attachment = await uploadAttachment(client, workspace.id, {
+        content: Buffer.from("PK\x03\x04synthetic archive"),
+        filename: "app.apk",
+        mimeType: "application/vnd.android.package-archive",
+      })
+      const servedHeaders = async (query: string) => {
+        const { data } = await client.get<{ url: string }>(
+          `/api/workspaces/${workspace.id}/attachments/${attachment.id}/url${query}`
+        )
+        const response = await fetch(data.url)
+        await response.arrayBuffer()
+        return {
+          contentType: response.headers.get("content-type"),
+          contentDisposition: response.headers.get("content-disposition"),
+        }
+      }
+
+      expect({ inline: await servedHeaders(""), download: await servedHeaders("?download=true") }).toEqual({
+        inline: { contentType: "application/zip", contentDisposition: null },
+        download: {
+          contentType: "application/octet-stream",
+          contentDisposition: `attachment; filename="app.apk"; filename*=UTF-8''app.apk`,
+        },
+      })
+    })
+
     test("should serve range requests uncompressed, and a typeless audio upload as audio", async () => {
       const client = new TestClient()
       await loginAs(client, testEmail("content-range"), "Content Range Test")
