@@ -25,6 +25,7 @@ import {
   type StreamWritePrincipal,
 } from "../streams"
 import { MessageRepository, type Message, type MoveMessageSequenceUpdate } from "./repository"
+import { stripDeletedContent } from "./deleted-content"
 import { collectSharedMessageRefs, hydrateSharedMessageRefsForRoom, toDualSlotMaps, ShareService } from "./sharing"
 import { resolveMessageReferences } from "./references"
 import {
@@ -120,24 +121,6 @@ export interface MessageEditedPayload {
   contentMarkdown: string
   revision: number
   memoEmbeds: MemoEmbedSummary[]
-}
-
-type MessageContentPayload = MessageCreatedPayload | MessageEditedPayload
-
-function isMessageContentEvent(event: StreamEvent): boolean {
-  return event.eventType === "message_created" || event.eventType === "message_edited"
-}
-
-function withoutDeletedContent(payload: MessageContentPayload, deletedAt: Date) {
-  return {
-    messageId: payload.messageId,
-    contentJson: { type: "doc", content: [{ type: "paragraph" }] } satisfies JSONContent,
-    contentMarkdown: "",
-    revision: payload.revision,
-    ...("clientMessageId" in payload && { clientMessageId: payload.clientMessageId }),
-    ...("sessionId" in payload && { sessionId: payload.sessionId }),
-    deletedAt: deletedAt.toISOString(),
-  }
 }
 
 export interface MessageDeletedPayload {
@@ -2342,23 +2325,13 @@ export class EventService {
     }
   }
 
-  async refreshMessageState(workspaceId: string, events: StreamEvent[]): Promise<StreamEvent[]> {
-    const messageIds = [
-      ...new Set(events.filter(isMessageContentEvent).map((e) => (e.payload as MessageContentPayload).messageId)),
-    ]
-    const [refresh, messagesMap] = await Promise.all([
-      this.loadAttachmentRefresh(
-        events.filter((e) => e.eventType === "message_created"),
-        workspaceId
-      ),
-      messageIds.length > 0 ? this.getMessagesByIds(workspaceId, messageIds) : new Map<string, Message>(),
-    ])
+  async refreshMessageState(workspaceId: string, storedEvents: StreamEvent[]): Promise<StreamEvent[]> {
+    const events = await stripDeletedContent(this.pool, workspaceId, storedEvents)
+    const refresh = await this.loadAttachmentRefresh(
+      events.filter((e) => e.eventType === "message_created"),
+      workspaceId
+    )
     return events.map((event) => {
-      if (!isMessageContentEvent(event)) return event
-      const deletedAt = messagesMap.get((event.payload as MessageContentPayload).messageId)?.deletedAt
-      if (deletedAt) {
-        return { ...event, payload: withoutDeletedContent(event.payload as MessageContentPayload, deletedAt) }
-      }
       if (event.eventType !== "message_created") return event
       const payload = event.payload as MessageCreatedPayload
       const attachments = refresh(payload.attachments)
@@ -2367,11 +2340,16 @@ export class EventService {
   }
 
   async enrichBootstrapEvents(
-    events: StreamEvent[],
+    storedEvents: StreamEvent[],
     threadDataMap: Map<string, { threadId: string; replyCount: number }>,
     threadSummaryMap: Map<string, ThreadSummary>,
     scope: { workspaceId: string } & ({ streamId: string } | { streamIds: string[] })
   ): Promise<StreamEvent[]> {
+    const events = await stripDeletedContent(
+      this.pool,
+      scope.workspaceId,
+      storedEvents.filter((e) => e.eventType !== "message_edited" && e.eventType !== "message_deleted")
+    )
     const messageCreatedEvents = events.filter((e) => e.eventType === "message_created")
     const messageIds = messageCreatedEvents.map((e) => (e.payload as MessageCreatedPayload).messageId)
 
@@ -2404,77 +2382,75 @@ export class EventService {
       scope
     )
 
-    return events
-      .filter((e) => e.eventType !== "message_edited" && e.eventType !== "message_deleted")
-      .map((event) => {
-        if (event.eventType === "agent_session:started") {
-          const payload = event.payload as { sessionId?: string }
-          const progress = payload.sessionId ? runningSessionProgress.get(payload.sessionId) : undefined
-          return progress
-            ? {
-                ...event,
-                payload: {
-                  ...payload,
-                  stepCount: progress.stepCount,
-                  messageCount: progress.messageCount,
-                  currentStepType: progress.currentStepType,
-                },
-              }
-            : event
+    return events.map((event) => {
+      if (event.eventType === "agent_session:started") {
+        const payload = event.payload as { sessionId?: string }
+        const progress = payload.sessionId ? runningSessionProgress.get(payload.sessionId) : undefined
+        return progress
+          ? {
+              ...event,
+              payload: {
+                ...payload,
+                stepCount: progress.stepCount,
+                messageCount: progress.messageCount,
+                currentStepType: progress.currentStepType,
+              },
+            }
+          : event
+      }
+      if (event.eventType !== "message_created" && THREAD_ANCHORABLE_EVENT_TYPES.includes(event.eventType)) {
+        const threadData = threadDataMap.get(event.id)
+        if (!threadData) return event
+        const threadSummary = threadSummaryMap.get(event.id)
+        return {
+          ...event,
+          payload: {
+            ...(event.payload as Record<string, unknown>),
+            threadId: threadData.threadId,
+            replyCount: threadData.replyCount,
+            ...(threadSummary ? { threadSummary } : {}),
+          },
         }
-        if (event.eventType !== "message_created" && THREAD_ANCHORABLE_EVENT_TYPES.includes(event.eventType)) {
-          const threadData = threadDataMap.get(event.id)
-          if (!threadData) return event
-          const threadSummary = threadSummaryMap.get(event.id)
-          return {
-            ...event,
-            payload: {
-              ...(event.payload as Record<string, unknown>),
-              threadId: threadData.threadId,
-              replyCount: threadData.replyCount,
-              ...(threadSummary ? { threadSummary } : {}),
-            },
-          }
-        }
-        if (event.eventType !== "message_created") return event
-        const payload = event.payload as MessageCreatedPayload
-        const threadData = threadDataMap.get(payload.messageId)
-        const message = messagesMap.get(payload.messageId)
+      }
+      if (event.eventType !== "message_created") return event
+      const payload = event.payload as MessageCreatedPayload
+      const threadData = threadDataMap.get(payload.messageId)
+      const message = messagesMap.get(payload.messageId)
 
-        const enrichments: Record<string, unknown> = {}
-        if (message) {
-          enrichments.revision = message.revision
-        }
-        if (threadData) {
-          enrichments.threadId = threadData.threadId
-          enrichments.replyCount = threadData.replyCount
-        }
-        const threadSummary = threadSummaryMap.get(payload.messageId)
-        if (threadSummary) {
-          enrichments.threadSummary = threadSummary
-        }
-        if (message?.deletedAt) {
-          return { ...event, payload: { ...withoutDeletedContent(payload, message.deletedAt), ...enrichments } }
-        }
-        if (message?.editedAt) {
-          enrichments.editedAt = message.editedAt.toISOString()
-          enrichments.contentJson = message.contentJson
-          enrichments.contentMarkdown = message.contentMarkdown
-        }
-        const refreshedMemoEmbeds = memoEmbedsByMessageId.get(payload.messageId)
-        if (refreshedMemoEmbeds) enrichments.memoEmbeds = refreshedMemoEmbeds
-        if (message?.reactions && Object.keys(message.reactions).length > 0) {
-          enrichments.reactions = message.reactions
-        }
-        if (message?.sentVia) {
-          enrichments.sentVia = message.sentVia
-        }
-
-        const refreshedAttachments = refreshAttachments(payload.attachments)
-        if (refreshedAttachments) enrichments.attachments = refreshedAttachments
-
-        if (Object.keys(enrichments).length === 0) return event
+      const enrichments: Record<string, unknown> = {}
+      if (message) {
+        enrichments.revision = message.revision
+      }
+      if (threadData) {
+        enrichments.threadId = threadData.threadId
+        enrichments.replyCount = threadData.replyCount
+      }
+      const threadSummary = threadSummaryMap.get(payload.messageId)
+      if (threadSummary) {
+        enrichments.threadSummary = threadSummary
+      }
+      if (message?.deletedAt) {
         return { ...event, payload: { ...payload, ...enrichments } }
-      })
+      }
+      if (message?.editedAt) {
+        enrichments.editedAt = message.editedAt.toISOString()
+        enrichments.contentJson = message.contentJson
+        enrichments.contentMarkdown = message.contentMarkdown
+      }
+      const refreshedMemoEmbeds = memoEmbedsByMessageId.get(payload.messageId)
+      if (refreshedMemoEmbeds) enrichments.memoEmbeds = refreshedMemoEmbeds
+      if (message?.reactions && Object.keys(message.reactions).length > 0) {
+        enrichments.reactions = message.reactions
+      }
+      if (message?.sentVia) {
+        enrichments.sentVia = message.sentVia
+      }
+
+      const refreshedAttachments = refreshAttachments(payload.attachments)
+      if (refreshedAttachments) enrichments.attachments = refreshedAttachments
+
+      if (Object.keys(enrichments).length === 0) return event
+      return { ...event, payload: { ...payload, ...enrichments } }
+    })
   }
 }

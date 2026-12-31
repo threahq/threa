@@ -53,7 +53,8 @@ export async function withoutDeletedMessages(
   messages: ModelMessage[]
 ): Promise<ModelMessage[]> {
   const ids = [...new Set(messages.flatMap((message) => messageTag(message)?.messageId ?? []))]
-  return maskDeletedMessages(messages, await MessageRepository.findDeletedIds(db, workspaceId, ids))
+  const deletedAtById = await MessageRepository.findDeletedAt(db, workspaceId, ids)
+  return maskDeletedMessages(messages, new Set(deletedAtById.keys()))
 }
 
 function expandedSources(params: ConversationReplayParams, messages: MessageWithAttachments[]): string[] {

@@ -8,6 +8,7 @@ import {
   sendMessageWithAttachments,
   updateMessage,
   deleteMessage,
+  moveMessagesToThread,
   getWorkspaceBootstrap,
   uploadAttachment,
   listEvents,
@@ -142,7 +143,10 @@ describe("Message Content with Attachments", () => {
     ])
     await updateMessage(client, workspace.id, message.id, `finaltext-${testRunId}`)
     const kept = await sendMessage(client, workspace.id, stream.id, `kept-${testRunId}`)
+    const moved = await sendMessage(client, workspace.id, stream.id, `movedtext-${testRunId}`)
+    await moveMessagesToThread(client, workspace.id, stream.id, kept.id, [moved.id])
     await deleteMessage(client, workspace.id, message.id)
+    await deleteMessage(client, workspace.id, moved.id)
 
     const base = `/api/workspaces/${workspace.id}/streams/${stream.id}`
     const routes = {
@@ -155,7 +159,7 @@ describe("Message Content with Attachments", () => {
       Object.entries(routes).map(async ([route, path]) => {
         const { status, data } = await client.get<unknown>(path)
         const body = JSON.stringify(data)
-        const secrets = ["firstdraft", "finaltext", "secretfile"].filter((word) =>
+        const secrets = ["firstdraft", "finaltext", "secretfile", "movedtext"].filter((word) =>
           body.includes(`${word}-${testRunId}`)
         )
         return [route, { status, secrets, marksDeleted: body.includes('"deletedAt":"') }]
@@ -168,5 +172,5 @@ describe("Message Content with Attachments", () => {
     expect(events.map((event) => (event.payload as MessageCreatedPayload).contentMarkdown)).toContain(
       `kept-${testRunId}`
     )
-  })
+  }, 30_000)
 })

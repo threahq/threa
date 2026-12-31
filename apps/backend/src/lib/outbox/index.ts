@@ -34,6 +34,7 @@ export {
   type BudgetAlertOutboxPayload,
   type InvitationAcceptedOutboxPayload,
   type ActivityCreatedOutboxPayload,
+  type StreamActivityOutboxPayload,
   type ActivityReadOutboxPayload,
   type SavedReminderFiredOutboxPayload,
   type E2eRewrapNudgeOutboxPayload,

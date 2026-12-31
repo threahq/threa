@@ -17,7 +17,8 @@ import { writeSlotCarrier } from "@/stores/slot-store"
 
 function findLatestMessageEvent(events: StreamEvent[]): StreamEvent | null {
   for (let i = events.length - 1; i >= 0; i--) {
-    if (events[i].eventType === "message_created") return events[i]
+    const { eventType, payload } = events[i]
+    if (eventType === "message_created" && !(payload as { deletedAt?: string }).deletedAt) return events[i]
   }
   return null
 }

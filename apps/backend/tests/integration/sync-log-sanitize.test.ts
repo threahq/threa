@@ -170,6 +170,90 @@ describe("sanitizeSyncEntries", () => {
     expect(payload.summary.title).toBe("Cited in its own room")
   })
 
+  test("empties everything a deleted message said, wherever the log carries it", async () => {
+    const deleted = messageId()
+    const kept = messageId()
+    const deletedSequence = sequence++
+    await withTransaction(pool, async (client) => {
+      for (const [id, position] of [
+        [deleted, deletedSequence],
+        [kept, sequence++],
+      ] as const) {
+        await MessageRepository.insert(client, {
+          workspaceId: testWorkspaceId,
+          id,
+          streamId: citingChannel,
+          sequence: position,
+          authorId: viewer,
+          authorType: "user",
+          ...testMessageContent("stored"),
+        })
+      }
+      await MessageRepository.softDelete(client, testWorkspaceId, deleted)
+    })
+    const scope = { workspaceId: testWorkspaceId, streamId: citingChannel }
+    const said = (id: string, text: string) => ({ messageId: id, contentMarkdown: text, revision: 1 })
+    const movedRow = {
+      eventType: "messages:moved",
+      payload: {
+        messages: [
+          { id: deleted, contentMarkdown: "gone-moved" },
+          { id: kept, contentMarkdown: "kept-moved" },
+        ],
+      },
+    }
+    const activity = (id: string, text: string) => ({ messageId: id, context: { contentPreview: text } })
+    const preview = (position: bigint, text: string) => ({
+      ...scope,
+      sequence: position.toString(),
+      lastMessagePreview: { content: text },
+    })
+
+    const out = await sanitizeSyncEntries(pool, {
+      workspaceId: testWorkspaceId,
+      userId: viewer,
+      entries: [
+        entry("message:created", {
+          ...scope,
+          event: { eventType: "message_created", payload: said(deleted, "gone-created") },
+        }),
+        entry("message:edited", {
+          ...scope,
+          event: { eventType: "message_edited", payload: said(deleted, "gone-edited") },
+        }),
+        entry("message:created", {
+          ...scope,
+          event: { eventType: "message_created", payload: said(kept, "kept-created") },
+        }),
+        entry("messages:moved", {
+          ...scope,
+          events: [{ eventType: "message_created", payload: said(deleted, "gone-carried") }, structuredClone(movedRow)],
+          sourceTombstoneEvent: structuredClone(movedRow),
+        }),
+        entry("agent_session:started", {
+          ...scope,
+          event: {
+            eventType: "agent_session:started",
+            payload: {
+              rerunContext: {
+                editedMessageId: deleted,
+                editedMessageBefore: "gone-old",
+                editedMessageAfter: "gone-new",
+              },
+            },
+          },
+        }),
+        entry("activity:created", { workspaceId: testWorkspaceId, activity: activity(deleted, "gone-mention") }),
+        entry("activity:created", { workspaceId: testWorkspaceId, activity: activity(kept, "kept-mention") }),
+        entry("stream:activity", preview(deletedSequence, "gone-preview")),
+        entry("stream:activity", preview(deletedSequence + 1n, "kept-preview")),
+      ],
+    })
+
+    const words = JSON.stringify(out.map((e) => e.payload)).match(/(gone|kept)-\w+/g)
+    expect(words).toEqual(["kept-created", "kept-moved", "kept-moved", "kept-mention", "kept-preview"])
+  })
+
   test("empties stale memoEmbeds inside a replayed message_created payload", async () => {
     const e = entry("message:created", {
       workspaceId: testWorkspaceId,

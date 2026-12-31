@@ -154,6 +154,26 @@ describe("useSharedMessageSource", () => {
     })
   })
 
+  it("should report a cached source as deleted when its payload says so", async () => {
+    await db.events.put({
+      id: "evt_deleted",
+      workspaceId: "ws_1",
+      streamId: "stream_src",
+      sequence: "1",
+      _sequenceNum: 1,
+      eventType: "message_created",
+      payload: { messageId: "msg_deleted", contentMarkdown: "", deletedAt: "2026-04-23T11:00:00Z" },
+      actorId: "usr_42",
+      actorType: "user",
+      createdAt: "2026-04-23T10:00:00Z",
+      _cachedAt: Date.now(),
+    })
+
+    const { result } = renderHook(() => useUnpinned("msg_deleted"))
+
+    await waitFor(() => expect(result.current).toEqual({ status: "deleted" }))
+  })
+
   it("falls back to the local IDB event cache when hydration is absent, naming the author from the workspace and keeping its attachments", async () => {
     await seedWorkspaceUser("ws_1", "usr_42", "Grace")
     await db.events.put({

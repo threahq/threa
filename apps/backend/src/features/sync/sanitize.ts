@@ -5,15 +5,65 @@ import {
   type MemoEmbedSummary,
   type SharedMessageRef,
 } from "@threahq/types"
-import { hydrateSharedMessageRefs, type HydratedSharedMessage } from "../messaging"
+import {
+  hydrateSharedMessageRefs,
+  MessageRepository,
+  stripDeletedContent,
+  type HydratedSharedMessage,
+} from "../messaging"
 import { resolveMemoSummariesByStream } from "../memos"
+import type { ActivityCreatedOutboxPayload, StreamActivityOutboxPayload } from "../../lib/outbox"
 import type { SyncLogEntry } from "./repository"
+
+interface LoggedEvent {
+  eventType: string
+  payload: unknown
+}
+
+interface ContentCarrier {
+  event?: LoggedEvent
+  events?: LoggedEvent[]
+  sourceTombstoneEvent?: LoggedEvent
+}
+
+async function stripDeletedMessages(db: Querier, workspaceId: string, entries: SyncLogEntry[]): Promise<void> {
+  const carriers = entries.map((entry) => entry.payload as ContentCarrier | null).filter((payload) => payload !== null)
+  const events = carriers.flatMap((p) => [p.event, p.sourceTombstoneEvent, ...(p.events ?? [])]).filter((e) => !!e)
+  const activities = entries
+    .filter((entry) => entry.eventType === "activity:created")
+    .map((entry) => (entry.payload as ActivityCreatedOutboxPayload).activity)
+  const previews = entries
+    .filter((entry) => entry.eventType === "stream:activity")
+    .map((entry) => entry.payload as StreamActivityOutboxPayload)
+
+  for (const [index, stripped] of (await stripDeletedContent(db, workspaceId, events)).entries()) {
+    events[index].payload = stripped.payload
+  }
+
+  const activityMessageIds = activities.map((activity) => activity.messageId).filter((id) => id !== null)
+  const deletedActivityMessages = await MessageRepository.findDeletedAt(db, workspaceId, activityMessageIds)
+  for (const activity of activities) {
+    if (activity.messageId && deletedActivityMessages.has(activity.messageId) && "contentPreview" in activity.context) {
+      activity.context.contentPreview = ""
+    }
+  }
+
+  const placementKey = (placement: { streamId: string; sequence: string }) =>
+    `${placement.streamId}:${placement.sequence}`
+  const deletedPlacements = await MessageRepository.findDeletedPlacements(db, workspaceId, previews)
+  const deletedPreviews = new Set(deletedPlacements.map(placementKey))
+  for (const preview of previews) {
+    if (deletedPreviews.has(placementKey(preview))) preview.lastMessagePreview.content = ""
+  }
+}
 
 export async function sanitizeSyncEntries(
   db: Querier,
   params: { workspaceId: string; userId: string; entries: SyncLogEntry[] }
 ): Promise<SyncLogEntry[]> {
   const { workspaceId, userId, entries } = params
+
+  await stripDeletedMessages(db, workspaceId, entries)
 
   type SlotMapHolder = Record<string, unknown> & { slots?: Record<string, HydratedSharedMessage> }
   type MemoEmbedHolder = Record<string, unknown> & { memoEmbeds?: MemoEmbedSummary[] }
