@@ -1220,6 +1220,26 @@ describe("runs T3 starts by itself", () => {
     ])
   })
 
+  test("posts nothing for a queued run T3 dropped before it started, and still posts the run after it", async () => {
+    const { t3, session, saved, runner } = setup()
+    await settledTurn(t3, session, runner)
+    t3.startInT3("thread_1")
+    t3.startInT3("thread_1")
+    t3.script("run_2", [{ status: "queued" }, { status: "cancelled" }])
+    t3.script("run_3", [
+      { status: "completed", items: [item(2, "assistant_message", { runId: "run_3", text: "Merged." })] },
+    ])
+    await runner.watch()
+    await until(() => !runner.busy)
+    await runner.watch()
+
+    expect({ posts: session.posts, fails: session.fails, delivered: saved.at(-1)?.delivered }).toEqual({
+      posts: [{ streamId: "stream_root", text: "Merged.", clientMessageId: "t3run-run_3" }],
+      fails: [],
+      delivered: { thread_1: "run_3" },
+    })
+  })
+
   test("/clear stops posting the old thread's run", async () => {
     const { t3, session, runner } = setup()
     await settledTurn(t3, session, runner)
