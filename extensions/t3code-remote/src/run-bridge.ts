@@ -233,6 +233,8 @@ export class RunTrace {
   /** The item ids of requests still waiting on an answer given in T3 Code. */
   readonly waits = new Set<string>()
   lastError?: string
+  /** Whether T3 began the run: its opening message is an item, and a run dropped from the queue has none. */
+  started = false
   /** The chips of tools still running, by item id, in the order they started. */
   private readonly runningTools = new Map<string, string>()
 
@@ -258,7 +260,9 @@ export class RunTrace {
   }
 
   observe(item: ThreadItem): StepFrame[] {
-    if (!this.owns(item) || item.type === "checkpoint") return []
+    if (!this.owns(item)) return []
+    this.started = true
+    if (item.type === "checkpoint") return []
     if (this.emitted.get(item.itemId) === "final") return []
     const frames: StepFrame[] = []
     if (this.held && item.position > this.held.position) {
@@ -1549,10 +1553,11 @@ export class T3TurnRunner {
 
   private async settle(invocationId: string, run: OpenRun, status: string): Promise<boolean> {
     const { trace } = run
+    const droppedFromQueue = run.runtimeOrigin && status === "cancelled" && !trace.started
     let text: string | undefined
     for (let failures = 0; !run.abort.signal.aborted; failures++) {
       try {
-        if (status !== "completed") {
+        if (status !== "completed" && !droppedFromQueue) {
           const reason =
             trace.lastError ??
             (status === "failed" ? "The T3 Code run failed." : `The T3 Code run was ${status.replace("_", " ")}.`)

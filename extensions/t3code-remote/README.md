@@ -246,5 +246,5 @@ too. On plaintext scratchpads it becomes an attachment link where it was written
 the reply.
 
 A run T3 starts by itself, as when background agents finish, has its updates and final message posted to the
-scratchpad too, or its error if it fails. The connector checks each linked thread for one every 5 seconds, unless the
-scratchpad is archived.
+scratchpad too, or its error if it fails. If T3 drops a queued run before it starts, nothing is posted. The connector
+checks each linked thread for one every 5 seconds, unless the scratchpad is archived.
