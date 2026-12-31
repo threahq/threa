@@ -60,7 +60,13 @@ async function replaceStalePreviews(db: Querier, workspaceId: string, entries: S
     ...new Set(stale.map((activity) => activity.streamId)),
   ])
   for (const activity of stale) {
-    activity.lastMessagePreview = latest.get(activity.streamId) ?? { ...activity.lastMessagePreview, content: "" }
+    const { createdAt } = activity.lastMessagePreview
+    activity.lastMessagePreview = {
+      ...activity.lastMessagePreview,
+      content: "",
+      ...latest.get(activity.streamId),
+      createdAt,
+    }
   }
 }
 

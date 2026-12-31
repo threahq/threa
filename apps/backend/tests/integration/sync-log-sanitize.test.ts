@@ -207,7 +207,7 @@ describe("sanitizeSyncEntries", () => {
     const preview = (position: bigint, text: string) => ({
       ...scope,
       sequence: position.toString(),
-      lastMessagePreview: { content: text },
+      lastMessagePreview: { authorId: "author_logged", authorType: "user", content: text, createdAt: "2026-01-02" },
     })
 
     const out = await sanitizeSyncEntries(pool, {
@@ -257,6 +257,7 @@ describe("sanitizeSyncEntries", () => {
         entry("link_preview:ready", { ...scope, messageId: deleted, previews: [{ title: "gone-link" }] }),
         entry("link_preview:ready", { ...scope, messageId: kept, previews: [{ title: "kept-link" }] }),
         entry("stream:activity", preview(deletedSequence + 1n, "kept-preview")),
+        entry("stream:activity", { ...preview(987_654_322n, "gone-emptied"), streamId: streamId() }),
       ],
     })
 
@@ -273,8 +274,14 @@ describe("sanitizeSyncEntries", () => {
     ])
     const sidebarPreviews = out
       .filter((e) => e.eventType === "stream:activity")
-      .map((e) => (e.payload as { lastMessagePreview: { content: string } }).lastMessagePreview.content)
-    expect(sidebarPreviews).toEqual(["stored", "stored", "kept-preview"])
+      .map((e) => (e.payload as { lastMessagePreview: unknown }).lastMessagePreview)
+    const latestLive = { authorId: viewer, authorType: "user", content: "stored", createdAt: "2026-01-02" }
+    expect(sidebarPreviews).toEqual([
+      latestLive,
+      latestLive,
+      { ...latestLive, authorId: "author_logged", content: "kept-preview" },
+      { ...latestLive, authorId: "author_logged", content: "" },
+    ])
   })
 
   test("empties stale memoEmbeds inside a replayed message_created payload", async () => {

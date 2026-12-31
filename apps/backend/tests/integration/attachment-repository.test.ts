@@ -4,8 +4,20 @@ import { setupTestDatabase, withTestTransaction, addTestMember, testMessageConte
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
-import { AttachmentRepository, AttachmentExtractionRepository } from "../../src/features/attachments"
-import { userId, workspaceId, streamId, messageId, attachmentId, extractionId } from "../../src/lib/id"
+import {
+  AttachmentRepository,
+  AttachmentExtractionRepository,
+  AttachmentReferenceRepository,
+} from "../../src/features/attachments"
+import {
+  userId,
+  workspaceId,
+  streamId,
+  messageId,
+  attachmentId,
+  attachmentReferenceId,
+  extractionId,
+} from "../../src/lib/id"
 
 describe("AttachmentRepository", () => {
   let pool: Pool
@@ -177,7 +189,7 @@ describe("AttachmentRepository", () => {
     })
   })
 
-  test("should leave a deleted message's file out of both searches", async () => {
+  test("should leave a deleted message's file out of both searches unless a live message reuses it", async () => {
     await withTestTransaction(pool, async (client) => {
       const memberId = (await addTestMember(client, testWorkspaceId, testUserId)).id
       const room = streamId()
@@ -224,7 +236,18 @@ describe("AttachmentRepository", () => {
       }
       const kept = await share(1n)
       const deleted = await share(2n)
+      const reused = await share(3n)
+      await AttachmentReferenceRepository.insertMany(client, [
+        {
+          id: attachmentReferenceId(),
+          workspaceId: testWorkspaceId,
+          attachmentId: reused.file,
+          messageId: kept.message,
+          streamId: room,
+        },
+      ])
       await MessageRepository.softDelete(client, testWorkspaceId, deleted.message)
+      await MessageRepository.softDelete(client, testWorkspaceId, reused.message)
 
       const scope = { workspaceId: testWorkspaceId, streamIds: [room] }
       const found = [
@@ -233,7 +256,8 @@ describe("AttachmentRepository", () => {
         await AttachmentRepository.searchWithExtractions(client, { ...scope, contentTypes: ["document"] }),
       ]
 
-      expect(found.map((rows) => rows.map((row) => row.id))).toEqual([[kept.file], [kept.file], [kept.file]])
+      const visible = [kept.file, reused.file].sort()
+      expect(found.map((rows) => rows.map((row) => row.id).sort())).toEqual([visible, visible, visible])
     })
   })
 
