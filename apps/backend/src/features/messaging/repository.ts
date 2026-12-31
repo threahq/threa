@@ -858,13 +858,29 @@ export const MessageRepository = {
     }
   },
 
-  async findDeletedIds(db: Querier, workspaceId: string, ids: string[]): Promise<Set<string>> {
-    if (ids.length === 0) return new Set()
-    const result = await db.query<{ id: string }>(sql`
-      SELECT id FROM messages
+  async findDeletedAt(db: Querier, workspaceId: string, ids: string[]): Promise<Map<string, Date>> {
+    if (ids.length === 0) return new Map()
+    const result = await db.query<{ id: string; deleted_at: Date }>(sql`
+      SELECT id, deleted_at FROM messages
       WHERE workspace_id = ${workspaceId} AND id = ANY(${ids}) AND deleted_at IS NOT NULL
     `)
-    return new Set(result.rows.map((row) => row.id))
+    return new Map(result.rows.map((row) => [row.id, row.deleted_at]))
+  },
+
+  async findLivePlacements(
+    db: Querier,
+    workspaceId: string,
+    placements: Array<{ streamId: string; sequence: string }>
+  ): Promise<Array<{ streamId: string; sequence: string }>> {
+    if (placements.length === 0) return []
+    const result = await db.query<{ stream_id: string; sequence: string }>(sql`
+      SELECT m.stream_id, m.sequence::text AS sequence
+      FROM unnest(${placements.map((p) => p.streamId)}::text[], ${placements.map((p) => p.sequence)}::bigint[])
+        AS placement(stream_id, sequence)
+      JOIN messages m ON m.stream_id = placement.stream_id AND m.sequence = placement.sequence
+      WHERE m.workspace_id = ${workspaceId} AND m.deleted_at IS NULL
+    `)
+    return result.rows.map((row) => ({ streamId: row.stream_id, sequence: row.sequence }))
   },
 
   async findThreadMessages(

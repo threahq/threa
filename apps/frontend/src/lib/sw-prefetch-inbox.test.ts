@@ -104,6 +104,17 @@ describe("drainPrefetchInbox", () => {
     })
   })
 
+  it("should preview the newest message that still exists when the last one was deleted", async () => {
+    const streamId = nextStream()
+    const deleted = event(`${streamId}_2`, streamId, 2, "")
+    deleted.payload = { ...(deleted.payload as object), deletedAt: "2026-01-01T00:00:00.000Z" }
+    await appendPrefetch(db.name, bootstrap(streamId, [event(`${streamId}_1`, streamId, 1, "still here"), deleted]))
+
+    await drainPrefetchInbox(db)
+
+    expect((await streamState(db, streamId)).stream?.lastMessagePreview?.content).toBe("still here")
+  })
+
   it("should keep a cached stream's notificationLevel when a stream bootstrap prefetch is applied", async () => {
     const streamId = nextStream()
     await db.streams.put({ id: streamId, workspaceId: WS, notificationLevel: "muted", _cachedAt: 0 } as CachedStream)

@@ -7,6 +7,7 @@ import {
 } from "@threahq/types"
 import { hydrateSharedMessageRefs, type HydratedSharedMessage } from "../messaging"
 import { resolveMemoSummariesByStream } from "../memos"
+import { clearDeletedContent } from "./deleted-content"
 import type { SyncLogEntry } from "./repository"
 
 export async function sanitizeSyncEntries(
@@ -14,6 +15,8 @@ export async function sanitizeSyncEntries(
   params: { workspaceId: string; userId: string; entries: SyncLogEntry[] }
 ): Promise<SyncLogEntry[]> {
   const { workspaceId, userId, entries } = params
+
+  await clearDeletedContent(db, workspaceId, entries)
 
   type SlotMapHolder = Record<string, unknown> & { slots?: Record<string, HydratedSharedMessage> }
   type MemoEmbedHolder = Record<string, unknown> & { memoEmbeds?: MemoEmbedSummary[] }

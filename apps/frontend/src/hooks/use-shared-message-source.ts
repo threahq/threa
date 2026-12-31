@@ -130,7 +130,9 @@ export function useSharedMessageSource(reference: SharedMessageReference): Share
         contentJson?: JSONContent
         attachments?: AttachmentSummary[]
         revision?: number
+        deletedAt?: string
       } | null
+      if (payload?.deletedAt) return { status: "deleted" }
       if (version !== null && payload?.revision !== version) return null
       if (payload?.contentMarkdown && cachedEvent.actorId && cachedEvent.actorType) {
         const currentRevision = payload.revision ?? null
