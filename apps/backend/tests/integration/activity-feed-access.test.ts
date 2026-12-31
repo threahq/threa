@@ -9,11 +9,11 @@ import {
   type Visibility,
 } from "@threahq/types"
 import { ActivityRepository, ActivityService } from "../../src/features/activity"
-import { EventService } from "../../src/features/messaging"
+import { EventService, MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository, StreamService } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { messageId, streamId, workspaceId } from "../../src/lib/id"
-import { addTestMember, setupTestDatabase } from "./setup"
+import { addTestMember, setupTestDatabase, testMessageContent } from "./setup"
 
 describe("activity feed access", () => {
   let pool: Pool
@@ -75,6 +75,43 @@ describe("activity feed access", () => {
     })
     return row!.id
   }
+
+  test("should keep the row but not the text when the message it is about is deleted", async () => {
+    const { ws, owner, reader } = await workspaceWithUsers()
+    const room = await channel(ws, owner, Visibilities.PUBLIC)
+    const say = async (text: string) => {
+      const id = messageId()
+      await MessageRepository.insert(pool, {
+        workspaceId: ws,
+        id,
+        streamId: room.id,
+        sequence: BigInt(text.length),
+        authorId: owner,
+        authorType: AuthorTypes.USER,
+        ...testMessageContent(text),
+      })
+      await ActivityRepository.insert(pool, {
+        workspaceId: ws,
+        userId: reader,
+        activityType: ActivityTypes.MENTION,
+        streamId: room.id,
+        messageId: id,
+        actorId: owner,
+        actorType: AuthorTypes.USER,
+        context: { contentPreview: text, streamName: "room" },
+      })
+      return id
+    }
+    await say("kept")
+    await MessageRepository.softDelete(pool, ws, await say("deleted"))
+
+    const feed = await activityService.listFeed(reader, ws)
+
+    expect(feed.map((activity) => activity.context)).toEqual([
+      { contentPreview: "", streamName: "room" },
+      { contentPreview: "kept", streamName: "room" },
+    ])
+  })
 
   async function view(ws: string, userId: string, sid: string) {
     const [feed, unread, grouped, forStream] = await Promise.all([

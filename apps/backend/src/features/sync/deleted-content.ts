@@ -49,14 +49,18 @@ function excerptOf(entry: SyncLogEntry): Excerpt | null {
   }
 }
 
-async function clearStalePreviews(db: Querier, workspaceId: string, entries: SyncLogEntry[]): Promise<void> {
+async function replaceStalePreviews(db: Querier, workspaceId: string, entries: SyncLogEntry[]): Promise<void> {
   const activities = entries
     .filter((entry) => entry.eventType === "stream:activity")
     .map((entry) => entry.payload as StreamActivityOutboxPayload)
   const keyOf = (placement: { streamId: string; sequence: string }) => `${placement.streamId}:${placement.sequence}`
   const live = new Set((await MessageRepository.findLivePlacements(db, workspaceId, activities)).map(keyOf))
-  for (const activity of activities) {
-    if (!live.has(keyOf(activity))) activity.lastMessagePreview.content = ""
+  const stale = activities.filter((activity) => !live.has(keyOf(activity)))
+  const latest = await MessageRepository.findLatestLivePreviews(db, workspaceId, [
+    ...new Set(stale.map((activity) => activity.streamId)),
+  ])
+  for (const activity of stale) {
+    activity.lastMessagePreview = latest.get(activity.streamId) ?? { ...activity.lastMessagePreview, content: "" }
   }
 }
 
@@ -74,5 +78,5 @@ export async function clearDeletedContent(db: Querier, workspaceId: string, entr
   for (const event of events) event.payload = withoutDeletedContent(event, deletedAtById).payload
   for (const { messageId, clear } of excerpts) if (messageId && deletedAtById.has(messageId)) clear()
 
-  await clearStalePreviews(db, workspaceId, entries)
+  await replaceStalePreviews(db, workspaceId, entries)
 }

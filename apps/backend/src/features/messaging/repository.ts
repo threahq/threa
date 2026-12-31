@@ -1,6 +1,6 @@
 import type { Querier } from "../../db"
 import { sql } from "../../db"
-import type { AuthorType, ConversationIntent, JSONContent } from "@threahq/types"
+import type { AuthorType, ConversationIntent, JSONContent, LastMessagePreview } from "@threahq/types"
 import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import { REPLY_COUNT_SUBQUERY, anchorMessageId } from "@threahq/record"
 import type { MoveEventSequenceUpdate } from "../streams"
@@ -881,6 +881,42 @@ export const MessageRepository = {
       WHERE m.workspace_id = ${workspaceId} AND m.deleted_at IS NULL
     `)
     return result.rows.map((row) => ({ streamId: row.stream_id, sequence: row.sequence }))
+  },
+
+  async findLatestLivePreviews(
+    db: Querier,
+    workspaceId: string,
+    streamIds: string[]
+  ): Promise<Map<string, LastMessagePreview>> {
+    if (streamIds.length === 0) return new Map()
+    const result = await db.query<{
+      stream_id: string
+      author_id: string
+      author_type: AuthorType
+      content_markdown: string
+      created_at: Date
+    }>(sql`
+      SELECT stream.id AS stream_id, m.author_id, m.author_type, m.content_markdown, m.created_at
+      FROM unnest(${streamIds}::text[]) AS stream(id)
+      CROSS JOIN LATERAL (
+        SELECT author_id, author_type, content_markdown, created_at
+        FROM messages
+        WHERE stream_id = stream.id AND workspace_id = ${workspaceId} AND deleted_at IS NULL
+        ORDER BY sequence DESC
+        LIMIT 1
+      ) m
+    `)
+    return new Map(
+      result.rows.map((row) => [
+        row.stream_id,
+        {
+          authorId: row.author_id,
+          authorType: row.author_type,
+          content: row.content_markdown,
+          createdAt: row.created_at.toISOString(),
+        },
+      ])
+    )
   },
 
   async findThreadMessages(

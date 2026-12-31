@@ -69,7 +69,6 @@
   "GET /api/workspaces/:workspaceId/link-previews/:linkPreviewId/resolve",
   "GET /api/workspaces/:workspaceId/link-previews/resolve",
   "GET /api/workspaces/:workspaceId/memos/:memoId",
-  "GET /api/workspaces/:workspaceId/messages/:messageId/link-previews",
   "GET /api/workspaces/:workspaceId/messages/:messageId/versions",
   "GET /api/workspaces/:workspaceId/personas",
   "GET /api/workspaces/:workspaceId/personas/:personaId/avatar/:file",

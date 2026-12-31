@@ -271,6 +271,10 @@ describe("sanitizeSyncEntries", () => {
       "kept-link",
       "kept-preview",
     ])
+    const sidebarPreviews = out
+      .filter((e) => e.eventType === "stream:activity")
+      .map((e) => (e.payload as { lastMessagePreview: { content: string } }).lastMessagePreview.content)
+    expect(sidebarPreviews).toEqual(["stored", "stored", "kept-preview"])
   })
 
   test("empties stale memoEmbeds inside a replayed message_created payload", async () => {

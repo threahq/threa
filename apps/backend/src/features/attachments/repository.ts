@@ -169,6 +169,11 @@ const fromEndedShareSql = composeSql`EXISTS (
     )
 )`
 
+const fromDeletedMessageSql = composeSql`EXISTS (
+  SELECT 1 FROM messages dm
+  WHERE dm.workspace_id = a.workspace_id AND dm.id = a.message_id AND dm.deleted_at IS NOT NULL
+)`
+
 export const AttachmentRepository = {
   async findById(client: Querier, workspaceId: string, id: string): Promise<Attachment | null> {
     const result = await client.query<AttachmentRow>(
@@ -602,6 +607,7 @@ export const AttachmentRepository = {
           )
           AND e.content_type = ANY(${contentTypes})
           AND NOT ${fromEndedShareSql}
+          AND NOT ${fromDeletedMessageSql}
         ORDER BY a.created_at DESC
         LIMIT ${limit}
       `)
@@ -631,6 +637,7 @@ export const AttachmentRepository = {
           OR e.full_text ILIKE ${searchPattern}
         )
         AND NOT ${fromEndedShareSql}
+        AND NOT ${fromDeletedMessageSql}
       ORDER BY a.created_at DESC
       LIMIT ${limit}
     `)
@@ -728,6 +735,7 @@ export const AttachmentRepository = {
         AND (a.message_id IS NOT NULL OR doc_block.block_id IS NOT NULL)
         AND a.safety_status = ${AttachmentSafetyStatuses.CLEAN}
         AND NOT ${fromEndedShareSql}
+        AND NOT ${fromDeletedMessageSql}
         AND (${!hasCategories} OR a.mime_type ILIKE ANY(${mimePatterns}))
         AND (${uploadedBy === undefined} OR a.uploaded_by = ${uploadedBy ?? ""})
         AND (${before === undefined} OR a.created_at < ${before ?? new Date(0)})

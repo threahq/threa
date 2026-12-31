@@ -26,25 +26,6 @@ export function createLinkPreviewHandlers(deps: HandlerDeps) {
   const { linkPreviewService, linkFaviconService } = deps
 
   return {
-    async getForMessage(req: Request, res: Response, next: NextFunction) {
-      try {
-        const { workspaceId, messageId } = req.params
-        const userId = req.user!.id
-
-        const previews = await linkPreviewService.getPreviewsForMessage(workspaceId, messageId)
-        const dismissals = await linkPreviewService.getDismissals(workspaceId, userId, [messageId])
-
-        const result = previews.map((p) => ({
-          ...p,
-          dismissed: dismissals.has(`${messageId}:${p.id}`),
-        }))
-
-        res.json({ previews: result })
-      } catch (err) {
-        next(err)
-      }
-    },
-
     async dismiss(req: Request, res: Response, next: NextFunction) {
       try {
         const { workspaceId, messageId, linkPreviewId } = req.params
