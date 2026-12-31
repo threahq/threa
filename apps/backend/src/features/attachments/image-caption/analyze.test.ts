@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { AI } from "@threahq/agent-runtime"
 import { defaultConfigResolver } from "../../../lib/ai/static-config-resolver"
-import { analyzeImage } from "./analyze"
+import { analyzeImage, flattenExtractedText } from "./analyze"
 
 const analysis = {
   contentType: "screenshot" as const,
@@ -68,5 +68,13 @@ describe("analyzeImage media type", () => {
         { workspaceId: "ws_1" }
       )
     ).rejects.toThrow(/Unrecognised image bytes/)
+  })
+})
+
+describe("flattenExtractedText", () => {
+  test("should keep headings, labels and body when an image has all three", () => {
+    const extractedText = { headings: ["Invoice"], labels: ["Total due"], body: "Pay by Friday" }
+
+    expect(flattenExtractedText({ ...analysis, extractedText })).toBe("Invoice\nTotal due\nPay by Friday")
   })
 })

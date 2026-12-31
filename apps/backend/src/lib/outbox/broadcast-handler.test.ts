@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn, test } from "bun:test"
 import { OutboxRepository } from "./repository"
 import { mockCursorLock } from "./cursor-lock.test-helper"
 import { BroadcastHandler } from "./broadcast-handler"
@@ -321,6 +321,36 @@ describe("BroadcastHandler", () => {
       payload: { workspaceId: "ws_1", streamId: "stream_a", delegationId: "dlg_1", title: undefined },
       namespace: "/bot",
     })
+  })
+
+  test("should announce a delegation to runtimes when its bot access is approved, and not when it is denied", async () => {
+    const accessEvent = (id: bigint, status: string, delegationId: string) =>
+      makeEvent(id, "stream:bot_access_status_changed", {
+        workspaceId: "ws_1",
+        streamId: "stream_a",
+        event: {
+          id: `event_${id}`,
+          streamId: "stream_a",
+          eventType: "bot_access:status_changed",
+          payload: { status, delegationId, delegationTitle: "Fix the build" },
+        },
+      })
+    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([
+      accessEvent(1n, "denied", "dlg_denied"),
+      accessEvent(2n, "approved", "dlg_approved"),
+    ])
+    const { handler, completed, emitChains } = createHandler()
+    handler.handle()
+    await completed
+
+    expect(emitChains.filter(({ eventType }) => eventType === "delegation:available")).toEqual([
+      {
+        room: "bot:ws_1",
+        eventType: "delegation:available",
+        payload: { workspaceId: "ws_1", streamId: "stream_a", delegationId: "dlg_approved", title: "Fix the build" },
+        namespace: "/bot",
+      },
+    ])
   })
 
   it("routes bot_invocation:available with no steering to the per-bot room", async () => {

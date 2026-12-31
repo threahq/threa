@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test"
 import type { PoolClient } from "pg"
 import { WORKSPACE_TIERS } from "@threahq/types"
 import { WorkspaceService } from "./service"
@@ -24,6 +24,8 @@ function createWorkspaceService(
   })
 }
 
+afterEach(() => mock.restore())
+
 describe("WorkspaceService.createWorkspace invite gating", () => {
   const workosUserId = "workos_user_1"
   const email = "user@example.com"
@@ -39,10 +41,10 @@ describe("WorkspaceService.createWorkspace invite gating", () => {
     updatedAt: new Date(),
   }
 
-  const mockWithTransaction = spyOn(db, "withTransaction")
+  let mockWithTransaction: Mock<typeof db.withTransaction>
 
   beforeEach(() => {
-    mockWithTransaction.mockReset().mockResolvedValue(mockWorkspace as never)
+    mockWithTransaction = spyOn(db, "withTransaction").mockResolvedValue(mockWorkspace as never)
   })
 
   test("does not bypass invite checks when invite requirement is enabled", async () => {
@@ -143,17 +145,11 @@ describe("WorkspaceService.ensureUserProvisioned", () => {
   }
   const createdUser = { id: "usr_created", workspaceId: "ws_1" }
 
-  const mockFindUser = spyOn(UserRepository, "findByWorkosUserIdInWorkspace")
-  const mockWithTransaction = spyOn(db, "withTransaction")
-
-  beforeEach(() => {
-    mockFindUser.mockReset()
-    mockWithTransaction.mockReset()
-  })
-
   test("re-reads and returns the winner when a concurrent request wins the unique constraint", async () => {
-    mockFindUser.mockResolvedValueOnce(null).mockResolvedValueOnce(createdUser as never)
-    mockWithTransaction.mockRejectedValueOnce({
+    const mockFindUser = spyOn(UserRepository, "findByWorkosUserIdInWorkspace")
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(createdUser as never)
+    spyOn(db, "withTransaction").mockRejectedValueOnce({
       code: "23505",
       constraint: "users_workspace_workos_user_key",
     })
@@ -167,22 +163,17 @@ describe("WorkspaceService.ensureUserProvisioned", () => {
 })
 
 describe("WorkspaceService.removeUser per-user cleanup", () => {
-  const mockWithTransaction = spyOn(db, "withTransaction")
   let transactionClient: PoolClient
 
   beforeEach(() => {
     transactionClient = {} as PoolClient
-    mockWithTransaction
-      .mockReset()
-      .mockImplementation(((_pool: unknown, fn: (client: PoolClient) => Promise<unknown>) =>
-        fn(transactionClient)) as never)
+    spyOn(db, "withTransaction").mockImplementation(((_pool: unknown, fn: (client: PoolClient) => Promise<unknown>) =>
+      fn(transactionClient)) as never)
     spyOn(WorkspaceRepository, "findByIdForUpdate").mockResolvedValue(null)
     spyOn(UserApiKeyRepository, "revokeAllByUser").mockResolvedValue(undefined as never)
     spyOn(UserRepository, "remove").mockResolvedValue(undefined as never)
     spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
   })
-
-  afterEach(() => mock.restore())
 
   test("deletes the user's read state, device context and external identities in the same transaction as account removal", async () => {
     const deleteDevice = spyOn(UserDeviceContextRepository, "delete").mockResolvedValue(undefined)

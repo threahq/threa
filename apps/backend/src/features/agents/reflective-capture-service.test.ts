@@ -166,6 +166,25 @@ describe("ReflectiveCaptureService", () => {
     expect(captureSessionReflection).not.toHaveBeenCalled()
   })
 
+  test("should capture nothing when the session did no research", async () => {
+    const { service: memoService, captureSessionReflection } = makeMemoService({
+      classified: true,
+      captured: 1,
+      deduped: 0,
+    })
+    spyOn(AgentSessionRepository, "findById").mockResolvedValue(makeSession())
+    spyOn(MessageRepository, "findById").mockResolvedValue(makeMessage("msg_trigger_1", "thanks!"))
+    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
+    spyOn(MessageRepository, "findByIds").mockResolvedValue(
+      new Map([["msg_agent_1", makeMessage("msg_agent_1", "You're welcome.")]])
+    )
+    spyOn(AgentSessionRepository, "setReflectiveCaptured").mockResolvedValue(true)
+
+    const result = await service(memoService).capture({ workspaceId: "ws_1", sessionId: "session_1" })
+
+    expect({ result, captures: captureSessionReflection.mock.calls }).toEqual({ result: { captured: 0 }, captures: [] })
+  })
+
   test("claims but never captures when the stream has memory automation off", async () => {
     const { service: memoService, captureSessionReflection } = makeMemoService({
       classified: false,

@@ -77,6 +77,51 @@ describe("fetchGitHubPreview", () => {
     })
   })
 
+  test("should show an issue's label colors in one form, and gray when the color is missing or malformed", async () => {
+    const preview = await fetchGitHubPreview("ws_123", "https://github.com/octocat/hello-world/issues/7", {
+      async getGithubClient() {
+        return {
+          async request(route: string) {
+            switch (route) {
+              case "GET /repos/{owner}/{repo}":
+                return { owner: { login: "octocat" }, name: "hello-world", full_name: "octocat/hello-world" }
+              case "GET /repos/{owner}/{repo}/issues/{issue_number}":
+                return {
+                  number: 7,
+                  title: "Broken thing",
+                  state: "open",
+                  user: { login: "octocat" },
+                  labels: [
+                    { name: "bug", color: "D73A4A" },
+                    { name: "docs", color: "#0075ca" },
+                    { name: "odd", color: "red" },
+                    { name: "bare" },
+                  ],
+                  created_at: "2026-04-07T10:00:00.000Z",
+                  updated_at: "2026-04-07T11:00:00.000Z",
+                }
+              default:
+                throw new Error(`Unexpected route: ${route}`)
+            }
+          },
+        }
+      },
+    } as unknown as WorkspaceIntegrationService)
+
+    expect(preview).toMatchObject({
+      previewData: {
+        data: {
+          labels: [
+            { name: "bug", color: "d73a4a" },
+            { name: "docs", color: "0075ca" },
+            { name: "odd", color: "999999" },
+            { name: "bare", color: "999999" },
+          ],
+        },
+      },
+    })
+  })
+
   test("builds a diff preview for pull request changes anchors", async () => {
     const preview = await fetchGitHubPreview(
       "ws_123",

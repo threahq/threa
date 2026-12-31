@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
+import { afterEach, describe, expect, it, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import type { Request, Response } from "express"
 import * as streamsModule from "../streams"
@@ -61,6 +61,23 @@ function makeHandlers(delegationService: Partial<DelegationService>) {
     delegationService: delegationService as DelegationService,
   })
 }
+
+describe("delegation list handler", () => {
+  afterEach(() => mock.restore())
+
+  test("should answer with the stream's delegations when the viewer can read it, and 404 when they cannot", async () => {
+    const access = spyOn(streamsModule, "checkStreamAccess").mockResolvedValue({ id: "stream_1" } as never)
+    const handlers = makeHandlers({ listByStream: mock(async () => [makeDelegation()]) })
+    const request = { ...makeRequest(), query: { streamId: "stream_1" } } as unknown as Request
+    const { res, payloads } = createResponse()
+
+    await handlers.list(request, res)
+    expect(payloads).toMatchObject([{ delegations: [{ id: "dlg_1", title: "Add rate limiting", status: "claimed" }] }])
+
+    access.mockResolvedValue(null as never)
+    await expect(handlers.list(request, createResponse().res)).rejects.toMatchObject({ code: "STREAM_NOT_FOUND" })
+  })
+})
 
 describe("delegation requeue handler", () => {
   afterEach(() => mock.restore())

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, test } from "bun:test"
 import { AgentTriggers } from "@threahq/types"
 import { resolveTurnPurpose, deriveTurnFlags, type TurnPurpose } from "./turn-purpose"
 
@@ -17,6 +17,13 @@ describe("resolveTurnPurpose", () => {
       kind: "draft_test",
       draftId: "pcd_1",
     })
+  })
+
+  test("should answer a mention as a mention, and any other turn as catching up", () => {
+    expect([resolveTurnPurpose({ trigger: AgentTriggers.MENTION }), resolveTurnPurpose({})]).toEqual([
+      { kind: "mention" },
+      { kind: "catch_up" },
+    ])
   })
 
   it("should resolve onboarding_greeting over the mention trigger", () => {

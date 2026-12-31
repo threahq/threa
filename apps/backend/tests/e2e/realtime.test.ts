@@ -145,6 +145,20 @@ describe("Real-time Events", () => {
   })
 
   describe("Room Scoping", () => {
+    test("should push a stream's new brief to viewers with the stream open", async () => {
+      const stream = await createScratchpad(client, workspaceId)
+      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
+      const pushed = waitForEvent<{ streamId: string; event: { eventType: string } }>(socket, "stream:brief_updated")
+
+      const { status } = await client.request("PUT", `/api/workspaces/${workspaceId}/streams/${stream.id}/brief`, {
+        content: "Goal: ship v2",
+        version: 0,
+      })
+
+      expect(status).toBe(200)
+      expect(await pushed).toMatchObject({ streamId: stream.id, event: { eventType: "brief_updated" } })
+    })
+
     test("should not receive events for streams not joined", async () => {
       const stream1 = await createScratchpad(client, workspaceId)
       const stream2 = await createScratchpad(client, workspaceId)
@@ -385,12 +399,15 @@ describe("Guest roster", () => {
   })
 
   test("should list a stranger in a guest's people once the stranger joins a stream the guest reads", async () => {
+    const newcomerClient = new TestClient()
+    await loginAs(newcomerClient, `guest-roster-newcomer-${runId}@example.com`, "Guest Roster Newcomer")
+    const newcomer = await joinWorkspace(newcomerClient, workspaceId)
     const before = await peopleIdsOf(guestClient)
 
-    expect((await addStreamMember(owner, workspaceId, sharedChannel.id, stranger.id)).status).toBe(201)
+    expect((await addStreamMember(owner, workspaceId, sharedChannel.id, newcomer.id)).status).toBe(201)
     const after = await peopleIdsOf(guestClient)
 
-    expect({ before: before.includes(stranger.id), after: after.includes(stranger.id) }).toEqual({
+    expect({ before: before.includes(newcomer.id), after: after.includes(newcomer.id) }).toEqual({
       before: false,
       after: true,
     })

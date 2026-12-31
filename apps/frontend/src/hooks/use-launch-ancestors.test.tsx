@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { useState } from "react"
 import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -49,17 +49,12 @@ function mount(initialEntries: string[]) {
 }
 
 describe("useRebuildLaunchAncestors", () => {
-  const streams = vi.spyOn(workspaceStoreModule, "useWorkspaceStreams")
-  const loaded = vi.spyOn(workspaceStoreModule, "useWorkspaceStreamsLoaded")
-
   beforeEach(() => {
     resetLaunchAncestorsForTests()
-    streams.mockReturnValue([CHANNEL, THREAD] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceStreams>)
-    loaded.mockReturnValue(true)
-  })
-  afterEach(() => {
-    streams.mockReset()
-    loaded.mockReset()
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([CHANNEL, THREAD] as unknown as ReturnType<
+      typeof workspaceStoreModule.useWorkspaceStreams
+    >)
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreamsLoaded").mockReturnValue(true)
   })
 
   it("puts a thread's channel beneath it, so back lands on the channel and not outside the app", async () => {

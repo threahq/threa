@@ -131,11 +131,15 @@ test.describe("Account switch — two accounts sharing a workspace", () => {
     const composer = page.locator("[data-editor-zone='main'] [contenteditable='true']").last()
     await expect(composer).toBeVisible({ timeout: 20_000 })
     await composer.click()
+    const sendStarted = page.waitForRequest(
+      (request) => request.method() === "POST" && request.url().endsWith("/messages")
+    )
     await page.keyboard.type(strandedText)
     await page.keyboard.press("Enter")
     await expect(page.locator("[data-author-name]").filter({ hasText: strandedText }).first()).toBeVisible({
       timeout: 20_000,
     })
+    await sendStarted
 
     await openAccountPicker(page, a.profileName)
     await pickAccount(page, b.user.email)

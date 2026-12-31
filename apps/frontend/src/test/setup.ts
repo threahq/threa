@@ -4,7 +4,7 @@ import { IDBFactory } from "fake-indexeddb"
 import Dexie from "dexie"
 import { cleanup } from "@testing-library/react"
 import { onlineManager } from "@tanstack/react-query"
-import { afterEach, beforeEach, vi } from "vitest"
+import { afterAll, afterEach, beforeEach, vi } from "vitest"
 import { setAssertedAccount } from "@/api/account-assertion"
 import { setActiveDb, ThreaDatabase } from "@/db/database"
 import { resetStorageDiagnosticsForTests } from "@/db/sqlite-mirror/storage-diagnostics"
@@ -165,7 +165,14 @@ Dexie.disableBfCache = true
 globalThis.indexedDB = new IDBFactory()
 Dexie.dependencies.indexedDB = globalThis.indexedDB
 setActiveDb(new ThreaDatabase("threa"))
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  flushModuleStoreCaches()
+})
+
+const TIPTAP_DESTROY_DELAY_MS = 1
+const realSetTimeout = globalThis.setTimeout
+afterAll(() => new Promise<void>((resolve) => realSetTimeout(resolve, TIPTAP_DESTROY_DELAY_MS + 1)))
 
 function restoreGlobalProperties(): void {
   const windowKeys = [

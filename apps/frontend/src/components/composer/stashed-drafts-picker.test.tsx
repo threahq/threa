@@ -66,14 +66,13 @@ function renderPicker(overrides: Partial<Parameters<typeof StashedDraftsPicker>[
   return { ...props, focusComposer, rerenderWith, unmount }
 }
 
-describe("StashedDraftsPicker", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    isTouchMockValue = false
-    vi.spyOn(inputModeModule, "useInputMode").mockImplementation(() => (isTouchMockValue ? "touch" : "mouse"))
-    vi.spyOn(toast, "error").mockReturnValue("" as ReturnType<typeof toast.error>)
-  })
+beforeEach(() => {
+  isTouchMockValue = false
+  vi.spyOn(inputModeModule, "useInputMode").mockImplementation(() => (isTouchMockValue ? "touch" : "mouse"))
+  vi.spyOn(toast, "error").mockReturnValue("" as ReturnType<typeof toast.error>)
+})
 
+describe("StashedDraftsPicker", () => {
   it("keeps the editor focused when pressing popover buttons on touch", async () => {
     isTouchMockValue = true
     renderPicker()

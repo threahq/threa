@@ -1,5 +1,5 @@
 import { createRef, useState, type ReactNode } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DropdownMenuContent, DropdownMenuItem } from "./dropdown-menu"
@@ -16,13 +16,15 @@ function pointerRestsOnTrigger() {
   })
 }
 
+function focusCameFromTheKeyboard() {
+  vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector: string) {
+    return selector === ":focus-visible" ? this === document.activeElement : nativeMatches.call(this, selector)
+  })
+}
+
 async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 }
-
-afterEach(() => {
-  vi.restoreAllMocks()
-})
 
 function renderWithProvider(ui: ReactNode) {
   return render(<TooltipProvider delayDuration={0}>{ui}</TooltipProvider>)
@@ -115,6 +117,7 @@ describe("LazyTooltip", () => {
   it("keeps keyboard focus on the trigger it swaps in and shows the tooltip", async () => {
     const user = userEvent.setup()
     const ref = createRef<HTMLButtonElement>()
+    focusCameFromTheKeyboard()
     renderTooltip({ ref })
     await user.tab()
     const trigger = screen.getByRole("button", { name: "Reply" })

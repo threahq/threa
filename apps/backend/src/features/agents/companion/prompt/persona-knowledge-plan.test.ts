@@ -65,6 +65,14 @@ describe("planPersonaKnowledge — cumulative block budget walk", () => {
     expect(plans[1]).toEqual({ mode: "summary", truncated: false, source: "summary", truncateAt: null })
   })
 
+  test("should cut the summary rather than the longer full text when neither fits the remaining budget", () => {
+    const plans = planPersonaKnowledge([
+      lengths({ summaryChars: PERSONA_ATTACHMENT_BLOCK_MAX_CHARS - 100 }),
+      lengths({ fullTextChars: 4000, summaryChars: 500 }),
+    ])
+    expect(plans[1]).toEqual({ mode: "summary", truncated: true, source: "summary", truncateAt: 100 })
+  })
+
   test("a post-budget file with no summary renders the marker (name_only), never dropped", () => {
     const plans = planPersonaKnowledge([
       lengths({ summaryChars: PERSONA_ATTACHMENT_BLOCK_MAX_CHARS + 1 }),

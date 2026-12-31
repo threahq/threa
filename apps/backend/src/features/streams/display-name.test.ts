@@ -66,3 +66,21 @@ describe("scratchpad display names", () => {
     }
   })
 })
+
+describe("dm display names", () => {
+  const dm = { id: "stream_dm", workspaceId: "ws_1", type: "dm", displayName: null, slug: null } as Stream
+  const participants = [
+    { id: "usr_alice", name: "Alice" },
+    { id: "usr_bob", name: "Bob" },
+  ]
+
+  test("should name the other participant when the viewer is known, and nobody when the viewer is not", () => {
+    expect({
+      viewed: getEffectiveDisplayName(dm, { participants, viewingUserId: "usr_alice" }),
+      noViewer: getEffectiveDisplayName(dm, { participants }),
+    }).toEqual({
+      viewed: { displayName: "Bob", source: "participants" },
+      noViewer: { displayName: "Direct message", source: "placeholder" },
+    })
+  })
+})

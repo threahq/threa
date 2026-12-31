@@ -626,6 +626,8 @@ describe("StreamService.createThreadOn anchor routing", () => {
     mockInsertOutbox.mockReset().mockResolvedValue({ id: 1n } as never)
     mockMessageFindByIdForUpdate.mockReset()
     mockEventFindById.mockReset()
+    spyOn(StreamContextRepository, "insertMany").mockResolvedValue(0)
+    spyOn(StreamMemberRepository, "findByStreamAndMember").mockResolvedValue(null)
   })
 
   test("event anchor: threadable event succeeds, passes parentAnchorId, adds event actor as member", async () => {

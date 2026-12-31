@@ -46,12 +46,12 @@ describe("Attachment upload sweep", () => {
   })
 
   function createService(storageDelete = mock(async () => {})) {
-    const storage = { delete: storageDelete } as any
+    const storage = { delete: storageDelete, getObjectStat: async () => ({ sizeBytes: 10 }) } as any
     const malwareScanner = { scan: mock(async () => ({ status: AttachmentSafetyStatuses.CLEAN })) } as any
     return { service: new AttachmentService(pool, storage, malwareScanner), storageDelete }
   }
 
-  async function reserveVia(service: AttachmentService, opts?: { bindToMessage?: boolean }) {
+  async function reserveVia(service: AttachmentService, opts?: { bindToMessage?: boolean; e2e?: boolean }) {
     const id = attachmentId()
     await service.reserve({
       id,
@@ -60,7 +60,7 @@ describe("Attachment upload sweep", () => {
       filename: "stale.bin",
       mimeType: "application/octet-stream",
       sizeBytes: 10,
-      e2e: false,
+      e2e: opts?.e2e ?? false,
     })
     if (opts?.bindToMessage) {
       const msgId = messageId()
@@ -86,6 +86,22 @@ describe("Attachment upload sweep", () => {
       `)
     }
   }
+
+  test("should announce that an encrypted file finished uploading when it is already in a message", async () => {
+    const { service } = createService()
+    const id = await reserveVia(service, { bindToMessage: true, e2e: true })
+    const attachment = await AttachmentRepository.findById(pool, testWorkspaceId, id)
+
+    await service.completeReservedUpload({ attachment: attachment! })
+
+    const events = await pool.query(sql`
+      SELECT payload FROM outbox
+      WHERE event_type = 'attachment:upload_status_changed' AND payload->>'attachmentId' = ${id}
+    `)
+    expect(events.rows.map((r) => r.payload)).toMatchObject([
+      { uploadStatus: "uploaded", safetyStatus: "e2e_unscanned", streamId: testStreamId },
+    ])
+  })
 
   test("idle reserved rows flip to failed; bound ones emit a status event", async () => {
     const { service } = createService()

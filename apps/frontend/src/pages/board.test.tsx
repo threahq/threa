@@ -504,9 +504,11 @@ describe("BoardFeed coming back to a remembered card", () => {
     )
     await screen.findByText("Landing on conv_left of 4")
 
-    await act(async () => {
-      expect(await feed.current!.revealCard("conv_asked")).toBe("shown")
+    let revealed: Promise<string> | undefined
+    act(() => {
+      revealed = feed.current!.revealCard("conv_asked")
     })
+    expect(await revealed).toBe("shown")
 
     expect(screen.getByText("Landing on nothing of 4")).toBeInTheDocument()
     expect(scrollToIndex.mock.calls).toEqual([[1, { align: "start" }]])

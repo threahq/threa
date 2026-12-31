@@ -141,6 +141,17 @@ describe("formatMessagesWithTemporal — who said what", () => {
     ])
   })
 
+  test("should name an author from the stream's participants when the resolved actors leave them out", () => {
+    const formatted = formatMessagesWithTemporal(
+      [userMsg({ authorId: "user_bob" })],
+      { ...baseContext, participants: [{ id: "user_bob", name: "Bob" }] },
+      SELF,
+      names
+    )
+
+    expect(formatted[0].content).toContain("[@Bob] Hello there")
+  })
+
   test("should name authors without timestamps when the stream has no temporal context", () => {
     const formatted = formatMessagesWithTemporal(
       [userMsg({ authorId: "bot_t3code", authorType: AuthorTypes.BOT, contentMarkdown: "done" })],

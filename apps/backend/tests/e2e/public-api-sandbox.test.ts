@@ -35,7 +35,6 @@ describe("Public API v1 — sandbox tokens", () => {
   let persona: string
   let invokerId: string
   let token: string
-  let tokenId: string
 
   async function mint(agentStreamId = capturedId, capturedStreamIds = [capturedId]) {
     await StreamSandboxRepository.insertIfAbsent(pool, {
@@ -101,9 +100,7 @@ describe("Public API v1 — sandbox tokens", () => {
     invokerId = data.data.users.find((u) => u.workosUserId === user.id)!.id
 
     persona = personaId()
-    const minted = await mint()
-    token = minted.value
-    tokenId = minted.session.id
+    token = (await mint()).value
   })
 
   afterAll(async () => {
@@ -182,9 +179,14 @@ describe("Public API v1 — sandbox tokens", () => {
   })
 
   test("should stop answering once the token is revoked, its reads kept on the sandbox", async () => {
-    await tokens.revoke(workspaceId, tokenId)
-    const res = await api(`/api/v1/workspaces/${workspaceId}/streams`, token)
-    expect({ status: res.status, content: await boxContent(capturedId) }).toEqual({
+    const box = streamId()
+    const reader = await mint(box)
+    const read = await api(`/api/v1/workspaces/${workspaceId}/streams/${capturedId}/messages`, reader.value)
+    expect(read.status).toBe(200)
+
+    await tokens.revoke(workspaceId, reader.session.id)
+    const res = await api(`/api/v1/workspaces/${workspaceId}/streams`, reader.value)
+    expect({ status: res.status, content: await boxContent(box) }).toEqual({
       status: 401,
       content: [capturedId],
     })
