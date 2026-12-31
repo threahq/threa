@@ -186,6 +186,14 @@ describe("PersonaRepository personal-persona visibility (user-scoped-personas)",
     owner_user_id: "user_owner",
   }
 
+  test("should find Ariadne by slug when the workspace keeps her on, and not when it disables her", async () => {
+    const disabled = { agent_id: ARIADNE_AGENT_ID, patch: { status: "disabled" } }
+    const idsFor = async (overrides: unknown[]) =>
+      (await PersonaRepository.findBySlugs(createDb([overrides, []]), ["ariadne"], "workspace_1")).map(({ id }) => id)
+
+    expect({ on: await idsFor([]), off: await idsFor([disabled]) }).toEqual({ on: [ARIADNE_AGENT_ID], off: [] })
+  })
+
   test("findBySlugs: the owner's own personal row shadows a same-slug workspace custom (order-independent)", async () => {
     const wsFirst = createDb([[], [coachWorkspaceRow, coachPersonalRow]])
     const a = await PersonaRepository.findBySlugs(wsFirst, ["coach"], "workspace_1", "user_owner")

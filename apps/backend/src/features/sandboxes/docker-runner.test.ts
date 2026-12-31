@@ -17,6 +17,7 @@ case "$1" in
   exec)
     case "$*" in
       *broker.js*) echo ready ;;
+      *print-chunks*) printf 1234; sleep 0.2; printf 5678; sleep 0.2; printf 9 ;;
       *timeout*) sleep 0.2; echo out ;;
     esac ;;
 esac
@@ -134,6 +135,16 @@ describe("DockerSandboxRunner", () => {
       tokenInAnyArgv: false,
       tokenInEnvOf: [`${hostUid}:broker`],
     })
+  })
+
+  test("should keep only the first maxOutputBytes and say so when a command prints more over time", async () => {
+    const runner = new DockerSandboxRunner({ apiPort: 40000 + Math.floor(Math.random() * 20000) })
+    const box = await runner.create({ internet: false, workspaceId: "ws_1", streamId: "stream_1" })
+    mountedApiDir()
+
+    const result = await runner.exec(box, "print-chunks", { timeoutSec: 5, maxOutputBytes: 6 })
+
+    expect(result).toMatchObject({ stdout: "123456", truncated: true })
   })
 
   test("should run one command at a time per box when two execs are sent at once", async () => {

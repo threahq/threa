@@ -1,5 +1,7 @@
-import { describe, expect, it } from "bun:test"
-import { listSessionControlCommandInfos, SESSION_CONTROL_COMMAND_NAMES } from "./catalog"
+import { describe, expect, it, test } from "bun:test"
+import { listServerCommandInfos, listSessionControlCommandInfos, SESSION_CONTROL_COMMAND_NAMES } from "./catalog"
+import { CommandRegistry } from "./registry"
+import { ThreadCommand } from "./thread-command"
 
 describe("session-control command catalog", () => {
   it("defines command info for every canonical runtime command", () => {
@@ -45,5 +47,16 @@ describe("session-control command catalog", () => {
       scope: "stream",
       args: [{ name: "--force", required: false, description: "Finish despite local runtime activity" }],
     })
+  })
+})
+
+describe("server command catalog", () => {
+  test("should list a command's arguments when it declares them", () => {
+    const registry = new CommandRegistry()
+    registry.register(new ThreadCommand())
+
+    expect(listServerCommandInfos(registry)).toMatchObject([
+      { name: "thread", args: [{ name: "message", required: true }] },
+    ])
   })
 })

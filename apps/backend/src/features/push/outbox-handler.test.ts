@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, test } from "bun:test"
 import type { OutboxEvent } from "../../lib/outbox"
 import { PushNotificationHandler } from "./outbox-handler"
 import type { PushService } from "./service"
@@ -30,5 +30,18 @@ describe("PushNotificationHandler", () => {
     }
 
     expect({ touched }).toEqual({ touched: [] })
+  })
+
+  test("should plan a reminder push when a saved reminder fires", async () => {
+    const planned: unknown[] = []
+    const pushService = {
+      planSavedReminderPush: async (_event: OutboxEvent, payload: unknown) => void planned.push(payload),
+    } as unknown as PushService
+    const handler = new TestablePushNotificationHandler({ pool: {} as any, pushService })
+    const payload = { workspaceId: "ws_test", targetUserId: "usr_reader", savedId: "saved_1" }
+
+    await handler.run({ id: 1n, eventType: "saved_reminder:fired", payload, createdAt: new Date() } as any)
+
+    expect(planned).toEqual([payload])
   })
 })

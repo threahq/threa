@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
+import { afterEach, describe, expect, it, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import type { Request, Response } from "express"
 import { SubagentStatuses } from "@threahq/types"
 import * as streamsModule from "../streams"
 import { createSubagentHandlers } from "./handlers"
-import type { SubagentRun } from "./repository"
+import { SubagentAlreadyActiveError, type SubagentRun } from "./repository"
 import type { SubagentService } from "./service"
 
 const NOW = new Date("2026-09-01T12:00:00.000Z")
@@ -137,5 +137,24 @@ describe("subagent cancel handler", () => {
       code: "SUBAGENT_NOT_FOUND",
     })
     expect(cancel).not.toHaveBeenCalled()
+  })
+})
+
+describe("subagent requeue handler", () => {
+  afterEach(() => mock.restore())
+
+  test("should answer 409 when another subagent is already active in the stream", async () => {
+    spyOn(streamsModule, "checkStreamAccess").mockResolvedValue({ id: "stream_1" } as never)
+    const handlers = makeHandlers({
+      getById: mock(async () => makeRun({ status: SubagentStatuses.COMPLETED })),
+      requeue: mock(async () => {
+        throw new SubagentAlreadyActiveError("stream_1")
+      }),
+    })
+
+    await expect(handlers.requeue(makeRequest(), createResponse().res)).rejects.toMatchObject({
+      status: 409,
+      code: "SUBAGENT_ALREADY_ACTIVE",
+    })
   })
 })

@@ -17,6 +17,10 @@ describe("normalizeUrl", () => {
     )
   })
 
+  test("should give one address when two links differ only in the order of their query parameters", () => {
+    expect(normalizeUrl("https://example.com/page?b=2&a=1")).toBe(normalizeUrl("https://example.com/page?a=1&b=2"))
+  })
+
   test("normalizes GitHub file column anchors down to line ranges", () => {
     expect(normalizeUrl("https://github.com/octocat/hello-world/blob/main/src/app.ts#L14C2-L17C9")).toBe(
       "https://github.com/octocat/hello-world/blob/main/src/app.ts#L14-L17"

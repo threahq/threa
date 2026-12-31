@@ -145,6 +145,20 @@ describe("Real-time Events", () => {
   })
 
   describe("Room Scoping", () => {
+    test("should push a stream's new brief to viewers with the stream open", async () => {
+      const stream = await createScratchpad(client, workspaceId)
+      await joinRoom(socket, `ws:${workspaceId}:stream:${stream.id}`)
+      const pushed = waitForEvent<{ streamId: string; event: { eventType: string } }>(socket, "stream:brief_updated")
+
+      const { status } = await client.request("PUT", `/api/workspaces/${workspaceId}/streams/${stream.id}/brief`, {
+        content: "Goal: ship v2",
+        version: 0,
+      })
+
+      expect(status).toBe(200)
+      expect(await pushed).toMatchObject({ streamId: stream.id, event: { eventType: "brief_updated" } })
+    }, 15_000)
+
     test("should not receive events for streams not joined", async () => {
       const stream1 = await createScratchpad(client, workspaceId)
       const stream2 = await createScratchpad(client, workspaceId)
