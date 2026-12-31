@@ -27,13 +27,14 @@ describe("Search E2E Tests", () => {
       const scratchpad = await createScratchpad(client, workspace.id, "off")
 
       const uniqueWord = `unicorn${testRunId}`
-      await sendMessage(client, workspace.id, scratchpad.id, `I saw a ${uniqueWord} yesterday`)
+      const match = await sendMessage(client, workspace.id, scratchpad.id, `I saw a ${uniqueWord} yesterday`)
       await sendMessage(client, workspace.id, scratchpad.id, "Regular message without the word")
 
       const results = await search(client, workspace.id, { query: uniqueWord })
+      const quotedResults = await search(client, workspace.id, { query: `"${uniqueWord}"` })
 
-      expect(results.length).toBe(1)
-      expect(results[0].content).toContain(uniqueWord)
+      expect(results.map((result) => result.id)).toContain(match.id)
+      expect(quotedResults.map((result) => result.id)).toEqual([match.id])
     })
   })
 
