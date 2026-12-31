@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from "vitest"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { Router } from "react-router-dom"
+import { Router, parsePath } from "react-router-dom"
 import { QuickSwitcher } from "./quick-switcher"
 import { SidebarProvider } from "@/contexts/sidebar-context"
 import { PanelProvider } from "@/contexts/panel-context"
@@ -22,6 +22,7 @@ import * as e2eUnlockModule from "@/components/encryption/e2e-unlock-provider"
 import * as e2eSessionStoreModule from "@/stores/e2e-session-store"
 import * as authModule from "@/auth"
 import * as workspaceStoreModule from "@/stores/workspace-store"
+import { StreamPickProvider } from "@/components/layout/sidebar/stream-pick"
 import * as streamsApiModule from "@/api/streams"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import * as contextsModule from "@/contexts"
@@ -79,7 +80,7 @@ function toPathString(to: { pathname: string; search?: string; hash?: string }):
 let routerPathname = "/"
 
 function RouterWrapper({ children }: { children: React.ReactNode }) {
-  const [location] = useState(() => ({
+  const [location, setLocation] = useState(() => ({
     pathname: routerPathname,
     search: "",
     hash: "",
@@ -103,6 +104,7 @@ function RouterWrapper({ children }: { children: React.ReactNode }) {
       } else {
         mockNavigate(path)
       }
+      setLocation((from) => ({ ...from, search: "", hash: "", ...parsePath(path) }))
     },
     replace: (to: unknown) => {
       const path =
@@ -376,16 +378,25 @@ describe("QuickSwitcher Integration Tests", () => {
           parentStreamId: "stream_host",
         }),
       ]
-      renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
+      vi.spyOn(workspaceStoreModule, "getCachedWorkspaceTables").mockReturnValue({
+        streams: mockWorkspaceBootstrap.data.streams,
+      } as unknown as ReturnType<typeof workspaceStoreModule.getCachedWorkspaceTables>)
+      renderWithProviders(
+        <StreamPickProvider workspaceId="workspace_1">
+          <QuickSwitcher {...defaultProps} open={true} />
+        </StreamPickProvider>
+      )
 
       await user.click(screen.getByText("churn number sanity-check"))
 
       expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_host")
-      expect(getAsideState()).toMatchObject({
-        hostKey: "/w/workspace_1/s",
-        hostStreamId: "stream_host",
-        asideId: "stream_aside_mine",
-      })
+      await waitFor(() =>
+        expect(getAsideState()).toMatchObject({
+          hostKey: "/w/workspace_1/s",
+          hostStreamId: "stream_host",
+          asideId: "stream_aside_mine",
+        })
+      )
     })
 
     it("finds a named thread by its title, and leaves threads out of the unnarrowed palette", async () => {

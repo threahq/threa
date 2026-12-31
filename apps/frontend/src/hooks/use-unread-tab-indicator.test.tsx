@@ -13,7 +13,7 @@ function setup(unreadCounts: Record<string, number>, mutedStreamIds: string[] = 
   } as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([
     { id: "stream_channel", type: StreamTypes.CHANNEL },
-    { id: "stream_aside", type: StreamTypes.ASIDE },
+    { id: "stream_aside", type: StreamTypes.ASIDE, parentStreamId: "stream_channel" },
     { id: "stream_aside_thread", type: StreamTypes.THREAD, rootStreamId: "stream_aside" },
   ] as never)
 }
@@ -25,9 +25,9 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe("useUnreadTabIndicator", () => {
-  it("never counts an aside's unread, nor a thread's inside it — a pull surface lights no badge", () => {
+  it("should count an unread aside but not a thread inside it", () => {
     setup({ stream_channel: 2, stream_aside: 5, stream_aside_thread: 4 })
     renderHook(() => useUnreadTabIndicator(WS))
-    expect(document.title).toBe("(2) | Threa")
+    expect(document.title).toBe("(7) | Threa")
   })
 })

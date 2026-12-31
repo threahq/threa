@@ -1,12 +1,11 @@
 import { useState, useMemo, useCallback } from "react"
 import { ChannelIcon, Plus, Archive } from "@/components/icons"
-import { StreamTypes, draftStreamScope, getAvatarUrl, isOpenVisibility } from "@threahq/types"
+import { StreamTypes, getAvatarUrl, isOpenVisibility } from "@threahq/types"
 import type { Stream, StreamType } from "@threahq/types"
 import { collectSealedStreamIds, getStreamName, resolveDmDisplayName, streamLabel } from "@/lib/streams"
 import { STREAM_ICONS } from "@/lib/stream-visuals"
 import { createDmDraftId, useArchivedStreams, useUnreadCounts, useActivityCounts } from "@/hooks"
 import { isPickableUser, useWorkspaceUnreadState, type CachedUnreadState } from "@/stores/workspace-store"
-import { asideHostKey, openAside } from "@/stores/aside-store"
 import { Button } from "@/components/ui/button"
 import { RemovableValue } from "@/components/ui/removable-value"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -233,15 +232,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
         href,
         onSelect: () => {
           closeDialog()
-          if (asideHost) {
-            openAside({
-              hostKey: asideHostKey(href),
-              hostStreamId: asideHost,
-              asideId: stream.id,
-              originScope: draftStreamScope(asideHost),
-            })
-          }
-          if (!pick(asideHost ?? stream.id)) navigate(href)
+          if (!pick(stream.id)) navigate(href)
         },
         unreadCount,
         mentionCount,

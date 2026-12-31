@@ -87,9 +87,11 @@ async function expectNoAsideChrome(page: Page): Promise<void> {
   await expect(asidePane(page)).toHaveCount(0)
 }
 
-async function expectSilent(page: Page, asideId: string): Promise<void> {
+const sidebarRow = (page: Page, streamId: string) =>
+  page.getByRole("navigation", { name: "Sidebar navigation" }).locator(`a[href$="/s/${streamId}"]`)
+
+async function expectNoToast(page: Page): Promise<void> {
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
-  await expect(page.locator(`nav a[href*="${asideId}"]`)).toHaveCount(0)
 }
 
 test.describe("Aside — desktop surface", () => {
@@ -171,7 +173,7 @@ test.describe("Aside — desktop surface", () => {
     await expect(asidePane(page)).toBeVisible()
     await expect(hostScroller(page, streamId).getByText("What is this about?")).toHaveCount(0)
     await expect(hostScroller(page, streamId).locator(`a[href*="${asideId}"]`)).toHaveCount(0)
-    await expectSilent(page, asideId!)
+    await expectNoToast(page)
 
     await page.getByRole("button", { name: "Close aside" }).click()
     await expectNoAsideChrome(page)
@@ -186,7 +188,56 @@ test.describe("Aside — desktop surface", () => {
     await anchorRow(page, streamId).click()
     await expect(asidePane(page)).toBeVisible({ timeout: 10000 })
     await expect(anchorRow(page, streamId)).toHaveAttribute("data-attention", "open")
-    await expectSilent(page, asideId!)
+    await expectNoToast(page)
+  })
+
+  test("should show an unread reply in the Inbox and open it beside its host from the sidebar", async ({ page }) => {
+    const otherStreamId = await createChannelViaApi(page, workspaceId, `elsewhere-${testId}`, "public")
+    const streamId = await createChannelViaApi(page, workspaceId, `aside-${testId}`, "public")
+    await expectApiOk(
+      await page.request.patch(`/api/workspaces/${workspaceId}/sidebar-config`, {
+        data: {
+          basePreset: "all",
+          sections: [
+            { id: "unread", spec: { kind: "unread" } },
+            { id: "channels", spec: { kind: "type", streamType: "channel" } },
+          ],
+        },
+      }),
+      "Set a sidebar with an Inbox"
+    )
+    await seedMessages(page, workspaceId, streamId, `[${testId}]`, 1)
+    const created = await page.request.post(`/api/workspaces/${workspaceId}/streams`, {
+      data: { type: "aside", parentStreamId: streamId },
+    })
+    await expectApiOk(created, "Create an aside")
+    const asideId = ((await created.json()) as { stream: { id: string } }).stream.id
+    await page.goto(`/w/${workspaceId}/s/${otherStreamId}`)
+    await expect(page.getByRole("heading", { name: `#elsewhere-${testId}`, level: 1 })).toBeVisible({ timeout: 20000 })
+    await expect(sidebarRow(page, asideId)).toHaveCount(0)
+
+    await expectApiOk(
+      await page.request.post(`/api/workspaces/${workspaceId}/messages`, {
+        data: { streamId: asideId, content: "What should I answer?" },
+      }),
+      "Ask in the aside"
+    )
+    const inbox = page.locator("div.mb-4", { has: page.getByRole("heading", { name: "Inbox", level: 3 }) })
+    await expect(inbox.locator(`a[href$="/s/${asideId}"]`)).toContainText(`#aside-${testId}`, {
+      timeout: AGENT_REPLY_TIMEOUT,
+    })
+
+    await sidebarRow(page, asideId).first().click()
+    await expect(asidePane(page)).toHaveAttribute("data-aside-id", asideId, { timeout: 15000 })
+    await expect(hostScroller(page, streamId)).toHaveCount(1)
+    expect(new URL(page.url()).pathname).toBe(`/w/${workspaceId}/s/${streamId}`)
+    await expect(sidebarRow(page, asideId).first()).toHaveAttribute("aria-current", "page")
+    await expect(asideChat(page).getByText(/stub response from the companion/)).toBeVisible({ timeout: 15000 })
+
+    await page.getByRole("button", { name: "Close aside" }).click()
+    await expectNoAsideChrome(page)
+    await sidebarRow(page, asideId).first().click()
+    await expect(asidePane(page)).toHaveAttribute("data-aside-id", asideId, { timeout: 15000 })
   })
 
   test("lives in the URL as a pane of its host: Back closes it, and a reload leaves it closed", async ({ page }) => {
@@ -264,7 +315,7 @@ test.describe("Aside — desktop surface", () => {
     await expectNoAsideChrome(page)
     expect(page.url()).toContain(otherStreamId)
 
-    await page.getByRole("link", { name: `#aside-${testId}` }).click()
+    await sidebarRow(page, streamId).click()
     await expect(anchorRow(page, streamId)).toHaveAttribute("data-aside-id", asideId!, { timeout: 15000 })
     await expectNoAsideChrome(page)
     await expect(anchorRow(page, streamId)).toHaveAttribute("data-state", "closed")
@@ -273,6 +324,6 @@ test.describe("Aside — desktop surface", () => {
     await expect(asidePane(page)).toBeVisible({ timeout: 10000 })
     await expect(asidePane(page)).toHaveAttribute("data-aside-id", asideId!)
     await expect(anchorRow(page, streamId)).toHaveAttribute("data-state", "open")
-    await expectSilent(page, asideId!)
+    await expectNoToast(page)
   })
 })

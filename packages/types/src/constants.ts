@@ -148,7 +148,7 @@ export const STREAM_TYPE_CAPABILITIES = {
     hostsAsides: false,
     hostsDocs: false,
     root: null,
-    nested: { listed: false, sidebarSection: null, ownMembers: true, addMembers: false },
+    nested: { listed: false, sidebarSection: "root", ownMembers: true, addMembers: false },
   },
   doc: {
     messagesReadOnly: StreamReadOnlyReasons.DOC_STREAM,
@@ -415,7 +415,7 @@ export const NOTIFICATION_CONFIG: Record<StreamType, NotificationConfig> = {
   system: { defaultLevel: "everything", allowedLevels: ["everything", "muted"] },
   channel: { defaultLevel: "mentions", allowedLevels: ["everything", "activity", "mentions", "muted"] },
   thread: { defaultLevel: "activity", allowedLevels: ["everything", "activity", "mentions", "muted"] },
-  aside: { defaultLevel: "muted", allowedLevels: ["muted"] },
+  aside: { defaultLevel: "activity", allowedLevels: ["everything", "activity", "mentions", "muted"] },
   doc: { defaultLevel: "muted", allowedLevels: ["muted"] },
 }
 

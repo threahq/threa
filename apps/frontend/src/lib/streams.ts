@@ -35,6 +35,13 @@ export function hiddenStreamIds(
   return hidden
 }
 
+export function sidebarHiddenStreamIds(streams: Parameters<typeof hiddenStreamIds>[0]): Set<string> {
+  const hidden = hiddenStreamIds(streams)
+  for (const stream of streams)
+    if (isHiddenStreamType(stream) && streamCapabilities(stream).sidebarSection) hidden.delete(stream.id)
+  return hidden
+}
+
 export function getStreamTypeLabel(type: StreamType): string {
   switch (type) {
     case StreamTypes.SCRATCHPAD:

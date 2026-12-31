@@ -13,6 +13,7 @@ export interface StreamItemData extends StreamWithPreview {
   dmPeerUserId?: string
   nameDecrypting?: boolean
   hasLoadedDraft?: boolean
+  treeRootId: string | null
   treeParentId?: string
   held?: boolean
   unreadReaction?: UnreadReactionSignal

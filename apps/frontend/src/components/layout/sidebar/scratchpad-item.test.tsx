@@ -56,6 +56,7 @@ function createScratchpad(overrides: Partial<StreamItemData> = {}): StreamItemDa
     visibility: Visibilities.PRIVATE,
     parentStreamId: null,
     rootStreamId: null,
+    treeRootId: null,
     companionMode: "on",
     companionPersonaId: null,
     createdBy: "user_1",

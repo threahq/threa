@@ -62,6 +62,7 @@ function createStream(overrides: Partial<StreamItemData> = {}): StreamItemData {
     visibility: Visibilities.PUBLIC,
     parentStreamId: null,
     rootStreamId: null,
+    treeRootId: null,
     companionMode: "off",
     companionPersonaId: null,
     createdBy: "user_1",

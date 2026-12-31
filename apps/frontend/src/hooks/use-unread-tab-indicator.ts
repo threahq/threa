@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { useWorkspaceStreams, useWorkspaceUnreadState, type CachedUnreadState } from "@/stores/workspace-store"
-import { hiddenStreamIds } from "@/lib/streams"
+import { sidebarHiddenStreamIds } from "@/lib/streams"
 import { buildPageTitle, usePageStreamName } from "@/lib/page-title"
 
 const DARK_FAVICON_SVG = `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -51,7 +51,7 @@ export function useUnreadTabIndicator(workspaceId: string) {
   const mutedStreamIds = unreadState?.mutedStreamIds ?? []
 
   const muted = new Set(mutedStreamIds)
-  const hidden = hiddenStreamIds(streams)
+  const hidden = sidebarHiddenStreamIds(streams)
   let totalUnread = 0
   for (const [streamId, count] of Object.entries(unreadCounts)) {
     if (!muted.has(streamId) && !hidden.has(streamId)) totalUnread += count

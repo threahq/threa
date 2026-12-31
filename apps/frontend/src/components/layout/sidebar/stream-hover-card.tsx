@@ -3,7 +3,12 @@ import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Check, CheckCheck, SmilePlus, OpenInAppIcon, ThreadIcon } from "@/components/icons"
-import { ENCRYPTED_MESSAGE_PREVIEW_LABEL, StreamTypes, type StreamWithPreview } from "@threahq/types"
+import {
+  ENCRYPTED_MESSAGE_PREVIEW_LABEL,
+  StreamTypes,
+  streamCapabilities,
+  type StreamWithPreview,
+} from "@threahq/types"
 import { docKeys, docsApi } from "@/api/docs"
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { MarkdownContent } from "@/components/ui/markdown-content"
@@ -192,7 +197,7 @@ function HoverCardHeader({
           <Check />
         </CardAction>
       )}
-      {stream.type !== StreamTypes.THREAD && (
+      {streamCapabilities(stream).sidebarSection !== "root" && (
         <CardLink label="Threads" to={streamThreadsHref(workspaceId, stream.id)} onNavigate={onNavigate}>
           <ThreadIcon />
         </CardLink>

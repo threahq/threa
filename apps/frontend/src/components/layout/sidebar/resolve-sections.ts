@@ -2,11 +2,9 @@ import {
   STREAM_TYPE_CAPABILITIES,
   STREAM_TYPES,
   type StreamType,
-  StreamTypes,
   type SidebarSectionOrder,
   type SidebarTypeSection,
   defaultSectionOrder,
-  streamCapabilities,
   streamTypeCapabilities,
 } from "@threahq/types"
 import type { SidebarConfig, SidebarSection } from "./sidebar-config"
@@ -220,8 +218,7 @@ function resolveTypeSection(
   const order = (items: StreamItemData[]) => orderSection(section, items, input)
   const streams = processedStreams.filter((stream) => !exclude.has(stream.id))
   const threads = streams.filter(
-    (stream) =>
-      streamCapabilities(stream).sidebarSection === "root" && threadHomeType(stream, streamTypeById) === streamType
+    (stream) => stream.treeRootId !== null && threadHomeType(stream.treeRootId, streamTypeById) === streamType
   )
   const roots = STREAM_TYPES.filter(
     (type) => STREAM_TYPE_CAPABILITIES[type].root?.sidebarSection === streamType
@@ -231,10 +228,10 @@ function resolveTypeSection(
 }
 
 function threadHomeType(
-  thread: StreamItemData,
+  treeRootId: string,
   streamTypeById: ReadonlyMap<string, StreamType>
 ): SidebarTypeSection | null {
-  const rootType = thread.rootStreamId ? streamTypeById.get(thread.rootStreamId) : undefined
+  const rootType = streamTypeById.get(treeRootId)
   const section = rootType ? (streamTypeCapabilities(rootType).root?.sidebarSection ?? null) : null
   return section === "root" ? null : section
 }
@@ -249,7 +246,7 @@ function idleThreadIds(input: ResolveSectionsInput): ReadonlySet<string> {
 
 function isReadUnkeptThread(stream: StreamItemData, input: ResolveSectionsInput): boolean {
   return (
-    stream.type === StreamTypes.THREAD &&
+    stream.treeRootId !== null &&
     !input.keptThreadIds?.has(stream.id) &&
     !stream.unreadReaction &&
     !isUnreadStream(stream, input.getUnreadCount(stream.id))
@@ -273,7 +270,7 @@ function nestThreads(resolved: ResolvedSection[]): ResolvedSection[] {
   const rootSection = new Map<string, number>()
   resolved.forEach(({ section, items }, index) => {
     if (section.spec.kind === "unread") return
-    for (const item of items) if (item.type !== StreamTypes.THREAD) rootSection.set(item.id, index)
+    for (const item of items) if (item.treeRootId === null) rootSection.set(item.id, index)
   })
 
   const children = new Map<string, StreamItemData[]>()
@@ -282,12 +279,12 @@ function nestThreads(resolved: ResolvedSection[]): ResolvedSection[] {
     if (section.spec.kind === "unread") return
     const automatic = section.spec.kind === "smart" || section.spec.kind === "type"
     for (const item of items) {
-      if (item.type !== StreamTypes.THREAD || !item.rootStreamId) continue
-      const target = rootSection.get(item.rootStreamId)
+      if (item.treeRootId === null) continue
+      const target = rootSection.get(item.treeRootId)
       if (target === undefined || (target !== index && !automatic)) continue
-      const kids = children.get(item.rootStreamId) ?? []
+      const kids = children.get(item.treeRootId) ?? []
       kids.push(item)
-      children.set(item.rootStreamId, kids)
+      children.set(item.treeRootId, kids)
       moved.add(item.id)
     }
   })

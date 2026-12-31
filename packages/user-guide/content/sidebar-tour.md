@@ -44,7 +44,7 @@ Next to a stream's name, an unread marker is coloured by what is waiting:
 - Green: the latest message is from a bot.
 - Blue: other unread messages or activity.
 
-Threads appear nested under their parent stream's row when the parent is in the sidebar. Each stream row has a menu with its settings, labels, files and more.
+Unread threads and [asides](/guide/asides) appear nested under their parent stream's row when the parent is in the sidebar. Each stream row has a menu with its settings, labels, files and more.
 
 ## Getting started checklist
 

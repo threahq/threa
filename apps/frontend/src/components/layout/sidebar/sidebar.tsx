@@ -24,6 +24,7 @@ import { useSyncStatus } from "@/sync/sync-status"
 import { useSyncEngine } from "@/sync/sync-engine"
 import { deriveUnreadReactions } from "@/sync/unread-counters"
 import {
+  indexStreams,
   isPickableUser,
   useWorkspaceUsers,
   useWorkspaceStreams,
@@ -36,7 +37,14 @@ import {
   useWorkspaceMetadata,
   type CachedUnreadState,
 } from "@/stores/workspace-store"
-import { useCoordinatedLoading, useCurrentPane, useSidebar, usePreferencesOptional, usePanel } from "@/contexts"
+import {
+  useCoordinatedLoading,
+  useCurrentPane,
+  useSidebar,
+  usePreferencesOptional,
+  usePanel,
+  parseAsidePanel,
+} from "@/contexts"
 import { useCreateChannel } from "@/components/create-channel"
 import { Button } from "@/components/ui/button"
 import { SidebarShell } from "./sidebar-shell"
@@ -62,11 +70,12 @@ import {
   categorizeStream,
   isSidebarStreamVisible,
   isUnreadStream,
+  sidebarTreeRootId,
 } from "./utils"
 import type { StreamItemData } from "./types"
 import {
   collectSealedStreamIds,
-  hiddenStreamIds as collectHiddenStreamIds,
+  sidebarHiddenStreamIds,
   isUtilityStream,
   resolveDmDisplayName,
   streamLabel,
@@ -78,6 +87,7 @@ import { isClearInboxShortcutEvent, resolveClearInboxTargetStreamId } from "./in
 import { useStreamWarmup } from "@/hooks/use-stream-warmup"
 import { useStableCallback } from "@/hooks/use-stable-callback"
 import { useAgentActiveStreamIds } from "@/stores/agent-activity-store"
+import { useAsideState } from "@/stores/aside-store"
 import { holdSidebarThreads, useHeldSidebarThreads } from "@/stores/sidebar-held-threads-store"
 import { StreamTypes, LabelableResourceTypes } from "@threahq/types"
 import { CLEAR_INBOX_STREAM_ACTION_ID, formatKeyBinding, getEffectiveKeyBinding } from "@/lib/keyboard-shortcuts"
@@ -132,15 +142,19 @@ const SidebarBody = memo(function SidebarBody({
   const { streamId: routeStreamId, "*": splat } = useParams<{ streamId: string; "*": string }>()
   const { panelId, hasTabs } = usePanel()
   const currentPane = useCurrentPane()
-  const activeStreamId = hasTabs && currentPane !== null ? (streamOfPane(currentPane) ?? undefined) : routeStreamId
+  const openAsideId = useAsideState()?.asideId
+  const onAside = currentPane !== null && parseAsidePanel(currentPane) !== null
+  const paneStreamId = hasTabs && currentPane !== null ? (streamOfPane(currentPane) ?? undefined) : routeStreamId
+  const activeStreamId = onAside && openAsideId ? openAsideId : paneStreamId
   const agentActiveStreamIds = useAgentActiveStreamIds(workspaceId)
   const keptThreadIds = useMemo(() => {
     const ids = new Set(agentActiveStreamIds)
     if (routeStreamId) ids.add(routeStreamId)
     if (activeStreamId) ids.add(activeStreamId)
     if (panelId) ids.add(panelId)
+    if (openAsideId) ids.add(openAsideId)
     return ids
-  }, [agentActiveStreamIds, routeStreamId, activeStreamId, panelId])
+  }, [agentActiveStreamIds, routeStreamId, activeStreamId, panelId, openAsideId])
   const heldThreadIds = useHeldSidebarThreads(workspaceId)
   const location = useLocation()
   const syncStatus = useSyncStatus(`workspace:${workspaceId}`)
@@ -210,7 +224,8 @@ const SidebarBody = memo(function SidebarBody({
     [sealedStreamIdSignature]
   )
 
-  const hiddenStreamIds = useMemo(() => collectHiddenStreamIds(idbStreams), [idbStreams])
+  const hiddenStreamIds = useMemo(() => sidebarHiddenStreamIds(idbStreams), [idbStreams])
+  const streamsById = useMemo(() => indexStreams(idbStreams), [idbStreams])
   const streamTypeById = useMemo(() => new Map(idbStreams.map((stream) => [stream.id, stream.type])), [idbStreams])
 
   const streamsWithLoadedDraft = useMemo(
@@ -229,7 +244,8 @@ const SidebarBody = memo(function SidebarBody({
         const isMuted = mutedStreamIdSet.has(stream.id)
         const urgency = calculateUrgency(streamWithPreview, unreadCount, mentionCount, isMuted, activityCount)
         const section = categorizeStream(streamWithPreview, unreadCount, urgency, activityCount)
-        const dmPeerUserId = dmPeerByStreamId.get(stream.id) ?? dmPeerByStreamId.get(stream.rootStreamId ?? "")
+        const treeRootId = sidebarTreeRootId(stream, streamsById)
+        const dmPeerUserId = dmPeerByStreamId.get(stream.id) ?? dmPeerByStreamId.get(treeRootId ?? "")
 
         const resolvedDisplayName =
           stream.type === StreamTypes.DM
@@ -242,6 +258,7 @@ const SidebarBody = memo(function SidebarBody({
           urgency,
           section,
           dmPeerUserId,
+          treeRootId,
           nameDecrypting: isSealedNamePending(streamWithPreview),
           hasLoadedDraft: streamsWithLoadedDraft.has(stream.id),
           unreadReaction: isMuted ? undefined : unreadState?.unreadReactions[stream.id],
@@ -249,6 +266,7 @@ const SidebarBody = memo(function SidebarBody({
       })
   }, [
     idbStreams,
+    streamsById,
     sealedStreamIds,
     hiddenStreamIds,
     memberStreamIds,
@@ -365,7 +383,7 @@ const SidebarBody = memo(function SidebarBody({
     for (const { section, items } of resolvedSections) {
       if (section.spec.kind === "unread") continue
       for (const item of items) {
-        if (item.type !== StreamTypes.THREAD) continue
+        if (item.treeRootId === null) continue
         if (isUnreadStream(item, getUnreadCount(item.id)) || item.unreadReaction || agentActiveStreamIds.has(item.id)) {
           shown.push(item.id)
         }

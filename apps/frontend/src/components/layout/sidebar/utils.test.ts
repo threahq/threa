@@ -7,7 +7,7 @@ import {
   type StreamWithPreview,
   type Visibility,
 } from "@threahq/types"
-import { hiddenStreamIds as collectHiddenStreamIds } from "@/lib/streams"
+import { sidebarHiddenStreamIds } from "@/lib/streams"
 import type { StreamItemData } from "./types"
 import {
   buildVirtualDmDrafts,
@@ -15,6 +15,7 @@ import {
   categorizeStream,
   isSidebarStreamVisible,
   isUnreadStream,
+  sidebarTreeRootId,
   sortStreamsStatic,
   truncateContent,
 } from "./utils"
@@ -128,11 +129,35 @@ describe("isUnreadStream", () => {
   })
 })
 
+describe("sidebarTreeRootId", () => {
+  it("should root an aside at its host's root and leave a root stream without one", () => {
+    const channel = makeStream({ id: "c_1" })
+    const thread = makeStream({ id: "t_1", type: StreamTypes.THREAD, parentStreamId: "c_1", rootStreamId: "c_1" })
+    const streamsById = new Map([channel, thread].map((stream) => [stream.id, stream]))
+    const asideOn = (parentStreamId: string) => makeStream({ id: "a_1", type: StreamTypes.ASIDE, parentStreamId })
+
+    expect({
+      channel: sidebarTreeRootId(channel, streamsById),
+      thread: sidebarTreeRootId(thread, streamsById),
+      asideOnChannel: sidebarTreeRootId(asideOn("c_1"), streamsById),
+      asideOnThread: sidebarTreeRootId(asideOn("t_1"), streamsById),
+      asideOnUnknownHost: sidebarTreeRootId(asideOn("c_gone"), streamsById),
+    }).toEqual({
+      channel: null,
+      thread: "c_1",
+      asideOnChannel: "c_1",
+      asideOnThread: "c_1",
+      asideOnUnknownHost: "c_gone",
+    })
+  })
+})
+
 describe("isSidebarStreamVisible", () => {
   const memberStreamIds = new Set(["stream_member"])
   const archivedStreamIds = new Set(["stream_archived_root", "stream_sealed_thread"])
-  const hiddenStreamIds = collectHiddenStreamIds([
-    makeStream({ id: "stream_aside", type: StreamTypes.ASIDE }),
+  const hiddenStreamIds = sidebarHiddenStreamIds([
+    makeStream({ id: "stream_aside", type: StreamTypes.ASIDE, parentStreamId: "stream_active_root" }),
+    makeStream({ id: "stream_nested_doc", type: StreamTypes.DOC, parentStreamId: "stream_active_root" }),
     makeStream({ id: "stream_aside_thread", type: StreamTypes.THREAD, rootStreamId: "stream_aside" }),
     makeStream({ id: "stream_active_root" }),
   ])
@@ -147,9 +172,19 @@ describe("isSidebarStreamVisible", () => {
     expect(isSidebarStreamVisible(thread, memberStreamIds, archivedStreamIds, hiddenStreamIds)).toBe(false)
   })
 
-  it("hides an aside even though the viewer is its only member (anchor rows are its listing)", () => {
-    const aside = makeStream({ id: "stream_aside", type: StreamTypes.ASIDE, visibility: Visibilities.PRIVATE })
-    expect(isSidebarStreamVisible(aside, memberStreamIds, archivedStreamIds, hiddenStreamIds)).toBe(false)
+  it("should show an aside but hide a thread inside it and a nested doc", () => {
+    const visible = (stream: Parameters<typeof makeStream>[0]) =>
+      isSidebarStreamVisible(
+        makeStream({ visibility: Visibilities.PRIVATE, ...stream }),
+        memberStreamIds,
+        archivedStreamIds,
+        hiddenStreamIds
+      )
+    expect({
+      aside: visible({ id: "stream_aside", type: StreamTypes.ASIDE }),
+      asideThread: visible({ id: "stream_aside_thread", type: StreamTypes.THREAD }),
+      nestedDoc: visible({ id: "stream_nested_doc", type: StreamTypes.DOC }),
+    }).toEqual({ aside: true, asideThread: false, nestedDoc: false })
   })
 
   it("hides a public stream the viewer is not a member of", () => {
@@ -211,6 +246,7 @@ describe("sortStreamsStatic", () => {
       ...makeStream({ createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" }),
       urgency: "quiet",
       section: "other",
+      treeRootId: null,
       ...overrides,
     }
   }
