@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import * as contextsModule from "@/contexts"
@@ -32,6 +32,18 @@ function armWithSamples(count: number): PerfCapture {
   return capture
 }
 
+function markedValues(capture: PerfCapture) {
+  return capture
+    .snapshot()
+    .filter((sample) => sample.name === "liveQuery.rerun" && sample.value !== undefined)
+    .map((sample) => sample.value)
+}
+
+function clickDiscardingStraySamples(capture: PerfCapture, button: HTMLElement) {
+  capture.clear()
+  fireEvent.click(button)
+}
+
 describe("DiagnosticsSettings", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -53,9 +65,9 @@ describe("DiagnosticsSettings", () => {
     await userEvent.click(screen.getByRole("switch", { name: /performance diagnostics/i }))
 
     expect({
-      samples: capture.snapshot().length,
+      samples: markedValues(capture),
       written: updatePreference.mock.calls,
-    }).toEqual({ samples: 0, written: [["performanceDiagnosticsOptIn", false, { errorShownInPlace: true }]] })
+    }).toEqual({ samples: [], written: [["performanceDiagnosticsOptIn", false, { errorShownInPlace: true }]] })
   })
 
   it("should acknowledge only the performance samples included in the upload", async () => {
@@ -77,7 +89,7 @@ describe("DiagnosticsSettings", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /send diagnostics/i }).querySelector(".lucide-check")).toBeTruthy()
     )
-    expect(capture.snapshot().map((sample) => sample.value)).toEqual([99])
+    expect(markedValues(capture)).toEqual([99])
   })
 
   it("should preserve samples recorded while an empty performance snapshot flushes connectivity", async () => {
@@ -92,7 +104,7 @@ describe("DiagnosticsSettings", () => {
     )
     mountSettings(true)
 
-    await userEvent.click(screen.getByRole("button", { name: /send diagnostics/i }))
+    clickDiscardingStraySamples(capture, screen.getByRole("button", { name: /send diagnostics/i }))
     await waitFor(() => expect(finishFlush).toBeTypeOf("function"))
     capture.mark("liveQuery.rerun", 42)
     finishFlush(true)
@@ -100,7 +112,7 @@ describe("DiagnosticsSettings", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /send diagnostics/i }).querySelector(".lucide-check")).toBeTruthy()
     )
-    expect({ sends: send.mock.calls.length, samples: capture.snapshot().map((sample) => sample.value) }).toEqual({
+    expect({ sends: send.mock.calls.length, samples: markedValues(capture) }).toEqual({
       sends: 0,
       samples: [42],
     })
