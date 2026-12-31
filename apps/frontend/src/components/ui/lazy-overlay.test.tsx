@@ -1,5 +1,5 @@
 import { createRef, useState, type ReactNode } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DropdownMenuContent, DropdownMenuItem } from "./dropdown-menu"
@@ -25,10 +25,6 @@ function focusCameFromTheKeyboard() {
 async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 }
-
-afterEach(() => {
-  vi.restoreAllMocks()
-})
 
 function renderWithProvider(ui: ReactNode) {
   return render(<TooltipProvider delayDuration={0}>{ui}</TooltipProvider>)

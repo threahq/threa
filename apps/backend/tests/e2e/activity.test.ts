@@ -152,7 +152,7 @@ describe("Activity Feed E2E", () => {
       expect(activities.filter((a) => a.messageId === sent.id)).toMatchObject([
         { activityType: "message", isSelf: true, readAt: expect.any(String) },
       ])
-    }, 15_000)
+    })
 
     test("should drop a reaction from the feed when it is removed", async () => {
       const sent = await sendMessage(aliceClient, workspaceId, channelId, "Shipped it")
@@ -163,7 +163,7 @@ describe("Activity Feed E2E", () => {
       const remaining = await waitForReaction(ownerClient, workspaceId, sent.id, (found) => found.length === 0)
 
       expect({ added: added.length, remaining: remaining.length }).toEqual({ added: 1, remaining: 0 })
-    }, 15_000)
+    })
 
     test("should not create activity for mentions of non-members", async () => {
       const sent = await sendMessage(ownerClient, workspaceId, channelId, "Hey @nonexistent-user check this")

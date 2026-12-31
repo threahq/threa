@@ -157,7 +157,7 @@ describe("Real-time Events", () => {
 
       expect(status).toBe(200)
       expect(await pushed).toMatchObject({ streamId: stream.id, event: { eventType: "brief_updated" } })
-    }, 15_000)
+    })
 
     test("should not receive events for streams not joined", async () => {
       const stream1 = await createScratchpad(client, workspaceId)
