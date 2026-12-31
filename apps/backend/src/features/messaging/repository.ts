@@ -867,7 +867,7 @@ export const MessageRepository = {
     return new Map(result.rows.map((row) => [row.id, row.deleted_at]))
   },
 
-  async findDeletedPlacements(
+  async findLivePlacements(
     db: Querier,
     workspaceId: string,
     placements: Array<{ streamId: string; sequence: string }>
@@ -878,7 +878,7 @@ export const MessageRepository = {
       FROM unnest(${placements.map((p) => p.streamId)}::text[], ${placements.map((p) => p.sequence)}::bigint[])
         AS placement(stream_id, sequence)
       JOIN messages m ON m.stream_id = placement.stream_id AND m.sequence = placement.sequence
-      WHERE m.workspace_id = ${workspaceId} AND m.deleted_at IS NOT NULL
+      WHERE m.workspace_id = ${workspaceId} AND m.deleted_at IS NULL
     `)
     return result.rows.map((row) => ({ streamId: row.stream_id, sequence: row.sequence }))
   },

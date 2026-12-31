@@ -203,6 +203,7 @@ describe("sanitizeSyncEntries", () => {
       },
     }
     const activity = (id: string, text: string) => ({ messageId: id, context: { contentPreview: text } })
+    const summary = (id: string, text: string) => ({ latestReply: { messageId: id, contentMarkdown: text } })
     const preview = (position: bigint, text: string) => ({
       ...scope,
       sequence: position.toString(),
@@ -246,12 +247,30 @@ describe("sanitizeSyncEntries", () => {
         entry("activity:created", { workspaceId: testWorkspaceId, activity: activity(deleted, "gone-mention") }),
         entry("activity:created", { workspaceId: testWorkspaceId, activity: activity(kept, "kept-mention") }),
         entry("stream:activity", preview(deletedSequence, "gone-preview")),
+        entry("stream:activity", preview(987_654_321n, "gone-moved-away")),
+        entry("thread:updated", { ...scope, threadSummary: summary(deleted, "gone-reply") }),
+        entry("thread:updated", { ...scope, threadSummary: summary(kept, "kept-reply") }),
+        entry("messages:moved", { ...scope, parentThreadSummary: summary(deleted, "gone-parent-reply") }),
+        entry("saved:upserted", { saved: { messageId: deleted, message: { contentMarkdown: "gone-saved" } } }),
+        entry("saved:upserted", { saved: { messageId: kept, message: { contentMarkdown: "kept-saved" } } }),
+        entry("saved_reminder:fired", { saved: { messageId: deleted, message: { contentMarkdown: "gone-reminder" } } }),
+        entry("link_preview:ready", { ...scope, messageId: deleted, previews: [{ title: "gone-link" }] }),
+        entry("link_preview:ready", { ...scope, messageId: kept, previews: [{ title: "kept-link" }] }),
         entry("stream:activity", preview(deletedSequence + 1n, "kept-preview")),
       ],
     })
 
     const words = JSON.stringify(out.map((e) => e.payload)).match(/(gone|kept)-\w+/g)
-    expect(words).toEqual(["kept-created", "kept-moved", "kept-moved", "kept-mention", "kept-preview"])
+    expect(words).toEqual([
+      "kept-created",
+      "kept-moved",
+      "kept-moved",
+      "kept-mention",
+      "kept-reply",
+      "kept-saved",
+      "kept-link",
+      "kept-preview",
+    ])
   })
 
   test("empties stale memoEmbeds inside a replayed message_created payload", async () => {

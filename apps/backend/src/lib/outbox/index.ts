@@ -35,6 +35,7 @@ export {
   type InvitationAcceptedOutboxPayload,
   type ActivityCreatedOutboxPayload,
   type StreamActivityOutboxPayload,
+  type SavedUpsertedOutboxPayload,
   type ActivityReadOutboxPayload,
   type SavedReminderFiredOutboxPayload,
   type E2eRewrapNudgeOutboxPayload,

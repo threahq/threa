@@ -30,7 +30,7 @@ export { registerMessageReferencePinsBackfill, MESSAGE_REFERENCE_PINS_BACKFILL_N
 export type { ResolveMessageReferencesResult, ReferenceContent } from "./references"
 
 export { EventService } from "./event-service"
-export { stripDeletedContent } from "./deleted-content"
+export { contentMessageIds, withoutDeletedContent } from "./deleted-content"
 export type { ConversationAssigner } from "./event-service"
 export { applyCopyChanges, insertFileCopies } from "./replica"
 export type {

@@ -2345,16 +2345,18 @@ export class EventService {
     threadSummaryMap: Map<string, ThreadSummary>,
     scope: { workspaceId: string } & ({ streamId: string } | { streamIds: string[] })
   ): Promise<StreamEvent[]> {
+    const messageIds = storedEvents
+      .filter((e) => e.eventType === "message_created")
+      .map((e) => (e.payload as MessageCreatedPayload).messageId)
+
+    const messagesMap =
+      messageIds.length > 0 ? await this.getMessagesByIds(scope.workspaceId, messageIds) : new Map<string, Message>()
     const events = await stripDeletedContent(
       this.pool,
       scope.workspaceId,
       storedEvents.filter((e) => e.eventType !== "message_edited" && e.eventType !== "message_deleted")
     )
     const messageCreatedEvents = events.filter((e) => e.eventType === "message_created")
-    const messageIds = messageCreatedEvents.map((e) => (e.payload as MessageCreatedPayload).messageId)
-
-    const messagesMap =
-      messageIds.length > 0 ? await this.getMessagesByIds(scope.workspaceId, messageIds) : new Map<string, Message>()
 
     const refreshAttachments = await this.loadAttachmentRefresh(messageCreatedEvents, scope.workspaceId)
 
@@ -2429,7 +2431,7 @@ export class EventService {
       if (threadSummary) {
         enrichments.threadSummary = threadSummary
       }
-      if (message?.deletedAt) {
+      if ("deletedAt" in payload) {
         return { ...event, payload: { ...payload, ...enrichments } }
       }
       if (message?.editedAt) {
