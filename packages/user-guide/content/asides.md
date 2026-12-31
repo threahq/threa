@@ -28,7 +28,7 @@ Only you. An aside is private even inside a public channel, and others in the co
 
 In the timeline, a row marks where the aside was opened, anchored to a message when you started it from one. The row has a **Resume** button, or **Open** while the aside is showing. The header button follows the aside's state: grey while idle or while Ariadne is working, and highlighted when the aside is open, or when she has answered since you last looked, in which case it reads **New reply**. Select it to resume the newest aside on that stream.
 
-When Ariadne answers while you are elsewhere, the aside shows up in your Inbox and nested under its stream in the sidebar, the same way an unread thread does. Selecting it opens the stream with the aside beside it. It leaves as soon as you have read it. To keep asides there until you reply or settle them, change **Remove asides from Inbox** in [Appearance and accessibility](/guide/appearance-and-accessibility). Threads inside an aside don't get a sidebar row, and asides don't appear on the Streams page.
+When Ariadne answers while you are elsewhere, the aside shows up in your Inbox and nested under its stream in the sidebar, the same way an unread thread does. Selecting it opens the stream with the aside beside it. It leaves the Inbox as soon as you have read it. To keep asides there until you reply or settle them, change **Remove asides from Inbox** in [Appearance and accessibility](/guide/appearance-and-accessibility). Threads inside an aside don't get a sidebar row, and asides don't appear on the Streams page.
 
 An aside notifies you like a thread does: about every reply by default, and not at all when its stream is muted. See [Notification levels per stream](/guide/notification-levels).
 

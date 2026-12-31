@@ -236,10 +236,9 @@ test.describe("Aside — desktop surface", () => {
 
     await page.getByRole("button", { name: "Close aside" }).click()
     await expectNoAsideChrome(page)
-    await sidebarRow(page, otherStreamId).first().click()
-    await expect(page.getByRole("heading", { name: `#elsewhere-${testId}`, level: 1 })).toBeVisible()
-    await expect(sidebarRow(page, asideId)).toHaveCount(0)
     await expect(inbox.locator(`a[href$="/s/${asideId}"]`)).toHaveCount(0)
+    await sidebarRow(page, asideId).first().click()
+    await expect(asidePane(page)).toHaveAttribute("data-aside-id", asideId, { timeout: 15000 })
   })
 
   test("lives in the URL as a pane of its host: Back closes it, and a reload leaves it closed", async ({ page }) => {
