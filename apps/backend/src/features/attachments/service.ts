@@ -956,8 +956,11 @@ export class AttachmentService {
   }
 
   async getDownloadUrl(attachment: Attachment, options?: { download?: boolean }): Promise<string> {
-    const responseContentDisposition = options?.download ? buildContentDisposition(attachment.filename) : undefined
-    return this.storage.getSignedDownloadUrl(attachment.storagePath, { responseContentDisposition })
+    if (!options?.download) return this.storage.getSignedDownloadUrl(attachment.storagePath)
+    return this.storage.getSignedDownloadUrl(attachment.storagePath, {
+      responseContentDisposition: buildContentDisposition(attachment.filename),
+      responseContentType: storedContentType(attachment.mimeType),
+    })
   }
 
   private async cascadeChildRows(client: PoolClient, workspaceId: string, id: string): Promise<string | null> {

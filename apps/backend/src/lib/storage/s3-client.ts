@@ -27,6 +27,7 @@ import { readInWindows, resolveByteRange } from "./windowed-read"
 export interface SignedDownloadUrlOptions {
   expiresIn?: number
   responseContentDisposition?: string
+  responseContentType?: string
 }
 
 export interface ObjectContent {
@@ -142,11 +143,12 @@ export function createS3Storage(config: S3Config, client: S3Client): StorageProv
     },
 
     async getSignedDownloadUrl(key: string, options?: SignedDownloadUrlOptions): Promise<string> {
-      const { expiresIn = 900, responseContentDisposition } = options ?? {}
+      const { expiresIn = 900, responseContentDisposition, responseContentType } = options ?? {}
       const command = new GetObjectCommand({
         Bucket: config.bucket,
         Key: key,
         ...(responseContentDisposition && { ResponseContentDisposition: responseContentDisposition }),
+        ...(responseContentType && { ResponseContentType: responseContentType }),
       })
       return getSignedUrl(client, command, { expiresIn })
     },
