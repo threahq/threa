@@ -283,11 +283,6 @@ export class LinkPreviewService {
     return LinkPreviewRepository.touchRefreshCheck(this.deps.pool, workspaceId, previewId, expectedRefreshVersion)
   }
 
-  async getPreviewsForMessage(workspaceId: string, messageId: string): Promise<LinkPreviewSummary[]> {
-    const previews = await LinkPreviewRepository.findByMessageId(this.deps.pool, workspaceId, messageId)
-    return previews.filter((p) => p.status === "completed").map((p, i) => toLinkPreviewSummary(p, i))
-  }
-
   async getPreviewsForMessages(
     workspaceId: string,
     userId: string,

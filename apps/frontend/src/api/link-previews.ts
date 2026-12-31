@@ -1,36 +1,12 @@
 import { api, API_BASE } from "./client"
-import type { LinkPreviewSummary, InAppLinkPreviewData } from "@threahq/types"
+import type { InAppLinkPreviewData } from "@threahq/types"
 
-export interface LinkPreviewWithDismissed extends LinkPreviewSummary {
-  dismissed: boolean
-}
-
-const inFlightMessagePreviewRequests = new Map<string, Promise<LinkPreviewWithDismissed[]>>()
 const inFlightResolvedInAppLinkRequests = new Map<string, Promise<InAppLinkPreviewData>>()
 const inFlightResolvedInAppUrlRequests = new Map<string, Promise<InAppLinkPreviewData>>()
 
 export const linkPreviewsApi = {
-  async getForMessage(workspaceId: string, messageId: string): Promise<LinkPreviewWithDismissed[]> {
-    const key = `${workspaceId}:${messageId}`
-    const existing = inFlightMessagePreviewRequests.get(key)
-    if (existing) return existing
-
-    const request = api
-      .get<{ previews: LinkPreviewWithDismissed[] }>(
-        `/api/workspaces/${workspaceId}/messages/${messageId}/link-previews`
-      )
-      .then((res) => res.previews)
-      .finally(() => {
-        inFlightMessagePreviewRequests.delete(key)
-      })
-
-    inFlightMessagePreviewRequests.set(key, request)
-    return request
-  },
-
   async dismiss(workspaceId: string, messageId: string, linkPreviewId: string): Promise<void> {
     await api.post(`/api/workspaces/${workspaceId}/messages/${messageId}/link-previews/${linkPreviewId}/dismiss`)
-    inFlightMessagePreviewRequests.delete(`${workspaceId}:${messageId}`)
     inFlightResolvedInAppLinkRequests.delete(`${workspaceId}:${linkPreviewId}`)
   },
 

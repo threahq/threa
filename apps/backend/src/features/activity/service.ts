@@ -665,7 +665,14 @@ export class ActivityService {
     workspaceId: string,
     opts?: { limit?: number; cursor?: string; unreadOnly?: boolean; mineOnly?: boolean; othersOnly?: boolean }
   ) {
-    return ActivityRepository.listByUser(this.pool, userId, workspaceId, opts)
+    const activities = await ActivityRepository.listByUser(this.pool, userId, workspaceId, opts)
+    const messageIds = activities.flatMap((activity) => activity.messageId ?? [])
+    const deletedAtById = await MessageRepository.findDeletedAt(this.pool, workspaceId, messageIds)
+    return activities.map((activity) =>
+      activity.messageId && deletedAtById.has(activity.messageId)
+        ? { ...activity, context: { ...activity.context, contentPreview: "" } }
+        : activity
+    )
   }
 
   async getUnreadCounts(

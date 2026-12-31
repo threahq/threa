@@ -1959,12 +1959,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     contextBag.getStreamBag
   )
 
-  app.get(
-    "/api/workspaces/:workspaceId/messages/:messageId/link-previews",
-    ...authed,
-    audit("link_previews.get_for_message", "read"),
-    linkPreview.getForMessage
-  )
   app.post(
     "/api/workspaces/:workspaceId/messages/:messageId/link-previews/:linkPreviewId/dismiss",
     ...authed,

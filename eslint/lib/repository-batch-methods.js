@@ -23,7 +23,6 @@ export const repositoryBatchMethods = {
     removePrimaryMessage: "removePrimaryMessages",
   },
   EmojiUsageRepository: { insert: "insertBatch" },
-  LinkPreviewRepository: { findByMessageId: "findByMessageIds" },
   MemoRepository: { archive: "archiveMany" },
   MemoryOutboxRepository: { insert: "insertMany" },
   MessageConversationStateRepository: {

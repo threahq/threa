@@ -26,7 +26,6 @@ function renderList(previews: LinkPreviewSummary[]) {
   )
 }
 
-const mockGetForMessage = vi.fn()
 const mockDismiss = vi.fn()
 
 describe("LinkPreviewList", () => {
@@ -45,13 +44,9 @@ describe("LinkPreviewList", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     __resetCollapseCacheForTests()
-    mockGetForMessage.mockReset()
     mockDismiss.mockReset()
     mockDismiss.mockResolvedValue(undefined)
 
-    vi.spyOn(linkPreviewsApi, "getForMessage").mockImplementation(
-      (...args: Parameters<typeof linkPreviewsApi.getForMessage>) => mockGetForMessage(...args)
-    )
     vi.spyOn(linkPreviewsApi, "dismiss").mockImplementation((...args: Parameters<typeof linkPreviewsApi.dismiss>) =>
       mockDismiss(...args)
     )

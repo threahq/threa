@@ -258,7 +258,6 @@ export const ACCESS_LOG_OPERATIONS = [
   "agent_sessions.get",
   "context_bag.precompute",
   "context_bag.get_stream_bag",
-  "link_previews.get_for_message",
   "link_previews.dismiss",
   "link_previews.resolve_in_app",
   "link_previews.resolve_in_app_by_id",

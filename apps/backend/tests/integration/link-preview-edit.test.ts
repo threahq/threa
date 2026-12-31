@@ -47,9 +47,9 @@ describe("Link preview edit flow", () => {
     expect(replaced).toHaveLength(1)
     expect(replaced[0].url).toBe("https://new-site.com")
 
-    const linked = await LinkPreviewRepository.findByMessageId(pool, wsId, msgId)
+    const linked = (await LinkPreviewRepository.findByMessageIds(pool, wsId, [msgId])).get(msgId)
     expect(linked).toHaveLength(1)
-    expect(linked[0].url).toBe("https://new-site.com")
+    expect(linked?.[0].url).toBe("https://new-site.com")
   })
 
   test("replacePreviewsForMessage reuses cached preview for same URL", async () => {
@@ -75,9 +75,9 @@ describe("Link preview edit flow", () => {
     expect(replaced).toHaveLength(1)
     expect(replaced[0].id).toBe(originalId)
 
-    const linked = await LinkPreviewRepository.findByMessageId(pool, wsId, msgId)
+    const linked = (await LinkPreviewRepository.findByMessageIds(pool, wsId, [msgId])).get(msgId)
     expect(linked).toHaveLength(1)
-    expect(linked[0]).toMatchObject({
+    expect(linked?.[0]).toMatchObject({
       id: originalId,
       title: "Example Site",
       status: "completed",

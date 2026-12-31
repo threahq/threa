@@ -1,3 +1,4 @@
+import type { QueryConfig } from "pg"
 import { sql, composeSql, type Querier } from "../../db"
 import { tsqueryAcrossConfigsSql } from "@threahq/backend-common/text-search-config"
 import { streamAccessPredicateSql } from "../streams"
@@ -168,6 +169,20 @@ const fromEndedShareSql = composeSql`EXISTS (
         AND es_sc.state = 'active'
     )
 )`
+
+function onlyInDeletedMessagesSql(referenceReadable: QueryConfig): QueryConfig {
+  return composeSql`(
+    EXISTS (
+      SELECT 1 FROM messages dm
+      WHERE dm.workspace_id = a.workspace_id AND dm.id = a.message_id AND dm.deleted_at IS NOT NULL
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM attachment_references r
+      JOIN messages rm ON rm.workspace_id = r.workspace_id AND rm.id = r.message_id AND rm.deleted_at IS NULL
+      WHERE r.workspace_id = a.workspace_id AND r.attachment_id = a.id AND ${referenceReadable}
+    )
+  )`
+}
 
 export const AttachmentRepository = {
   async findById(client: Querier, workspaceId: string, id: string): Promise<Attachment | null> {
@@ -602,6 +617,7 @@ export const AttachmentRepository = {
           )
           AND e.content_type = ANY(${contentTypes})
           AND NOT ${fromEndedShareSql}
+          AND NOT ${onlyInDeletedMessagesSql(sql`r.stream_id = ANY(${streamIds})`)}
         ORDER BY a.created_at DESC
         LIMIT ${limit}
       `)
@@ -631,6 +647,7 @@ export const AttachmentRepository = {
           OR e.full_text ILIKE ${searchPattern}
         )
         AND NOT ${fromEndedShareSql}
+        AND NOT ${onlyInDeletedMessagesSql(sql`r.stream_id = ANY(${streamIds})`)}
       ORDER BY a.created_at DESC
       LIMIT ${limit}
     `)
@@ -728,6 +745,7 @@ export const AttachmentRepository = {
         AND (a.message_id IS NOT NULL OR doc_block.block_id IS NOT NULL)
         AND a.safety_status = ${AttachmentSafetyStatuses.CLEAN}
         AND NOT ${fromEndedShareSql}
+        AND NOT ${onlyInDeletedMessagesSql(streamAccessPredicateSql(workspaceId, userId, "r.stream_id"))}
         AND (${!hasCategories} OR a.mime_type ILIKE ANY(${mimePatterns}))
         AND (${uploadedBy === undefined} OR a.uploaded_by = ${uploadedBy ?? ""})
         AND (${before === undefined} OR a.created_at < ${before ?? new Date(0)})
