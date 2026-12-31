@@ -2,6 +2,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm"
 import { afterAll, beforeAll } from "vitest"
 import { db, setActiveDb } from "../database"
 import { mirroredDatabases } from "./mirrored-databases"
+import { isMirroredStore } from "./stores"
 
 beforeAll(async () => {
   const { openMirrored } = mirroredDatabases(await sqlite3InitModule(), [])
@@ -12,5 +13,6 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  if (db.isOpen()) await db.transaction("rw", db.tables, () => {})
+  const mirrored = db.tables.filter((table) => isMirroredStore(table.name))
+  if (db.isOpen()) await db.transaction("rw", mirrored, () => {})
 })
