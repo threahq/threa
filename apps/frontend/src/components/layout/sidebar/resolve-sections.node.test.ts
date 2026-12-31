@@ -19,6 +19,7 @@ interface ItemOverrides {
   slug?: string | null
   activity?: number
   rootStreamId?: string
+  treeRootId?: string
 }
 
 function makeItem(overrides: ItemOverrides): StreamItemData {
@@ -34,6 +35,7 @@ function makeItem(overrides: ItemOverrides): StreamItemData {
     visibility: Visibilities.PRIVATE,
     parentStreamId: null,
     rootStreamId: overrides.rootStreamId ?? null,
+    treeRootId: overrides.treeRootId ?? overrides.rootStreamId ?? null,
     companionMode: "off",
     companionPersonaId: null,
     createdBy: "user_1",
@@ -489,6 +491,29 @@ describe("resolveSections thread tree", () => {
       { id: "recent", items: [] },
       { id: "other", items: ["c_1", "c_1>t_1"] },
     ])
+  })
+
+  it("should nest an unread aside under its host's row and drop it once read", () => {
+    const processedStreams = [
+      makeItem({ id: "c_1", type: StreamTypes.CHANNEL, section: "other", slug: "general" }),
+      makeItem({ id: "a_1", type: StreamTypes.ASIDE, treeRootId: "c_1", section: "important", urgency: "ai" }),
+    ]
+
+    expect({
+      unread: tree({ processedStreams, getUnreadCount: unreadFrom(new Set(["a_1"])) }),
+      read: tree({ processedStreams }),
+    }).toEqual({
+      unread: [
+        { id: "important", items: [] },
+        { id: "recent", items: [] },
+        { id: "other", items: ["c_1", "c_1>a_1"] },
+      ],
+      read: [
+        { id: "important", items: [] },
+        { id: "recent", items: [] },
+        { id: "other", items: ["c_1"] },
+      ],
+    })
   })
 
   it("should drop read threads from automatic sections but keep their root", () => {

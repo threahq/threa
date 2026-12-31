@@ -33,7 +33,7 @@ import { useSidebarRowOpeners } from "./sidebar-row-openers"
 import { cn } from "@/lib/utils"
 import { EmojiText } from "@/components/workspace-emoji"
 import { streamLabel } from "@/lib/streams"
-import { GuestPublicIcon, STREAM_ICONS, streamTypeVisual, VISIBILITY_LABELS } from "@/lib/stream-visuals"
+import { GuestPublicIcon, streamTypeVisual, VISIBILITY_LABELS } from "@/lib/stream-visuals"
 import { copyStreamLink } from "@/lib/stream-links"
 import { BADGE_CONFIG } from "./config"
 import {
@@ -64,8 +64,6 @@ import { useStreamRowPick } from "./stream-pick"
 import { StreamHoverCard, useSidebarHoverIntent } from "./stream-hover-card"
 import type { UnreadReactionSignal } from "@/sync/unread-counters"
 import { Dot } from "@/components/ui/dot"
-
-const ThreadGlyph = STREAM_ICONS[StreamTypes.THREAD]
 
 export function InboxRowClearButton({ onClear, keyHint }: { onClear: () => void; keyHint?: string }) {
   return (
@@ -206,8 +204,13 @@ export function StreamItemAvatar({
   else if (decoration) slot = <AvatarDecoration {...decoration} />
   if (badge && avatarUrl) {
     return (
-      <div className={cn(tileSize, "flex items-center justify-center flex-shrink-0 relative bg-muted")}>
-        <ThreadGlyph className="h-3.5 w-3.5 text-muted-foreground" />
+      <div
+        className={cn(
+          tileSize,
+          "flex items-center justify-center flex-shrink-0 relative bg-muted text-muted-foreground"
+        )}
+      >
+        {icon}
         <Avatar kind="person" className="absolute -top-1 -left-1 h-3.5 w-3.5 border border-border">
           <AvatarImage src={avatarUrl} alt={avatarAlt ?? "User avatar"} />
           <AvatarFallback className="text-[6px]">
@@ -228,8 +231,6 @@ export function StreamItemAvatar({
         <AvatarFallback>{icon}</AvatarFallback>
       </Avatar>
     )
-  } else if (badge) {
-    content = <ThreadGlyph className="h-3.5 w-3.5 text-muted-foreground" />
   }
 
   return (
@@ -237,7 +238,7 @@ export function StreamItemAvatar({
       className={cn(
         tileSize,
         "flex items-center justify-center flex-shrink-0 relative",
-        badge ? "bg-muted" : className
+        badge ? "bg-muted text-muted-foreground" : className
       )}
     >
       {content}
@@ -376,7 +377,7 @@ export function StreamItem({
   const isVirtualDraft = isDraftId(stream.id)
   const agentSessions = useAgentActivityForStream(workspaceId, stream.id)
   const agentActive = agentSessions.length > 0
-  const callStreamId = stream.type === StreamTypes.THREAD && stream.rootStreamId ? stream.rootStreamId : stream.id
+  const callStreamId = stream.treeRootId ?? stream.id
   const callActive = useActiveCallsForStream(workspaceId, callStreamId).length > 0
 
   const { Icon: TypeIcon, tileClassName } = streamTypeVisual(stream.type)
@@ -424,9 +425,7 @@ export function StreamItem({
             icon: Paperclip,
             onSelect: () => openExplorer({ streamIds: [stream.id] }),
           },
-          ...(stream.type === StreamTypes.THREAD
-            ? []
-            : [streamThreadsAction(workspaceId, stream.id, collapseOnMobile)]),
+          ...(stream.treeRootId === null ? [streamThreadsAction(workspaceId, stream.id, collapseOnMobile)] : []),
           {
             id: "view-outcomes",
             label: "Agent agenda…",
@@ -456,7 +455,7 @@ export function StreamItem({
     openExplorer,
     openOutcomes,
     stream.id,
-    stream.type,
+    stream.treeRootId,
     workspaceId,
     onClearRow,
     collapseOnMobile,

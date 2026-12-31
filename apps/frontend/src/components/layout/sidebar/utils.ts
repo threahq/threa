@@ -7,6 +7,7 @@ import {
   type JSONContent,
   type StreamWithPreview,
   isOpenVisibility,
+  streamCapabilities,
   type Visibility,
 } from "@threahq/types"
 import { createDmDraftId } from "@/hooks/use-stream-or-draft"
@@ -60,6 +61,7 @@ export function buildVirtualDmDrafts(args: {
         urgency: "quiet",
         section: "other",
         dmPeerUserId: workspaceUser.id,
+        treeRootId: null,
       })
     )
     .sort((a, b) => (a.displayName ?? "").localeCompare(b.displayName ?? ""))
@@ -82,6 +84,21 @@ export function isSidebarStreamVisible(
   if (stream.archivedAt || sealedStreamIds.has(stream.id)) return false
   if (!isOpenVisibility(stream.visibility)) return true
   return memberStreamIds.has(stream.id)
+}
+
+interface TreeStream {
+  type: string
+  parentStreamId: string | null
+  rootStreamId: string | null
+}
+
+export function sidebarTreeRootId(
+  stream: TreeStream,
+  streamsById: ReadonlyMap<string, Pick<TreeStream, "rootStreamId">>
+): string | null {
+  if (streamCapabilities(stream).sidebarSection !== "root") return null
+  if (stream.rootStreamId || !stream.parentStreamId) return stream.rootStreamId
+  return streamsById.get(stream.parentStreamId)?.rootStreamId ?? stream.parentStreamId
 }
 
 interface StreamWithOptionalPreview {

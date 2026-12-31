@@ -10,7 +10,7 @@ Everything that holds messages is a stream (`STREAM_TYPES`, behavior per type in
 - **channel**: a team space with a unique slug per workspace; `public`, `guest_public` or `private` (`Visibilities`).
 - **dm**: exactly two people, created lazily on the first message, named for the other person.
 - **thread**: a nested discussion under any stream, nesting without limit. It points at its parent and at its root, the nearest non-thread ancestor.
-- **aside**: a private side conversation nested in a stream; unlisted, and shown as a scratchpad to anyone who can't see it.
+- **aside**: a private side conversation nested in a stream; in the sidebar it behaves like a thread, elsewhere it is unlisted, and shown as a scratchpad to anyone who can't see it.
 - **system**: a read-only stream Threa writes to.
 - **doc**: a markdown document, hosted by a stream or top-level.
 

@@ -1,6 +1,8 @@
-import { createContext, useContext, type MouseEvent, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, type MouseEvent, type ReactNode } from "react"
+import { StreamTypes, draftStreamScope } from "@threahq/types"
 import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom"
 import {
+  createAsidePanelId,
   isConversationPanel,
   parseAsidePanel,
   parseComposePanel,
@@ -17,6 +19,7 @@ import {
   canonicalPanelLayout,
   closePanelTab,
   formatPanelLayout,
+  isPanelOnShow,
   readablePanelParam,
   panelIdsOf,
   replacePanelTab,
@@ -26,6 +29,7 @@ import {
 import { isPagePane, isServerStreamId } from "@/lib/stream-ids"
 import { pagePaneAt, pagePathOf } from "@/lib/page-panes"
 import { flashPane } from "@/lib/pane-flash"
+import { asideHostKey, openAside, type OpenAsideState } from "@/stores/aside-store"
 import { getCachedWorkspaceTables, indexStreams } from "@/stores/workspace-store"
 
 export interface StreamPage {
@@ -88,7 +92,7 @@ function useStreamPicker(workspaceId: string): (streamId: string) => boolean {
   const [searchParams] = useSearchParams()
   const { layout, hasTabs, phone, setCurrentPane, markCurrentPane, showPanes } = usePanel()
   const current = useCurrentPane()
-  return useStableCallback((streamId: string) => {
+  const pickPane = (streamId: string) => {
     if (phone && (streamId !== path || !isServerStreamId(streamId) || panelIdsOf(layout).length > 1)) return false
     const streams = indexStreams(getCachedWorkspaceTables(workspaceId).streams ?? [])
     const parentOf = (id: string) => streams.get(id)?.parentStreamId ?? null
@@ -117,6 +121,37 @@ function useStreamPicker(workspaceId: string): (streamId: string) => boolean {
     const url = `/w/${workspaceId}/s/${next.current}${query ? `?${readablePanelParam(query)}` : ""}`
     if (next.current === path) markCurrentPane(next.current)
     if (url !== `${location.pathname}${location.search}`) navigate(url)
+    return true
+  }
+  const awaitingHost = useRef<OpenAsideState | null>(null)
+  useEffect(() => {
+    const aside = awaitingHost.current
+    awaitingHost.current = null
+    if (aside && isPanelOnShow(layout, aside.hostStreamId)) openAside(aside)
+  }, [layout])
+  return useStableCallback((streamId: string) => {
+    awaitingHost.current = null
+    const stream = indexStreams(getCachedWorkspaceTables(workspaceId).streams ?? []).get(streamId)
+    const hostStreamId = stream?.type === StreamTypes.ASIDE ? stream.parentStreamId : null
+    if (hostStreamId === null) return pickPane(streamId)
+    const hostHref = `/w/${workspaceId}/s/${hostStreamId}`
+    const aside = {
+      hostKey: asideHostKey(hostHref),
+      hostStreamId,
+      asideId: streamId,
+      originScope: draftStreamScope(hostStreamId),
+    }
+    const asidePane = createAsidePanelId(hostStreamId)
+    const open = panelIdsOf(layout)
+    const asidePlaced = !phone && open.includes(asidePane)
+    const hostInView = isPanelOnShow(layout, hostStreamId) && (layout.focused?.includes(hostStreamId) ?? true)
+    if (path && (asidePlaced || (hostInView && (!phone || open.length === 1)))) {
+      openAside(aside)
+      if (asidePlaced) showPanes((now) => activatePanelTab(now, asidePane), asidePane)
+      return true
+    }
+    awaitingHost.current = aside
+    if (!path || !pickPane(hostStreamId)) navigate(hostHref)
     return true
   })
 }

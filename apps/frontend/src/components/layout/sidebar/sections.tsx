@@ -1,7 +1,7 @@
 import { OpenInAppIcon, ChevronDown, ChevronRight, ChevronUp, ListFilter, Plus } from "@/components/icons"
 import { memo, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { StreamTypes, type SidebarSectionFilter } from "@threahq/types"
+import { type SidebarSectionFilter } from "@threahq/types"
 import type { CollapseState } from "@/contexts"
 import { cn } from "@/lib/utils"
 import { streamLabel } from "@/lib/streams"
@@ -318,11 +318,7 @@ function renderSectionRow(stream: StreamItemData, opts: RenderRowOptions): React
       isActive={stream.id === opts.activeStreamId}
       unreadCount={opts.getUnreadCount(stream.id)}
       mentionCount={opts.getMentionCount(stream.id)}
-      threadRoot={
-        stream.type === StreamTypes.THREAD && stream.rootStreamId
-          ? opts.streamsById.get(stream.rootStreamId)
-          : undefined
-      }
+      threadRoot={stream.treeRootId ? opts.streamsById.get(stream.treeRootId) : undefined}
       compact={opts.compact}
       showPreviewOnHover={opts.showPreviewOnHover}
       streamDragEnabled={opts.streamDragEnabled}

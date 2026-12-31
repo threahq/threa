@@ -38,7 +38,7 @@ describe("StreamService.listMutedStreamIds", () => {
     if (level) await StreamMemberRepository.update(pool, wid, sid, memberId, { notificationLevel: level })
   }
 
-  test("threads inherit a parent's mute unless they carry a level of their own", async () => {
+  test("threads and asides inherit a parent's mute unless they carry a level of their own", async () => {
     const wid = workspaceId()
     const viewer = userId()
     const ids = {
@@ -52,7 +52,8 @@ describe("StreamService.listMutedStreamIds", () => {
       threadInEverything: streamId(),
       unjoinedChannel: streamId(),
       threadInUnjoined: streamId(),
-      aside: streamId(),
+      asideInEverything: streamId(),
+      asideInMuted: streamId(),
     }
 
     await seedStream(wid, ids.mutedChannel, "channel", viewer)
@@ -65,7 +66,8 @@ describe("StreamService.listMutedStreamIds", () => {
     await seedStream(wid, ids.threadInEverything, "thread", viewer, ids.everythingChannel)
     await seedStream(wid, ids.unjoinedChannel, "channel", viewer)
     await seedStream(wid, ids.threadInUnjoined, "thread", viewer, ids.unjoinedChannel)
-    await seedStream(wid, ids.aside, "aside", viewer, ids.everythingChannel)
+    await seedStream(wid, ids.asideInEverything, "aside", viewer, ids.everythingChannel)
+    await seedStream(wid, ids.asideInMuted, "aside", viewer, ids.mutedChannel)
 
     await join(wid, ids.mutedChannel, viewer, "muted")
     await join(wid, ids.threadInMuted, viewer)
@@ -76,7 +78,8 @@ describe("StreamService.listMutedStreamIds", () => {
     await join(wid, ids.everythingChannel, viewer, "everything")
     await join(wid, ids.threadInEverything, viewer)
     await join(wid, ids.threadInUnjoined, viewer)
-    await join(wid, ids.aside, viewer)
+    await join(wid, ids.asideInEverything, viewer)
+    await join(wid, ids.asideInMuted, viewer)
 
     const other = userId()
     await join(wid, ids.everythingChannel, other, "muted")
@@ -94,7 +97,7 @@ describe("StreamService.listMutedStreamIds", () => {
         ids.nestedInMuted,
         ids.archivedMutedChannel,
         ids.threadInArchived,
-        ids.aside,
+        ids.asideInMuted,
       ])
     )
   })

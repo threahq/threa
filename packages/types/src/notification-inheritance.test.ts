@@ -36,6 +36,6 @@ describe("resolveInheritedNotificationLevel", () => {
   })
 
   test("a carried level the stream type doesn't allow leaves its default", () => {
-    expect(resolveInheritedNotificationLevel("aside", ancestors("everything"))).toEqual({ level: "muted", from: null })
+    expect(resolveInheritedNotificationLevel("doc", ancestors("everything"))).toEqual({ level: "muted", from: null })
   })
 })
