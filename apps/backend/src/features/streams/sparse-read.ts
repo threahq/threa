@@ -76,7 +76,7 @@ export async function applySparseRead(db: Querier, params: ApplySparseReadParams
   }
   if (watermarkEventId !== seedEventId) {
     if (watermarkEventId) {
-      const inboxClearMode = await resolveInboxClearMode(db, workspaceId, memberId)
+      const inboxClearMode = await resolveInboxClearMode(db, workspaceId, streamId, memberId)
       const { held } = await ReadStateRepository.advance(db, workspaceId, streamId, memberId, watermarkEventId, {
         holdInInbox: inboxClearMode !== "read",
       })

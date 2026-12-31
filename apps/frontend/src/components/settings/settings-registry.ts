@@ -472,6 +472,12 @@ export const SETTINGS = {
     description: "What takes a stream out of your Inbox.",
     keywords: ["settle", "disappeared from inbox", "inbox cleared", "stays in inbox", "done"],
   },
+  "aside-settling": {
+    section: "inbox-settling",
+    label: "Remove asides from Inbox",
+    description: "What takes an aside out of your Inbox.",
+    keywords: ["aside", "asides", "side chat", "settle aside"],
+  },
   "label-move": {
     section: "labels",
     label: "When you drag a labeled stream",

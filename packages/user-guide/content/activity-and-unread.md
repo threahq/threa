@@ -43,4 +43,4 @@ See [Message actions reference](/guide/message-actions-reference).
 
 ## Settling
 
-The **Settling** setting in the same place chooses which actions remove a stream from the Inbox: **When you reply or react** (the default), **Only when you settle it** or **When you read it**. See [Appearance and accessibility](/guide/appearance-and-accessibility).
+**Remove from Inbox** in your [Sidebar & board settings](app:settings/inbox) chooses which actions remove a stream from the Inbox: **When you reply or react** (the default), **Only when you settle it** or **As soon as you read it**. [Asides](/guide/asides) have their own setting and leave as soon as you read them unless you change it. See [Appearance and accessibility](/guide/appearance-and-accessibility).

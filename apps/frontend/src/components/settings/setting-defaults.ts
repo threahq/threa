@@ -82,6 +82,7 @@ const SETTING_DEFAULTS: Partial<Record<SettingId, SettingDefault>> = {
   "jumbo-emoji": preference("jumboEmojiEnabled"),
   "jumbo-emoji-max": preference("jumboEmojiMax"),
   settling: preference("inboxClearMode"),
+  "aside-settling": preference("asideInboxClearMode"),
   "label-move": preference("labelRemoveOnMove"),
   "board-home": preference("boardDefaultLens", "boardDefaultViewId"),
   "board-card-collapse": preference("boardCardCollapseEnabled"),

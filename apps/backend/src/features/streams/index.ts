@@ -8,7 +8,7 @@ export type { StreamBrief, BriefAuthorKind } from "./brief-repository"
 
 export { StreamService, onboardingStreamUniquenessKey } from "./service"
 export { StreamReadService } from "./read-service"
-export { resolveInboxClearMode } from "./inbox-clear-mode"
+export { releaseHoldsClearedOnRead, resolveInboxClearMode } from "./inbox-clear-mode"
 export { releaseInboxHold } from "./inbox-release"
 export type {
   ActorMutation,

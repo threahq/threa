@@ -231,6 +231,8 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
     pages.messages = `${linkPreviewsPhrase(previews)}, long messages ${p.messageCollapseEnabled ? "collapse" : "in full"}`
 
     values.settling = SETTING_CHOICE_LABELS.settling[p.inboxClearMode]
+    values["aside-settling"] =
+      SETTING_CHOICE_LABELS.settling[p.asideInboxClearMode ?? DEFAULT_USER_PREFERENCES.asideInboxClearMode]
     values["label-move"] = SETTING_CHOICE_LABELS["label-move"][p.labelRemoveOnMove]
     values["board-home"] = p.boardDefaultViewId
       ? "A saved view"

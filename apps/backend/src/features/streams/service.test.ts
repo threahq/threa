@@ -1124,6 +1124,8 @@ describe("StreamService.markAsRead", () => {
     service = new StreamService({} as never)
     mockFindOverride.mockReset()
     mockFindOverride.mockResolvedValue(null)
+    mockFindById.mockReset()
+    mockFindById.mockResolvedValue({ id: "stream_1", type: "channel" } as never)
     mockGetMessageOrdinalForEvent.mockReset()
     mockFindByStreamAndMember.mockReset()
     mockReadStateAdvance.mockClear()

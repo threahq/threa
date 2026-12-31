@@ -65,6 +65,15 @@ export const INBOX_CLEAR_CHOICES: Choices<InboxClearMode> = {
   read: { label: "As soon as you read it", description: "The Inbox shows only streams with unreads." },
 }
 
+const ASIDE_INBOX_CLEAR_CHOICES: Choices<InboxClearMode> = {
+  interaction: {
+    label: "When you reply or react",
+    description: "Reading alone keeps an aside in the Inbox.",
+  },
+  manual: { label: "Only when you settle it", description: "Reading or replying keeps an aside in the Inbox." },
+  read: { label: "As soon as you read it", description: "The Inbox shows only asides with unreads." },
+}
+
 const LABEL_REMOVE_CHOICES: Choices<LabelRemoveOnMove> = {
   ask: { label: "Ask each time" },
   always: { label: "Remove the old label" },
@@ -149,6 +158,13 @@ export function InboxSettings() {
           value={preferences?.inboxClearMode ?? "interaction"}
           options={options(INBOX_CLEAR_MODE_OPTIONS, INBOX_CLEAR_CHOICES)}
           onValueChange={(value) => updatePreference("inboxClearMode", value)}
+        />
+        <ChoiceSetting
+          setting="aside-settling"
+          variant="select"
+          value={preferences?.asideInboxClearMode ?? "read"}
+          options={options(INBOX_CLEAR_MODE_OPTIONS, ASIDE_INBOX_CLEAR_CHOICES)}
+          onValueChange={(value) => updatePreference("asideInboxClearMode", value)}
         />
       </SettingsSection>
 

@@ -28,6 +28,7 @@ How Threa looks is on the [Appearance](app:settings/appearance) page of your set
 ## Sidebar & board
 
 - **Remove from Inbox**: which actions remove a stream from the Inbox. **When you reply or react** is the default, then **Only when you settle it** and **As soon as you read it**.
+- **Remove asides from Inbox**: the same choice for [asides](/guide/asides). **As soon as you read it** is the default.
 - **When you drag a labeled stream**: **Ask each time** (the default), **Remove the old label** or **Keep the old label**. See [Labels](/guide/labels).
 - **Default view**: where Board opens, a lens or a saved view (see [Board](/guide/board)).
 - **Collapse tall cards**: **Never** (the default) or **Taller than** a height. **Collapse cards taller than** (default 600 px, range 120 to 4000) is how tall a card must be to start collapsed. **Collapsed card height** (default 320 px, range 120 to 2000) is how much stays visible.

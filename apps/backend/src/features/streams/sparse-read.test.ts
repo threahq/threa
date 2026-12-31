@@ -5,6 +5,7 @@ import { StreamEventRepository } from "./event-repository"
 import { SparseReadRepository } from "./sparse-read-repository"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserPreferencesRepository } from "../user-preferences"
+import { StreamRepository } from "./repository"
 
 const db = {} as never
 
@@ -15,6 +16,7 @@ describe("applySparseRead", () => {
     spyOn(SparseReadRepository, "listOverlayIds").mockResolvedValue([])
     spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
     spyOn(UserPreferencesRepository, "findOverride").mockResolvedValue(null)
+    spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_1", type: "channel" } as never)
   })
 
   afterEach(() => mock.restore())

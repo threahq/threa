@@ -2687,7 +2687,7 @@ export class StreamService {
     }
 
     const membership = await StreamMemberRepository.findByStreamAndMember(client, workspaceId, streamId, memberId)
-    const inboxClearMode = await resolveInboxClearMode(client, workspaceId, memberId)
+    const inboxClearMode = await resolveInboxClearMode(client, workspaceId, streamId, memberId)
     const { state: postWrite } = await ReadStateRepository.advance(client, workspaceId, streamId, memberId, eventId, {
       holdInInbox: inboxClearMode !== "read",
     })

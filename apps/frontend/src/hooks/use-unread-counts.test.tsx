@@ -123,6 +123,7 @@ function makeBootstrap(): WorkspaceBootstrap {
       labelRemoveOnMove: "ask",
       unreadOpenPosition: "latest",
       inboxClearMode: "interaction",
+      asideInboxClearMode: "read",
       pushActions: ["mark_read", "remind"],
       pushReminderMinutes: 5,
       pushQuickReaction: "👍",
