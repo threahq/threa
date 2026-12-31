@@ -1,6 +1,6 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm"
-import { beforeAll } from "vitest"
-import { setActiveDb } from "../database"
+import { afterAll, beforeAll } from "vitest"
+import { db, setActiveDb } from "../database"
 import { mirroredDatabases } from "./mirrored-databases"
 
 beforeAll(async () => {
@@ -9,4 +9,8 @@ beforeAll(async () => {
   await database.open()
   if (!mirror.readWrite) throw new Error("The read-write suite's database is not served by SQLite")
   setActiveDb(database)
+})
+
+afterAll(async () => {
+  if (db.isOpen()) await db.transaction("rw", db.tables, () => {})
 })

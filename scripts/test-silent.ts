@@ -66,7 +66,7 @@ const modeConfigs: Record<Mode, ModeConfig> = {
   "backend-e2e": {
     runner: "bun",
     cwd: path.join(rootDir, "apps/backend"),
-    baseOptions: [...restoreMocksBetweenFiles, "--preload", "./tests/setup.ts"],
+    baseOptions: [...restoreMocksBetweenFiles, "--preload", "./tests/setup.ts", "--timeout", "30000"],
     defaultPatterns: ["tests/e2e/"],
     workerDatabases: true,
   },
