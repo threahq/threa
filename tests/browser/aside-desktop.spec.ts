@@ -236,6 +236,7 @@ test.describe("Aside — desktop surface", () => {
 
     await page.getByRole("button", { name: "Close aside" }).click()
     await expectNoAsideChrome(page)
+    await expect(inbox.locator(`a[href$="/s/${asideId}"]`)).toHaveCount(0)
     await sidebarRow(page, asideId).first().click()
     await expect(asidePane(page)).toHaveAttribute("data-aside-id", asideId, { timeout: 15000 })
   })

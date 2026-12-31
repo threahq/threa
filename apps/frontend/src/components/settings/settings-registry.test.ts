@@ -14,6 +14,7 @@ describe("searchSettings", () => {
   it.each([
     ["why does only the first link show a preview", "link-preview-count"],
     ["why did my stream disappear from the inbox", "settling"],
+    ["keep asides in the inbox", "aside-settling"],
     ["rename workspace", "workspace-name"],
     ["tiemzone", "timezone"],
     ["encryption fingerprint", "encryption-passkeys"],

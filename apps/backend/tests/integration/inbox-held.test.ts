@@ -9,8 +9,9 @@ import {
 } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
 import { ActivityRepository, ActivityService } from "../../src/features/activity"
-import { UserPreferencesRepository } from "../../src/features/user-preferences"
+import { UserPreferencesRepository, UserPreferencesService } from "../../src/features/user-preferences"
 import { streamId, userId, workspaceId } from "../../src/lib/id"
+import { withTransaction } from "../../src/db"
 import { ActivityTypes } from "@threahq/types"
 
 describe("inbox hold", () => {
@@ -214,6 +215,67 @@ describe("inbox hold", () => {
         expect((await ReadStateRepository.get(pool, wid, sid, author))?.inboxHeld).toBe(false)
         expect(await outboxFor("stream:inbox_updated", wid)).toEqual([])
       })
+    })
+  })
+
+  describe("aside clear mode", () => {
+    async function seedUnread(wid: string, reader: string, type: "channel" | "aside"): Promise<string> {
+      const sid = streamId()
+      await pool.query(
+        `INSERT INTO streams (id, workspace_id, type, visibility, created_by) VALUES ($1, $2, $3, 'private', $4)`,
+        [sid, wid, type, reader]
+      )
+      await sendMessages(wid, sid, userId(), 1)
+      return sid
+    }
+
+    async function readToEnd(wid: string, sid: string, reader: string): Promise<void> {
+      const [evt] = await StreamEventRepository.list(pool, wid, sid)
+      await withTransaction(pool, (client) => streamService.markAsReadInTransaction(client, wid, sid, reader, evt.id))
+    }
+
+    async function heldAfterReading(wid: string, reader: string): Promise<{ channel: boolean; aside: boolean }> {
+      const channel = await seedUnread(wid, reader, "channel")
+      const aside = await seedUnread(wid, reader, "aside")
+      await readToEnd(wid, channel, reader)
+      await readToEnd(wid, aside, reader)
+      const held = await ReadStateRepository.listInboxHeldStreamIds(pool, wid, reader)
+      return { channel: held.includes(channel), aside: held.includes(aside) }
+    }
+
+    test("should keep a read channel and drop a read aside when both settings are at their defaults", async () => {
+      expect(await heldAfterReading(workspaceId(), userId())).toEqual({ channel: true, aside: false })
+    })
+
+    test("should follow each setting on its own when they are changed", async () => {
+      const wid = workspaceId()
+      const reader = userId()
+      await new UserPreferencesService(pool).updatePreferences(wid, reader, {
+        inboxClearMode: "read",
+        asideInboxClearMode: "interaction",
+      })
+
+      expect(await heldAfterReading(wid, reader)).toEqual({ channel: false, aside: true })
+    })
+
+    test.each([
+      ["inboxClearMode", "aside"],
+      ["asideInboxClearMode", "channel"],
+    ] as const)("should release only the streams %s covers when it changes to read", async (key, stillHeld) => {
+      const wid = workspaceId()
+      const reader = userId()
+      const preferences = new UserPreferencesService(pool)
+      await preferences.updatePreferences(wid, reader, { asideInboxClearMode: "manual" })
+      const streams = {
+        channel: await seedUnread(wid, reader, "channel"),
+        aside: await seedUnread(wid, reader, "aside"),
+      }
+      await readToEnd(wid, streams.channel, reader)
+      await readToEnd(wid, streams.aside, reader)
+
+      await preferences.updatePreferences(wid, reader, { [key]: "read" })
+
+      expect(await ReadStateRepository.listInboxHeldStreamIds(pool, wid, reader)).toEqual([streams[stillHeld]])
     })
   })
 

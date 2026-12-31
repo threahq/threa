@@ -695,7 +695,7 @@ export class EventService {
     })
 
     if (params.authorType === "user") {
-      const inboxClearMode = await resolveInboxClearMode(client, params.workspaceId, params.authorId)
+      const inboxClearMode = await resolveInboxClearMode(client, params.workspaceId, params.streamId, params.authorId)
       if (inboxClearMode === "interaction") {
         await ReadStateRepository.advance(client, params.workspaceId, params.streamId, params.authorId, evtId, {
           holdInInbox: false,
@@ -1982,7 +1982,7 @@ export class EventService {
           if (message && actorType === AuthorTypes.USER) {
             await settleMessagesOnEngagement(client, params.workspaceId, [params.messageId])
 
-            const inboxClearMode = await resolveInboxClearMode(client, params.workspaceId, params.userId)
+            const inboxClearMode = await resolveInboxClearMode(client, params.workspaceId, streamId, params.userId)
             if (inboxClearMode === "interaction") {
               await releaseInboxHold(client, params.workspaceId, params.userId, [streamId])
             }

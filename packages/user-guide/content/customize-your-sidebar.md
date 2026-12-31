@@ -20,7 +20,7 @@ Open the user menu at the bottom of the sidebar and choose **Customize sidebar**
 The sections you can add are:
 
 - **Quick links**, whose links are listed beneath it in the editor, where you can reorder them and set each to show or hide. Board, Drafts, Saved, Scheduled and Activity also offer show when active, which shows the link only while it has something to show.
-- **Inbox**, which lists streams with unread messages. A stream in the Inbox appears only there and returns to its usual section once it leaves the Inbox. By default that happens when you reply or react. Change it under **Settling** in [Appearance settings](app:settings/appearance).
+- **Inbox**, which lists streams with unread messages. A stream in the Inbox appears only there and returns to its usual section once it leaves the Inbox. By default that happens when you reply or react, and for [asides](/guide/asides) as soon as you read them. Change either under **Inbox** in [Sidebar & board settings](app:settings/inbox).
 - **Important**, **Recent** and **Everything else**.
 - **Scratchpads**, **Channels** and **Direct messages**, one section per stream type.
 - A section for each of your [labels](/guide/labels), shown with the label's colour and name.

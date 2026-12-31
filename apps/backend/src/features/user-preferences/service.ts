@@ -6,7 +6,7 @@ import { assertAssignablePersona } from "../agents"
 import { assertUsableAgentBot } from "../bot-runtimes"
 import { toShortcode } from "../emoji"
 import { UserDeviceContextRepository } from "../device-context"
-import { ReadStateRepository, releaseInboxHold } from "../streams"
+import { releaseHoldsClearedOnRead } from "../streams"
 import { HttpError } from "../../lib/errors"
 import {
   type UserPreferences,
@@ -85,6 +85,7 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     "labelRemoveOnMove",
     "unreadOpenPosition",
     "inboxClearMode",
+    "asideInboxClearMode",
     "pushActions",
     "pushReminderMinutes",
     "pushQuickReaction",
@@ -244,10 +245,7 @@ export class UserPreferencesService {
 
       if (sharingOff) await UserDeviceContextRepository.delete(client, workspaceId, userId)
 
-      if (updates.inboxClearMode === "read") {
-        const held = await ReadStateRepository.listInboxHeldStreamIds(client, workspaceId, userId)
-        await releaseInboxHold(client, workspaceId, userId, held)
-      }
+      await releaseHoldsClearedOnRead(client, workspaceId, userId, updates)
 
       const overrides = await UserPreferencesRepository.findOverrides(client, workspaceId, userId)
       const preferences = mergeOverrides(workspaceId, userId, overrides)

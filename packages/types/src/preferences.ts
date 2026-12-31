@@ -329,6 +329,7 @@ export interface UserPreferences {
   labelRemoveOnMove: LabelRemoveOnMove
   unreadOpenPosition: UnreadOpenPosition
   inboxClearMode: InboxClearMode
+  asideInboxClearMode: InboxClearMode
   pushActions: PushAction[]
   pushReminderMinutes: number
   pushQuickReaction: string
@@ -397,6 +398,7 @@ export const DEFAULT_USER_PREFERENCES: Omit<UserPreferences, "workspaceId" | "us
   labelRemoveOnMove: "ask",
   unreadOpenPosition: "latest",
   inboxClearMode: "interaction",
+  asideInboxClearMode: "read",
   pushActions: [...DEFAULT_PUSH_ACTIONS],
   pushReminderMinutes: DEFAULT_PUSH_REMINDER_MINUTES,
   pushQuickReaction: DEFAULT_PUSH_QUICK_REACTION,
@@ -463,6 +465,7 @@ export interface UpdateUserPreferencesInput {
   labelRemoveOnMove?: LabelRemoveOnMove
   unreadOpenPosition?: UnreadOpenPosition
   inboxClearMode?: InboxClearMode
+  asideInboxClearMode?: InboxClearMode
   pushActions?: PushAction[]
   pushReminderMinutes?: number
   pushQuickReaction?: string
