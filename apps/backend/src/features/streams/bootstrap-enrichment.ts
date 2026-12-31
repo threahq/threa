@@ -103,7 +103,9 @@ export async function enrichEventsWithLinkPreviews(
 ): Promise<StreamEvent[]> {
   const messageIds = events
     .filter((event) => event.eventType === "message_created")
-    .map((event) => (event.payload as { messageId?: string }).messageId)
+    .map((event) => event.payload as { messageId?: string; deletedAt?: string })
+    .filter((payload) => !payload.deletedAt)
+    .map((payload) => payload.messageId)
     .filter((messageId): messageId is string => !!messageId)
 
   if (messageIds.length === 0) return events

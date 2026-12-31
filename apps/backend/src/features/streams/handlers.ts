@@ -689,7 +689,7 @@ export function createStreamHandlers({
 
       const types = type ? ((Array.isArray(type) ? type : [type]) as EventType[]) : undefined
 
-      const events = await eventService.refreshAttachmentState(
+      const events = await eventService.refreshMessageState(
         workspaceId,
         await eventService.listEvents(workspaceId, streamId, {
           types,

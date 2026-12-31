@@ -6,6 +6,9 @@ import {
   createScratchpad,
   sendMessage,
   sendMessageWithAttachments,
+  updateMessage,
+  deleteMessage,
+  getWorkspaceBootstrap,
   uploadAttachment,
   listEvents,
   type Workspace,
@@ -126,5 +129,44 @@ describe("Message Content with Attachments", () => {
     expect(messageEvent).toBeDefined()
     const payload = messageEvent!.payload as MessageCreatedPayload
     expect(payload.contentMarkdown).toBe(content)
+  })
+
+  test("should send nothing a deleted message said, on any route that loads the stream", async () => {
+    const attachment = await uploadAttachment(client, workspace.id, {
+      content: "synthetic file body",
+      filename: `secretfile-${testRunId}.txt`,
+      mimeType: "text/plain",
+    })
+    const message = await sendMessageWithAttachments(client, workspace.id, stream.id, `firstdraft-${testRunId}`, [
+      attachment.id,
+    ])
+    await updateMessage(client, workspace.id, message.id, `finaltext-${testRunId}`)
+    const kept = await sendMessage(client, workspace.id, stream.id, `kept-${testRunId}`)
+    await deleteMessage(client, workspace.id, message.id)
+
+    const base = `/api/workspaces/${workspace.id}/streams/${stream.id}`
+    const routes = {
+      bootstrap: `${base}/bootstrap`,
+      events: `${base}/events`,
+      editEvents: `${base}/events?type=message_edited`,
+      around: `${base}/events/around?messageId=${kept.id}`,
+    }
+    const seen = await Promise.all(
+      Object.entries(routes).map(async ([route, path]) => {
+        const { status, data } = await client.get<unknown>(path)
+        const body = JSON.stringify(data)
+        const secrets = ["firstdraft", "finaltext", "secretfile"].filter((word) =>
+          body.includes(`${word}-${testRunId}`)
+        )
+        return [route, { status, secrets, marksDeleted: body.includes('"deletedAt":"') }]
+      })
+    )
+    const clean = { status: 200, secrets: [], marksDeleted: true }
+    expect(Object.fromEntries(seen)).toEqual({ bootstrap: clean, events: clean, editEvents: clean, around: clean })
+    expect(JSON.stringify(await getWorkspaceBootstrap(client, workspace.id))).not.toContain(`finaltext-${testRunId}`)
+    const events = await listEvents(client, workspace.id, stream.id, ["message_created"])
+    expect(events.map((event) => (event.payload as MessageCreatedPayload).contentMarkdown)).toContain(
+      `kept-${testRunId}`
+    )
   })
 })

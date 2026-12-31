@@ -122,6 +122,24 @@ export interface MessageEditedPayload {
   memoEmbeds: MemoEmbedSummary[]
 }
 
+type MessageContentPayload = MessageCreatedPayload | MessageEditedPayload
+
+function isMessageContentEvent(event: StreamEvent): boolean {
+  return event.eventType === "message_created" || event.eventType === "message_edited"
+}
+
+function withoutDeletedContent(payload: MessageContentPayload, deletedAt: Date) {
+  return {
+    messageId: payload.messageId,
+    contentJson: { type: "doc", content: [{ type: "paragraph" }] } satisfies JSONContent,
+    contentMarkdown: "",
+    revision: payload.revision,
+    ...("clientMessageId" in payload && { clientMessageId: payload.clientMessageId }),
+    ...("sessionId" in payload && { sessionId: payload.sessionId }),
+    deletedAt: deletedAt.toISOString(),
+  }
+}
+
 export interface MessageDeletedPayload {
   messageId: string
 }
@@ -2324,12 +2342,23 @@ export class EventService {
     }
   }
 
-  async refreshAttachmentState(workspaceId: string, events: StreamEvent[]): Promise<StreamEvent[]> {
-    const refresh = await this.loadAttachmentRefresh(
-      events.filter((e) => e.eventType === "message_created"),
-      workspaceId
-    )
+  async refreshMessageState(workspaceId: string, events: StreamEvent[]): Promise<StreamEvent[]> {
+    const messageIds = [
+      ...new Set(events.filter(isMessageContentEvent).map((e) => (e.payload as MessageContentPayload).messageId)),
+    ]
+    const [refresh, messagesMap] = await Promise.all([
+      this.loadAttachmentRefresh(
+        events.filter((e) => e.eventType === "message_created"),
+        workspaceId
+      ),
+      messageIds.length > 0 ? this.getMessagesByIds(workspaceId, messageIds) : new Map<string, Message>(),
+    ])
     return events.map((event) => {
+      if (!isMessageContentEvent(event)) return event
+      const deletedAt = messagesMap.get((event.payload as MessageContentPayload).messageId)?.deletedAt
+      if (deletedAt) {
+        return { ...event, payload: withoutDeletedContent(event.payload as MessageContentPayload, deletedAt) }
+      }
       if (event.eventType !== "message_created") return event
       const payload = event.payload as MessageCreatedPayload
       const attachments = refresh(payload.attachments)
@@ -2425,8 +2454,9 @@ export class EventService {
           enrichments.threadSummary = threadSummary
         }
         if (message?.deletedAt) {
-          enrichments.deletedAt = message.deletedAt.toISOString()
-        } else if (message?.editedAt) {
+          return { ...event, payload: { ...withoutDeletedContent(payload, message.deletedAt), ...enrichments } }
+        }
+        if (message?.editedAt) {
           enrichments.editedAt = message.editedAt.toISOString()
           enrichments.contentJson = message.contentJson
           enrichments.contentMarkdown = message.contentMarkdown
