@@ -385,12 +385,15 @@ describe("Guest roster", () => {
   })
 
   test("should list a stranger in a guest's people once the stranger joins a stream the guest reads", async () => {
+    const newcomerClient = new TestClient()
+    await loginAs(newcomerClient, `guest-roster-newcomer-${runId}@example.com`, "Guest Roster Newcomer")
+    const newcomer = await joinWorkspace(newcomerClient, workspaceId)
     const before = await peopleIdsOf(guestClient)
 
-    expect((await addStreamMember(owner, workspaceId, sharedChannel.id, stranger.id)).status).toBe(201)
+    expect((await addStreamMember(owner, workspaceId, sharedChannel.id, newcomer.id)).status).toBe(201)
     const after = await peopleIdsOf(guestClient)
 
-    expect({ before: before.includes(stranger.id), after: after.includes(stranger.id) }).toEqual({
+    expect({ before: before.includes(newcomer.id), after: after.includes(newcomer.id) }).toEqual({
       before: false,
       after: true,
     })

@@ -9,7 +9,9 @@ const TOKEN = "threa_sk_docker_runner_secret"
 const FIELD = "\x1f"
 
 const FAKE_DOCKER = `#!/bin/sh
-{ printf '%s' "\${THREA_SANDBOX_TOKEN-}"; for a in "$@"; do printf '${FIELD}%s' "$a"; done; printf '\\n'; } >> "$FAKE_DOCKER_LOG"
+line="\${THREA_SANDBOX_TOKEN-}"
+for a in "$@"; do line="$line${FIELD}$a"; done
+printf '%s\\n' "$line" >> "$FAKE_DOCKER_LOG"
 case "$1" in
   run) echo box_1 ;;
   exec)

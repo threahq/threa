@@ -39,24 +39,34 @@ interface SplitArgsResult {
 
 const rootDir = path.resolve(import.meta.dir, "..")
 
+const restoreMocksBetweenFiles = ["--preload", path.join(rootDir, "scripts/restore-mocks-between-files.ts")]
+
 const modeConfigs: Record<Mode, ModeConfig> = {
   "backend-unit": {
     runner: "bun",
     cwd: path.join(rootDir, "apps/backend"),
-    baseOptions: [],
+    baseOptions: restoreMocksBetweenFiles,
     defaultPatterns: ["src/", "evals/"],
   },
   "backend-integration": {
     runner: "bun",
     cwd: path.join(rootDir, "apps/backend"),
-    baseOptions: ["--preload", "./tests/setup.ts", "--max-concurrency", "1", "--timeout", "30000"],
+    baseOptions: [
+      ...restoreMocksBetweenFiles,
+      "--preload",
+      "./tests/setup.ts",
+      "--max-concurrency",
+      "1",
+      "--timeout",
+      "30000",
+    ],
     defaultPatterns: ["tests/integration/"],
     workerDatabases: true,
   },
   "backend-e2e": {
     runner: "bun",
     cwd: path.join(rootDir, "apps/backend"),
-    baseOptions: ["--preload", "./tests/setup.ts"],
+    baseOptions: [...restoreMocksBetweenFiles, "--preload", "./tests/setup.ts"],
     defaultPatterns: ["tests/e2e/"],
     workerDatabases: true,
   },
