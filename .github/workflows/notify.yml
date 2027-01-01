@@ -2,7 +2,7 @@ name: Notify Threa
 
 on:
   workflow_run:
-    workflows: [CI, Regression Tests, Deploy Cloudflare, Browser E2E Tests, Production Images]
+    workflows: [CI, Regression Tests, Deploy Cloudflare, Browser E2E Tests, Nightly Browser Stress, Production Images]
     types: [completed]
     branches: [main]
 
@@ -34,52 +34,21 @@ jobs:
             const repo = { owner: context.repo.owner, repo: context.repo.repo }
 
             // Deploy: every conclusion worth surfacing. Verification workflows: only failures.
+            // A newer push cancels the others, but a nightly run is only cancelled by a job timeout.
             const isDeploy = workflow === "Deploy Cloudflare"
+            const isNightly = workflow === "Nightly Browser Stress"
             const announce =
               (isDeploy && ["success", "failure", "timed_out"].includes(conclusion)) ||
-              (!isDeploy && ["failure", "timed_out"].includes(conclusion))
+              (!isDeploy && ["failure", "timed_out"].includes(conclusion)) ||
+              (isNightly && conclusion === "cancelled")
             if (!announce) {
               core.info(`No notification needed (${workflow} / ${conclusion})`)
               return
             }
 
-            if (!isDeploy && conclusion === "failure") {
-              try {
-                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {
-                  ...repo,
-                  run_id: run.id,
-                  attempt_number: run.run_attempt,
-                })
-                let staleFailures = 0
-                let otherFailures = 0
-                for (const job of jobs) {
-                  let jobStaleFailures = 0
-                  for (const step of job.steps ?? []) {
-                    if (step.conclusion === "failure" && step.name === "Reject obsolete main revision") {
-                      jobStaleFailures += 1
-                    } else if (!["success", "skipped"].includes(step.conclusion)) {
-                      otherFailures += 1
-                    }
-                  }
-                  staleFailures += jobStaleFailures
-                  if (!["success", "skipped", "failure"].includes(job.conclusion)) otherFailures += 1
-                  if (job.conclusion === "failure" && !(job.steps ?? []).some((step) => step.conclusion === "failure")) {
-                    otherFailures += 1
-                  }
-                  if (job.conclusion !== "failure" && jobStaleFailures > 0) otherFailures += 1
-                }
-                if (staleFailures > 0 && otherFailures === 0) {
-                  core.info(`Suppressing obsolete-main CI failure for ${headSha}`)
-                  return
-                }
-              } catch (err) {
-                core.warning(`obsolete-main comparison failed; retaining alert: ${err.message}`)
-              }
-            }
-
-            const icon = { success: "✅", failure: "❌", timed_out: "⏱" }[conclusion] ?? "⚠️"
-            const status = { success: "succeeded", failure: "failed", timed_out: "timed out" }[conclusion] ?? conclusion
-            const advisory = ["Regression Tests", "Browser E2E Tests"].includes(workflow)
+            const icon = { success: "✅", failure: "❌", timed_out: "⏱", cancelled: "⏱" }[conclusion] ?? "⚠️"
+            const status = { success: "succeeded", failure: "failed", timed_out: "timed out", cancelled: "was cut off" }[conclusion] ?? conclusion
+            const advisory = ["Regression Tests", "Browser E2E Tests", "Nightly Browser Stress"].includes(workflow)
             const label = advisory ? " (advisory, non-blocking)" : ""
             const short = (s) => s.slice(0, 7)
             const firstLine = (msg) => (msg ?? "").split("\n", 1)[0]
@@ -169,11 +138,12 @@ jobs:
             // clientMessageId keys on the message's identity (workflow + deploy tip + conclusion),
             // not the run id, so a tip deployed twice — re-runs, workflow_run redelivery, overlapping
             // close-together merges — collapses onto one message via the backend's
-            // ON CONFLICT (stream_id, client_message_id) guard. metadata lets future tooling query
+            // ON CONFLICT (stream_id, client_message_id) guard. A nightly run repeats the same tip on purpose,
+            // so each of its runs is its own message. metadata lets future tooling query
             // "every CI failure for commit X" etc. (AND-containment).
             const payload = {
               content,
-              clientMessageId: `ghactions:${workflow}:${headSha}:${conclusion}`,
+              clientMessageId: `ghactions:${workflow}:${isNightly ? run.id : headSha}:${conclusion}`,
               metadata: {
                 source: "github-actions",
                 "github.workflow.name": workflow,

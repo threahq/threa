@@ -14,6 +14,7 @@ describe("CI policy", () => {
   test("should run only the base and smoke for a change outside every area", () => {
     expect(pr("apps/backend/src/features/messaging/event-service.ts")).toEqual({
       browser: [smokeSpec],
+      changedBrowser: [],
       gates: noGates,
       reasons: [],
     })
@@ -52,6 +53,11 @@ describe("CI policy", () => {
     expect(pr("tests/browser/doc-chips.spec.ts").browser).toEqual(["tests/browser/doc-chips.spec.ts", smokeSpec])
   })
 
+  test("should repeat a changed spec, but not the specs a touched area adds", () => {
+    const plan = pr("tests/browser/calls.spec.ts", "apps/frontend/src/calls/call-session.ts")
+    expect(plan.changedBrowser).toEqual(["tests/browser/calls.spec.ts"])
+  })
+
   test("should run the specs importing a changed browser test module", () => {
     expect(pr("tests/browser/render-budgets.ts").browser).toEqual(["tests/browser/render-budget.spec.ts", smokeSpec])
   })
@@ -76,6 +82,7 @@ describe("CI policy", () => {
     ]) {
       expect(pr(file)).toEqual({
         browser: [smokeSpec],
+        changedBrowser: [],
         gates: { app_update: true, public_site: true, extensions: true },
         reasons: [`ci infrastructure: ${file}`],
       })

@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pull-requests: read
 
@@ -28,21 +29,26 @@ jobs:
         if: github.event_name == 'push'
         with:
           fetch-depth: 0
-      - name: Require the complete push range
+      - name: Find the last main revision CI passed
         if: github.event_name == 'push'
+        id: passed
         env:
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]
-          [[ "$AFTER" =~ ^[0-9a-f]{40}$ ]]
-          git cat-file -e "$BEFORE^{commit}"
-          git cat-file -e "$AFTER^{commit}"
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100" --jq '.workflow_runs[].head_sha')
+          for sha in $passed; do
+            if [[ "$sha" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::error::No earlier main revision has a successful CI run"
+          exit 1
       - id: paths
         if: github.event_name == 'push'
         uses: dorny/paths-filter@v3
         with:
-          base: ${{ github.event.before }}
+          base: ${{ steps.passed.outputs.sha }}
           ref: ${{ github.sha }}
           filters: |
             common:

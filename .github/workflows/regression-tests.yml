@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: regression-tests-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: regression-tests-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
 
 jobs:
   plan:
@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       browser: ${{ steps.plan.outputs.browser }}
+      changed_browser: ${{ steps.plan.outputs.changed_browser }}
       app_update: ${{ steps.plan.outputs.app_update }}
       public_site: ${{ steps.plan.outputs.public_site }}
       extensions: ${{ steps.plan.outputs.extensions }}
@@ -23,19 +24,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Check main tip
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        id: tip
-        uses: ./.github/actions/check-main-tip
-        with:
-          expected-sha: ${{ github.sha }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-      - name: Reject obsolete main revision
-        if: steps.tip.outputs.is-tip == 'false'
-        run: exit 1
 
       - uses: ./.github/actions/setup-bun
 
@@ -269,5 +257,16 @@ jobs:
     uses: ./.github/workflows/browser-tests.yml
     with:
       files: ${{ needs.plan.outputs.browser }}
+    permissions:
+      contents: read
+
+  repeat-changed-browser:
+    name: Changed Browser Tests x4
+    needs: plan
+    if: needs.plan.outputs.changed_browser != ''
+    uses: ./.github/workflows/browser-tests.yml
+    with:
+      files: ${{ needs.plan.outputs.changed_browser }}
+      repeat: 4
     permissions:
       contents: read
