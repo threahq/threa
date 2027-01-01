@@ -31,6 +31,7 @@ const STREAM_ID = "stream_design"
 const AUTHOR_ID = "user_mira"
 const LOADED_DAY = "2026-12-12"
 const OLDER_DAY = "2026-11-02"
+const NOW = new Date(2026, 11, 28, 12)
 
 const conversations = [
   { id: "conv_a", title: "Cabin weekend", messageIds: ["m1", "m3"] },
@@ -272,6 +273,7 @@ class InertIntersectionObserver {
 }
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW })
   vi.stubGlobal("IntersectionObserver", InertIntersectionObserver)
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300)
   Element.prototype.setPointerCapture ??= () => {}
@@ -380,7 +382,7 @@ describe("ConversationStrip on the Timeline", () => {
     slider.focus()
 
     fireEvent.keyDown(slider, { key: "ArrowDown" })
-    vi.useFakeTimers()
+    vi.useFakeTimers({ now: NOW })
     fireEvent.keyDown(slider, { key: "ArrowUp" })
     const firstStep = slider.getAttribute("aria-valuetext")
     fireEvent.keyDown(slider, { key: "ArrowUp" })
@@ -410,7 +412,7 @@ describe("ConversationStrip on the Timeline", () => {
     renderPanel()
     const slider = await strip()
     slider.focus()
-    vi.useFakeTimers()
+    vi.useFakeTimers({ now: NOW })
     const valueNow = () => Number(slider.getAttribute("aria-valuenow"))
 
     fireEvent.keyDown(slider, { key: "ArrowUp" })
@@ -541,7 +543,7 @@ describe("ConversationStrip gestures", () => {
     slider.focus()
 
     fireEvent.keyDown(slider, { key: "ArrowDown" })
-    vi.useFakeTimers()
+    vi.useFakeTimers({ now: NOW })
     fireEvent.keyDown(slider, { key: "ArrowUp" })
     const stepped = slider.getAttribute("aria-valuetext")
     act(() => slider.blur())
