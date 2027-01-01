@@ -1,0 +1,16 @@
+name: Nightly Browser Stress
+
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+
+jobs:
+  browser:
+    name: Every Test 10 Times
+    uses: ./.github/workflows/browser-tests.yml
+    with:
+      files: all
+      repeat: 10
+    permissions:
+      contents: read

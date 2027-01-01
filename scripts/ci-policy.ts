@@ -296,6 +296,7 @@ type Gates = Record<keyof typeof gates, boolean>
 
 export interface CiPlan {
   browser: "all" | string[]
+  changedBrowser: string[]
   gates: Gates
   reasons: string[]
 }
@@ -309,7 +310,12 @@ export function areaSpecs(area: Area, inventory: string[]): string[] {
 export function planCi(input: { eventName: string; changed: string[]; modules: Map<string, string> }): CiPlan {
   const { changed, modules } = input
   if (input.eventName !== "pull_request") {
-    return { browser: "all", gates: selectGates(() => true), reasons: [`${input.eventName}: everything`] }
+    return {
+      browser: "all",
+      changedBrowser: [],
+      gates: selectGates(() => true),
+      reasons: [`${input.eventName}: everything`],
+    }
   }
   const inventory = [...modules.keys()].filter((file) => file.endsWith(".spec.ts"))
   if (!inventory.includes(smokeSpec)) throw new Error(`browser inventory lacks ${smokeSpec}`)
@@ -329,6 +335,7 @@ export function planCi(input: { eventName: string; changed: string[]; modules: M
 
   return {
     browser: harness ? "all" : [...specs].sort(),
+    changedBrowser: changed.filter((file) => inventory.includes(file)).sort(),
     gates: selectGates((prefixes) => infra !== undefined || touch(prefixes) !== undefined),
     reasons: [
       ...(harness ? [`browser harness: ${harness}`] : []),
@@ -379,9 +386,11 @@ function main(): void {
   const plan = planCi({ eventName, changed, modules: browserModules() })
 
   const browser = plan.browser === "all" ? "all" : plan.browser.join(" ")
+  const changedBrowser = plan.changedBrowser.join(" ")
   const summary = [
     "### CI plan",
     `Browser specs: ${browser}`,
+    `Changed specs to repeat: ${changedBrowser || "none"}`,
     ...Object.entries(plan.gates).map(([gate, selected]) => `${gate}: ${selected}`),
     ...plan.reasons.map((reason) => `- ${reason}`),
   ].join("\n")
@@ -389,7 +398,9 @@ function main(): void {
   else console.log(summary)
 
   if (process.env.GITHUB_OUTPUT) {
-    const outputs = Object.entries({ browser, ...plan.gates }).map(([key, value]) => `${key}=${value}\n`)
+    const outputs = Object.entries({ browser, changed_browser: changedBrowser, ...plan.gates }).map(
+      ([key, value]) => `${key}=${value}\n`
+    )
     appendFileSync(process.env.GITHUB_OUTPUT, outputs.join(""))
   }
 }

@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
 
 jobs:
   plan:
@@ -25,19 +25,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Check main tip
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        id: tip
-        uses: ./.github/actions/check-main-tip
-        with:
-          expected-sha: ${{ github.sha }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-      - name: Reject obsolete main revision
-        if: steps.tip.outputs.is-tip == 'false'
-        run: exit 1
 
       - id: packaging
         if: github.event_name == 'pull_request'
@@ -260,12 +247,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Reject obsolete main revision
-        if: steps.tip.outputs.is-tip == 'false'
-        run: exit 1
-
       - name: Sync permissions to WorkOS
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.tip.outputs.is-tip == 'true'
         run: bun run workos:sync
         env:
           WORKOS_API_KEY: ${{ secrets.WORKOS_PROD_API_KEY }}
@@ -286,6 +269,7 @@ jobs:
     with:
       packaging: ${{ needs.plan.outputs.packaging == 'true' }}
     permissions:
+      actions: read
       contents: read
       pull-requests: read
 

@@ -1,17 +1,18 @@
-name: Browser E2E Tests
+name: Browser Tests
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
   workflow_call:
     inputs:
       files:
         type: string
         required: true
+      repeat:
+        type: number
+        default: 1
 
 env:
-  FILES: ${{ inputs.files || 'all' }}
+  FILES: ${{ inputs.files }}
+  REPEAT: ${{ inputs.repeat }}
 
 jobs:
   build:
@@ -22,19 +23,6 @@ jobs:
       shards: ${{ steps.shards.outputs.shards }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check main tip
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        id: tip
-        uses: ./.github/actions/check-main-tip
-        with:
-          expected-sha: ${{ github.sha }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-      - name: Reject obsolete main revision
-        if: steps.tip.outputs.is-tip == 'false'
-        run: exit 1
 
       - uses: ./.github/actions/setup-bun
 
@@ -52,12 +40,12 @@ jobs:
           (( chromium + calls > 0 )) || { echo "No browser cases selected" >&2; exit 1; }
           max=8
           (( calls > 0 )) && max=7
-          shards=$(( (chromium + 24) / 25 ))
+          shards=$(( (chromium * REPEAT + 24) / 25 ))
           (( shards > max )) && shards=$max
           echo "shards=$(jq -cn --argjson n "$shards" --argjson calls "$calls" '
             [range(1; $n + 1) | {label: "\(.)/\($n)", project: "chromium", shard: "\(.)/\($n)"}]
             + (if $calls > 0 then [{label: "calls", project: "calls", shard: ""}] else [] end)')" >> "$GITHUB_OUTPUT"
-          echo "### Browser: $chromium cases in $shards shards, $calls calls cases" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Browser: $chromium cases in $shards shards, $calls calls cases, each run $REPEAT time(s)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cache emoji sheets
         uses: actions/cache@v4
@@ -75,7 +63,7 @@ jobs:
       - name: Upload frontend build
         uses: actions/upload-artifact@v4
         with:
-          name: browser-test-frontend
+          name: browser-test-frontend-x${{ inputs.repeat }}
           path: apps/frontend/dist/
           retention-days: 1
 
@@ -83,7 +71,7 @@ jobs:
     name: Browser (${{ matrix.label }})
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.repeat > 1 && 90 || 20 }}
     strategy:
       fail-fast: false
       matrix:
@@ -159,14 +147,14 @@ jobs:
       - name: Download frontend build
         uses: actions/download-artifact@v4
         with:
-          name: browser-test-frontend
+          name: browser-test-frontend-x${{ inputs.repeat }}
           path: apps/frontend/dist/
 
       - name: Run browser tests
         run: |
           selection=()
           [[ "$FILES" == all ]] || read -ra selection <<< "$FILES"
-          args=(--project="$PROJECT")
+          args=(--project="$PROJECT" --repeat-each="$REPEAT")
           [[ -z "$SHARD" ]] || args+=(--shard="$SHARD")
           bun run test:browser -- "${args[@]}" "${selection[@]}"
         env:
@@ -179,7 +167,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report-${{ matrix.project }}-${{ strategy.job-index }}
+          name: playwright-report-x${{ inputs.repeat }}-${{ matrix.project }}-${{ strategy.job-index }}
           path: |
             playwright-report/
             test-results/
