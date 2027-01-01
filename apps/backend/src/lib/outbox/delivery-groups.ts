@@ -161,20 +161,20 @@ export function workspaceUserOf(event: OutboxEvent): { workspaceId: string; user
 }
 
 export function resolveDeliveryGroups(event: OutboxEvent): string[] | null {
-  if (isOneOfOutboxEventType(event, ["dynamic_naming:requested", "memo:shared_changed"])) return []
-  if (isBotScopedEvent(event)) {
-    return null
-  }
-
-  if (isOutboxEventType(event, "e2e:rewrap_nudge")) {
-    return null
-  }
-
-  if (isOneOfOutboxEventType(event, ["github_route:register", "github_route:unregister"])) {
+  if (
+    isOneOfOutboxEventType(event, [
+      "dynamic_naming:requested",
+      "memo:shared_changed",
+      "github_route:register",
+      "github_route:unregister",
+      "access:narrowed",
+      "e2e:rewrap_nudge",
+    ])
+  ) {
     return []
   }
 
-  if (isOutboxEventType(event, "access:narrowed")) {
+  if (isBotScopedEvent(event)) {
     return null
   }
 
