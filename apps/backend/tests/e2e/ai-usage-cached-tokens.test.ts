@@ -5,8 +5,9 @@ import { aiUsageId } from "../../src/lib/id"
 import { createTestServerPool } from "../integration/setup"
 
 const workspaceId = `ws_cachedtok_${Math.random().toString(36).slice(2)}`
-const periodStart = new Date("2026-01-01T00:00:00Z")
-const periodEnd = new Date("2027-01-01T00:00:00Z")
+const HOUR_MS = 60 * 60 * 1000
+const periodStart = new Date(Date.now() - HOUR_MS)
+const periodEnd = new Date(Date.now() + HOUR_MS)
 
 function record(overrides: {
   functionId: string
