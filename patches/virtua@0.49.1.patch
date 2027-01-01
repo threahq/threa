@@ -1,5 +1,5 @@
 diff --git a/lib/index.cjs b/lib/index.cjs
-index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..b13d9a1f9d0c8a69661f70248bdd8c58f582e7e3 100644
+index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..98c62a01b680f0d2818c14ea87bd804a12a11729 100644
 --- a/lib/index.cjs
 +++ b/lib/index.cjs
 @@ -40,14 +40,14 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
@@ -7,7 +7,7 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..b13d9a1f9d0c8a69661f70248bdd8c58
      e.o * n) : (e.u.splice(n), (o ? e.t.splice(0, -n) : e.t.splice(n)).reduce((t, o) => t - (-1 === o ? e.o : o), 0));
  }, S = "undefined" != typeof window, m = e => e.documentElement, $ = e => e.ownerDocument, z = e => e.defaultView, y = /*#__PURE__*/ a(() => !!/iP(hone|od|ad)/.test(navigator.userAgent) || "MacIntel" === navigator.platform && navigator.maxTouchPoints > 0), b = /*#__PURE__*/ a(() => "scrollBehavior" in m(document).style), x = e => s(e.h(), e.p()), I = (e, t = 40, o = 0, l, c = !1) => {
 -    let u = !!o, d = 1, a = 0, S = 0, m = 0, $ = 0, z = 0, b = 0, x = 0, I = 0, k = n, R = [ 0, u ? s(o - 1, 0) : -1 ], T = 0, C = !1;
-+    let u = !!o, d = 1, a = 0, S = 0, m = 0, $ = 0, z = 0, b = 0, x = 0, I = 0, k = n, R = [ 0, u ? s(o - 1, 0) : -1 ], T = 0, C = !1, itemKeys = n, anchorIndex = -1, unscrolled = 0;
++    let u = !!o, d = 1, a = 0, S = 0, m = 0, $ = 0, z = 0, b = 0, x = 0, I = 0, k = n, R = [ 0, u ? s(o - 1, 0) : -1 ], T = 0, C = !1, itemKeys = n, anchorIndex = -1, unscrolled = 0, shifts = 0;
      const M = ((e, t, o) => ({
          o: t,
          t: o ? h(o.slice(0, r(e, o.length)), s(0, e - o.length)) : h([], e),
@@ -31,7 +31,7 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..b13d9a1f9d0c8a69661f70248bdd8c58
                  k && (t = r(t, k[0]), o = s(o, k[1]));
              }
              return [ s(t, 0), r(o, M.l - 1) ];
-@@ -88,7 +88,13 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+@@ -88,7 +88,14 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
          p: () => a,
          O: () => S,
          h: q,
@@ -42,11 +42,12 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..b13d9a1f9d0c8a69661f70248bdd8c58
 +            return b = itemKeys ? b + jump : jump, $ = 0, [ jump, 2 === I ];
 +        },
 +        K: () => itemKeys,
++        shifts: () => shifts,
 +        pending: jump => itemKeys ? b : jump,
          W: (e, t) => {
              const o = [ e, t ];
              return O.add(o), () => {
-@@ -100,11 +106,14 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+@@ -100,11 +107,14 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
              switch (e) {
                case 1:
                  {
@@ -64,7 +65,7 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..b13d9a1f9d0c8a69661f70248bdd8c58
                      const s = E();
                      s >= -a && s <= q() && (l += 1, r = n > a);
                      break;
-@@ -120,8 +129,8 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+@@ -120,8 +130,8 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
                      if (!e.length) break;
                      L(e.reduce((e, [t, o]) => {
                          let n;
@@ -75,10 +76,11 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..b13d9a1f9d0c8a69661f70248bdd8c58
                              n = 1 !== x && 0 === I ? o + r < e : o < e && o + r < e + a;
                          }
                          return n && (e += o - J(t)), e;
-@@ -147,6 +156,16 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+@@ -147,7 +157,17 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
                  break;
  
                case 5:
+-                t[1] ? (L(w(M, t[0], !0)), I = 2, l = 1) : (w(M, t[0]), l = 1);
 +                if (t[2]) {
 +                    if (itemKeys) {
 +                        const sizeByKey = new Map(itemKeys.map((key, index) => [ key, M.t[index] ])), from = itemKeys.indexOf(t[3]), to = t[2].indexOf(t[3]), held = from >= 0 && to >= 0, before = held ? v(M, from) : 0;
@@ -89,10 +91,42 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..b13d9a1f9d0c8a69661f70248bdd8c58
 +                    itemKeys = t[2];
 +                    break;
 +                }
-                 t[1] ? (L(w(M, t[0], !0)), I = 2, l = 1) : (w(M, t[0]), l = 1);
++                t[1] ? (shifts++, L(w(M, t[0], !0)), I = 2, l = 1) : (w(M, t[0]), l = 1);
                  break;
  
-@@ -266,7 +285,7 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+               case 6:
+@@ -210,10 +230,11 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+         }
+     };
+ }, C = (e, t, o) => {
+-    let n;
++    let n, run = 0;
+     return [ async (r, s) => {
+         if (!await t()) return;
+         n && n();
++        const id = ++run, before = e.shifts(), stale = () => id !== run || before !== e.shifts();
+         const i = () => {
+             const [t, o] = d();
+             return n = () => {
+@@ -232,7 +253,7 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+                 if (t) break;
+                 const [o, n] = i();
+                 try {
+-                    if (!await o) return;
++                    if (!await o || stale()) return;
+                 } finally {
+                     n();
+                 }
+@@ -241,7 +262,7 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+         }); else for (;;) {
+             const [t, n] = i();
+             try {
+-                if (e.q(7), o(r()), !await t) return;
++                if (e.q(7), o(r()), !await t || stale()) return;
+             } finally {
+                 n();
+             }
+@@ -266,7 +287,7 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
                          e[l] = t;
                      });
                  }
@@ -101,7 +135,22 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..b13d9a1f9d0c8a69661f70248bdd8c58
              }), r[1](!0);
          },
          v() {
-@@ -518,12 +537,13 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+@@ -287,7 +308,13 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+                     o = "end";
+                 }
+             }
+-            f(() => r + e.O() + e.k(t) + ("end" === o ? e.R(t) - e.p() : "center" === o ? (e.R(t) - e.p()) / 2 : 0), n);
++            const key = !n && e.K() && e.K()[t];
++            f(() => {
++                const at = key ? e.K().indexOf(key) : -1;
++                if (key && at < 0) return e.C() + e.pending(0);
++                key && (t = at);
++                return r + e.O() + e.k(t) + ("end" === o ? e.R(t) - e.p() : "center" === o ? (e.R(t) - e.p()) / 2 : 0);
++            }, n);
+         },
+         D: () => {
+             n && n.A();
+@@ -518,12 +545,13 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
          return L(e, t), t;
      })(e);
      return [ e => t[e], t.length ];
@@ -118,7 +167,7 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..b13d9a1f9d0c8a69661f70248bdd8c58
          const o = $(t);
          return e.jsx(Y, {
 diff --git a/lib/index.js b/lib/index.js
-index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..0183ecb5ea3938019740a96cb64ae4ee48b252b6 100644
+index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..2640b66716be37112aac54662accd6a23ae642a9 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -44,14 +44,14 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
@@ -126,7 +175,7 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..0183ecb5ea3938019740a96cb64ae4ee
      e.o * n) : (e.u.splice(n), (o ? e.t.splice(0, -n) : e.t.splice(n)).reduce((t, o) => t - (-1 === o ? e.o : o), 0));
  }, k = "undefined" != typeof window, R = e => e.documentElement, T = e => e.ownerDocument, C = e => e.defaultView, M = /*#__PURE__*/ S(() => !!/iP(hone|od|ad)/.test(navigator.userAgent) || "MacIntel" === navigator.platform && navigator.maxTouchPoints > 0), O = /*#__PURE__*/ S(() => "scrollBehavior" in R(document).style), E = e => h(e.h(), e.p()), H = (e, t = 40, o = 0, n, r = !1) => {
 -    let i = !!o, s = 1, l = 0, c = 0, f = 0, u = 0, g = 0, v = 0, _ = 0, w = 0, S = d, k = [ 0, i ? h(o - 1, 0) : -1 ], R = 0, T = !1;
-+    let i = !!o, s = 1, l = 0, c = 0, f = 0, u = 0, g = 0, v = 0, _ = 0, w = 0, S = d, k = [ 0, i ? h(o - 1, 0) : -1 ], R = 0, T = !1, itemKeys = d, anchorIndex = -1, unscrolled = 0;
++    let i = !!o, s = 1, l = 0, c = 0, f = 0, u = 0, g = 0, v = 0, _ = 0, w = 0, S = d, k = [ 0, i ? h(o - 1, 0) : -1 ], R = 0, T = !1, itemKeys = d, anchorIndex = -1, unscrolled = 0, shifts = 0;
      const C = ((e, t, o) => ({
          o: t,
          t: o ? $(o.slice(0, a(e, o.length)), h(0, e - o.length)) : $([], e),
@@ -150,7 +199,7 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..0183ecb5ea3938019740a96cb64ae4ee
                  S && (t = a(t, S[0]), o = h(o, S[1]));
              }
              return [ h(t, 0), a(o, C.l - 1) ];
-@@ -92,7 +92,13 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+@@ -92,7 +92,14 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
          p: () => l,
          O: () => c,
          h: B,
@@ -161,11 +210,12 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..0183ecb5ea3938019740a96cb64ae4ee
 +            return v = itemKeys ? v + jump : jump, u = 0, [ jump, 2 === w ];
 +        },
 +        K: () => itemKeys,
++        shifts: () => shifts,
 +        pending: jump => itemKeys ? v : jump,
          W: (e, t) => {
              const o = [ e, t ];
              return O.add(o), () => {
-@@ -104,11 +110,14 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+@@ -104,11 +111,14 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
              switch (e) {
                case 1:
                  {
@@ -183,7 +233,7 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..0183ecb5ea3938019740a96cb64ae4ee
                      const s = E();
                      s >= -l && s <= B() && (a += 1, n = r > l);
                      break;
-@@ -124,8 +133,8 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+@@ -124,8 +134,8 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
                      if (!e.length) break;
                      N(e.reduce((e, [t, o]) => {
                          let n;
@@ -194,10 +244,11 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..0183ecb5ea3938019740a96cb64ae4ee
                              n = 1 !== _ && 0 === w ? o + r < e : o < e && o + r < e + l;
                          }
                          return n && (e += o - A(t)), e;
-@@ -151,6 +160,16 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+@@ -151,7 +161,17 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
                  break;
  
                case 5:
+-                t[1] ? (N(I(C, t[0], !0)), w = 2, a = 1) : (I(C, t[0]), a = 1);
 +                if (t[2]) {
 +                    if (itemKeys) {
 +                        const sizeByKey = new Map(itemKeys.map((key, index) => [ key, C.t[index] ])), from = itemKeys.indexOf(t[3]), to = t[2].indexOf(t[3]), held = from >= 0 && to >= 0, before = held ? b(C, from) : 0;
@@ -208,10 +259,42 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..0183ecb5ea3938019740a96cb64ae4ee
 +                    itemKeys = t[2];
 +                    break;
 +                }
-                 t[1] ? (N(I(C, t[0], !0)), w = 2, a = 1) : (I(C, t[0]), a = 1);
++                t[1] ? (shifts++, N(I(C, t[0], !0)), w = 2, a = 1) : (I(C, t[0]), a = 1);
                  break;
  
-@@ -270,7 +289,7 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+               case 6:
+@@ -214,10 +234,11 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+         }
+     };
+ }, A = (e, t, o) => {
+-    let n;
++    let n, run = 0;
+     return [ async (r, i) => {
+         if (!await t()) return;
+         n && n();
++        const id = ++run, before = e.shifts(), stale = () => id !== run || before !== e.shifts();
+         const s = () => {
+             const [t, o] = w();
+             return n = () => {
+@@ -236,7 +257,7 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+                 if (t) break;
+                 const [o, n] = s();
+                 try {
+-                    if (!await o) return;
++                    if (!await o || stale()) return;
+                 } finally {
+                     n();
+                 }
+@@ -245,7 +266,7 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+         }); else for (;;) {
+             const [t, n] = s();
+             try {
+-                if (e.B(7), o(r()), !await t) return;
++                if (e.B(7), o(r()), !await t || stale()) return;
+             } finally {
+                 n();
+             }
+@@ -270,7 +291,7 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
                          e[l] = t;
                      });
                  }
@@ -220,7 +303,22 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..0183ecb5ea3938019740a96cb64ae4ee
              }), r[1](!0);
          },
          v() {
-@@ -522,12 +541,13 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+@@ -291,7 +312,13 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+                     o = "end";
+                 }
+             }
+-            c(() => r + e.O() + e.k(t) + ("end" === o ? e.R(t) - e.p() : "center" === o ? (e.R(t) - e.p()) / 2 : 0), n);
++            const key = !n && e.K() && e.K()[t];
++            c(() => {
++                const at = key ? e.K().indexOf(key) : -1;
++                if (key && at < 0) return e.C() + e.pending(0);
++                key && (t = at);
++                return r + e.O() + e.k(t) + ("end" === o ? e.R(t) - e.p() : "center" === o ? (e.R(t) - e.p()) / 2 : 0);
++            }, n);
+         },
+         q: () => {
+             n && n.L();
+@@ -522,12 +549,13 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
          return G(e, t), t;
      })(e);
      return [ e => o[e], o.length ];
