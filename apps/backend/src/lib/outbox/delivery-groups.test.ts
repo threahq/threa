@@ -438,11 +438,13 @@ describe("resolveDeliveryGroups — fallthrough", () => {
 })
 
 describe("resolveDeliveryGroups — internal-only routing", () => {
-  it("should keep github route events out of the bot dispatcher", () => {
-    for (const eventType of ["github_route:register", "github_route:unregister"] as const) {
-      expect(
-        resolveDeliveryGroups(event(eventType, { workspaceId: "ws_1", installationId: "42", region: "eu-west-1" }))
-      ).toEqual([])
-    }
+  it("should keep events only the server consumes out of the bot dispatcher", () => {
+    const internal = [
+      event("github_route:register", { workspaceId: "ws_1", installationId: "42", region: "eu-west-1" }),
+      event("github_route:unregister", { workspaceId: "ws_1", installationId: "42", region: "eu-west-1" }),
+      event("access:narrowed", { workspaceId: "ws_1", streamId: "stream_1" }),
+      event("e2e:rewrap_nudge", { workspaceId: "ws_1", targetUserId: "usr_owner", rootStreamId: "stream_1" }),
+    ]
+    expect(internal.map(resolveDeliveryGroups)).toEqual(internal.map(() => []))
   })
 })
