@@ -228,7 +228,8 @@ async function swControls(page: Page): Promise<boolean> {
 
 async function cacheSnapshotInServiceWorker(page: Page, workspaceId: string): Promise<boolean> {
   if (!(await swControls(page))) return false
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    await caches.delete("push-bootstrap")
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true })
     document.dispatchEvent(new Event("visibilitychange"))
   })
@@ -238,7 +239,14 @@ async function cacheSnapshotInServiceWorker(page: Page, workspaceId: string): Pr
       message: "SW never cached the bootstrap on hide",
     })
     .toBe(true)
+  await keepSnapshotOnClose(page)
   return true
+}
+
+async function keepSnapshotOnClose(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.addEventListener("visibilitychange", (event) => event.stopImmediatePropagation(), { capture: true })
+  )
 }
 
 interface Fixture {
