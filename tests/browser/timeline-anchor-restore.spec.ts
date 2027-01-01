@@ -122,22 +122,23 @@ interface Place {
 }
 
 function recordFirstPaints() {
-  const state = window as unknown as { __firstPaint: Place[] | null; __rowsStartingInView: () => Place[] }
+  const state = window as unknown as { __firstPaint: Place[] | null; __rowsInView: () => Place[] }
   state.__firstPaint = null
-  state.__rowsStartingInView = () => {
+  state.__rowsInView = () => {
     const scroller = document.querySelector("[data-stream-scroller]")
     if (!scroller || document.querySelector("[data-testid='settle-mask']")) return []
     const view = scroller.getBoundingClientRect()
     return Array.from(scroller.querySelectorAll<HTMLElement>(".message-item")).flatMap((row) => {
-      const top = row.getBoundingClientRect().top - view.top
+      const box = row.getBoundingClientRect()
+      const top = box.top - view.top
       const match = row.innerText.match(/msg-(\d+)/)
-      return match && top >= -1 && top < view.height ? [{ num: Number(match[1]), top }] : []
+      return match && box.bottom > view.top && top < view.height ? [{ num: Number(match[1]), top }] : []
     })
   }
   const sample = () => {
     requestAnimationFrame(sample)
     if (state.__firstPaint) return
-    const rows = state.__rowsStartingInView()
+    const rows = state.__rowsInView()
     if (rows.length > 0) state.__firstPaint = rows
   }
   requestAnimationFrame(sample)
@@ -148,8 +149,8 @@ const forgetFirstPaint = (page: Page) =>
     ;(window as unknown as { __firstPaint: null }).__firstPaint = null
   })
 
-const rowsStartingInView = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __rowsStartingInView: () => Place[] }).__rowsStartingInView())
+const rowsInView = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __rowsInView: () => Place[] }).__rowsInView())
 
 async function pointAtTimeline(page: Page): Promise<void> {
   const box = await page.locator("[data-suppress-pull-refresh]").boundingBox()
@@ -169,19 +170,20 @@ async function readBackPast(page: Page, num: number): Promise<Place> {
     )
     .toBeLessThan(num)
   await waitForScrollIdle(page, "[data-suppress-pull-refresh]", 30)
-  return (await rowsStartingInView(page))[0]
+  const rowTheAppHolds = (await rowsInView(page)).find((row) => row.top >= -1)
+  return rowTheAppHolds!
 }
 
 async function expectReopenedAt(page: Page, place: Place): Promise<Place> {
-  const distanceMoved = (rows: Place[]) =>
-    Math.abs((rows.find((row) => row.num === place.num)?.top ?? Infinity) - place.top)
+  const sameRow = (rows: Place[]) => rows.find((row) => row.num === place.num)
+  const distanceMoved = (rows: Place[]) => Math.abs((sameRow(rows)?.top ?? Infinity) - place.top)
   const firstPaint = () => page.evaluate(() => (window as unknown as { __firstPaint: Place[] | null }).__firstPaint)
   await expect.poll(firstPaint, { timeout: 20000, message: "the stream should reopen" }).not.toBeNull()
   expect(distanceMoved((await firstPaint())!), "the row in the first paint").toBeLessThan(ROW_REGROUP_PX)
   await waitForScrollIdle(page, "[data-suppress-pull-refresh]", 40)
-  const rows = await rowsStartingInView(page)
+  const rows = await rowsInView(page)
   expect(distanceMoved(rows), "the row once settled").toBeLessThan(ROW_REGROUP_PX)
-  return rows[0]
+  return sameRow(rows)!
 }
 
 test.describe("Timeline anchor restore", () => {
