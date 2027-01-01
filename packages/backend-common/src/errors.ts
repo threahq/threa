@@ -30,5 +30,5 @@ export function isUniqueViolation(error: unknown, constraintName?: string): bool
 export function safeErrorCode(err: unknown): string | null {
   if (typeof err !== "object" || err === null) return null
   const code = (err as { code?: unknown }).code
-  return typeof code === "string" && /^[A-Z0-9_]{1,40}$/.test(code) ? code : null
+  return typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : null
 }

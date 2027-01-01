@@ -91,7 +91,10 @@ async function fetchIcon(url: string, signal: AbortSignal): Promise<LinkFaviconI
     })
     if (response.url && isBlockedUrl(response.url)) {
       response.body?.cancel()
-      log.warn({ url, redirectedTo: response.url }, "Favicon candidate redirected to a blocked address")
+      log.warn(
+        { host: linkFaviconHost(url), finalHost: linkFaviconHost(response.url) },
+        "Favicon candidate redirected to a blocked address"
+      )
       return null
     }
     if (!response.ok) {

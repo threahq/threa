@@ -8,6 +8,7 @@ import {
   parseHtmlMeta,
 } from "./worker"
 import { GitHubPreviewTypes } from "@threahq/types"
+import { addLogDestination } from "@threahq/backend-common"
 import { parseMarkdown } from "@threahq/prosemirror"
 
 function latin1Bytes(input: string): Uint8Array {
@@ -193,6 +194,42 @@ describe("fetchGenericMetadata", () => {
 
     expect(result.status).toBe("failed")
     expect(requested).toEqual(["https://share.example.com/s/abc?lang=en"])
+  })
+
+  const realFetch = globalThis.fetch
+  const linkWithCode = "https://app.example.com/device?code=synthetic-code"
+  test.each([
+    [
+      "the page redirects to an app scheme",
+      async () => {
+        using server = Bun.serve({
+          port: 0,
+          fetch: () => new Response(null, { status: 302, headers: { Location: "exampleapp://callback" } }),
+        })
+        return await realFetch(new URL("/device?code=synthetic-code", server.url))
+      },
+      { errorCode: "UnsupportedRedirectProtocol" },
+    ],
+    ["the page answers with an error", async () => new Response(null, { status: 503 }), { status: 503 }],
+    [
+      "the page redirects to a blocked address",
+      async () => {
+        const response = new Response(null)
+        Object.defineProperty(response, "url", { value: "http://127.0.0.1/internal?code=synthetic-code" })
+        return response
+      },
+      { finalHost: "127.0.0.1" },
+    ],
+  ])("should log the host but not the link's query when %s", async (_case, respond, logged) => {
+    const lines: string[] = []
+    addLogDestination({ level: "warn", stream: { write: (line) => void lines.push(line) } })
+    spyOn(globalThis, "fetch").mockImplementation(respond as unknown as typeof fetch)
+
+    await fetchGenericMetadata(linkWithCode)
+
+    expect(lines).toHaveLength(1)
+    expect(JSON.parse(lines[0])).toMatchObject({ host: "app.example.com", ...logged })
+    expect(lines[0]).not.toContain("synthetic-code")
   })
 })
 

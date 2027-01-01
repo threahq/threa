@@ -1,4 +1,4 @@
-import { logger, type Job, type JobHandler } from "@threahq/backend-common"
+import { logger, safeErrorCode, type Job, type JobHandler } from "@threahq/backend-common"
 import type { LinkPreviewExtractJobData } from "../../lib/queue/job-queue"
 import type { LinkPreviewService } from "./service"
 import type { LinkFaviconService } from "./favicon-service"
@@ -197,7 +197,7 @@ export async function fetchGenericMetadata(pageUrl: string): Promise<UpdateLinkP
   const url = withoutFragment(pageUrl)
 
   if (isBlockedUrl(url)) {
-    log.warn({ url }, "Blocked SSRF attempt in fetchMetadata")
+    log.warn({ host: linkFaviconHost(url) }, "Blocked SSRF attempt in fetchMetadata")
     return { status: "failed", expiresAt: minutesFromNow(1) }
   }
 
@@ -219,13 +219,19 @@ export async function fetchGenericMetadata(pageUrl: string): Promise<UpdateLinkP
     })
 
     if (response.url && isBlockedUrl(response.url)) {
-      log.warn({ url, finalUrl: response.url }, "Redirect led to blocked internal URL")
+      log.warn(
+        { host: linkFaviconHost(url), finalHost: linkFaviconHost(response.url) },
+        "Redirect led to blocked internal URL"
+      )
       response.body?.cancel()
       return { status: "failed", expiresAt: minutesFromNow(1) }
     }
 
     if (!response.ok) {
-      log.warn({ url, status: response.status }, "Link preview fetch returned non-2xx; will retry")
+      log.warn(
+        { host: linkFaviconHost(url), status: response.status },
+        "Link preview fetch returned non-2xx; will retry"
+      )
       response.body?.cancel()
       return { status: "failed", expiresAt: minutesFromNow(1) }
     }
@@ -295,7 +301,7 @@ export async function fetchGenericMetadata(pageUrl: string): Promise<UpdateLinkP
     const metadata = await parseHtmlMeta(html, url)
 
     if (isRedditUrl(url) && !metadata.imageUrl && !metadata.description) {
-      log.warn({ url }, "Reddit served anti-bot interstitial; marking preview failed for retry")
+      log.warn({ host: linkFaviconHost(url) }, "Reddit served anti-bot interstitial; marking preview failed for retry")
       return { status: "failed", expiresAt: minutesFromNow(30) }
     }
 
@@ -319,7 +325,14 @@ export async function fetchGenericMetadata(pageUrl: string): Promise<UpdateLinkP
 
     return metadata
   } catch (err) {
-    log.warn({ err, url }, "Failed to fetch link preview metadata")
+    log.warn(
+      {
+        host: linkFaviconHost(url),
+        errorName: err instanceof Error ? err.name : typeof err,
+        errorCode: safeErrorCode(err),
+      },
+      "Failed to fetch link preview metadata"
+    )
     return { status: "failed", expiresAt: minutesFromNow(1) }
   } finally {
     clearTimeout(timeout)
