@@ -13,7 +13,7 @@ describe("VirtualizedScroller", () => {
     vi.unstubAllGlobals()
   })
 
-  it("should stay on the row it scrolled to when older rows load as a neighbour is measured", async () => {
+  async function renderScrolledToRow(row: number) {
     const { measure, settle } = fakeElementSizes()
     const scrollerRef = createRef<HTMLDivElement>()
     const listRef = createRef<VirtualizerHandle>()
@@ -41,16 +41,67 @@ describe("VirtualizedScroller", () => {
     await act(async () => {})
     await act(async () => measure(scroller, 200))
     await settle(scroller, 100)
-    await act(async () => listRef.current!.scrollToIndex(6))
+    await act(async () => listRef.current!.scrollToIndex(row))
     await settle(scroller, 100)
-    expect(scroller.scrollTop).toBe(600)
+    expect(scroller.scrollTop).toBe(row * 100)
+    return {
+      scroller,
+      loadOlder: () => flushSync(() => rerender(list([...older, ...loaded], true))),
+      measureRow: (key: string, height: number) => measure(getByText(key).parentElement!.parentElement!, height),
+      scrollToRow: (index: number) => listRef.current!.scrollToIndex(index),
+      offsetOf: (key: string) => listRef.current!.getItemOffset([...older, ...loaded].indexOf(key)),
+    }
+  }
+
+  it("should stay on the row it scrolled to when older rows load as a neighbour is measured", async () => {
+    const { scroller, loadOlder, measureRow, offsetOf } = await renderScrolledToRow(6)
 
     await act(async () => {
-      measure(getByText("loaded-9").parentElement!.parentElement!, 101)
-      flushSync(() => rerender(list([...older, ...loaded], true)))
+      measureRow("loaded-9", 101)
+      loadOlder()
     })
     await act(async () => void scroller.dispatchEvent(new Event("scroll")))
 
-    expect(scroller.scrollTop).toBe(listRef.current!.getItemOffset(6 + older.length))
+    expect(scroller.scrollTop).toBe(offsetOf("loaded-6"))
+  })
+
+  it("should stay on the row it scrolled to when older rows are measured before the browser reports the scroll", async () => {
+    const { scroller, loadOlder, measureRow, offsetOf } = await renderScrolledToRow(6)
+
+    await act(async () => loadOlder())
+    await act(async () => measureRow("older-0", 130))
+    await act(async () => void scroller.dispatchEvent(new Event("scroll")))
+
+    expect(scroller.scrollTop).toBe(offsetOf("loaded-6"))
+  })
+
+  it("should stay on the row it scrolled to when older rows load before the browser reports that scroll", async () => {
+    const { scroller, scrollToRow, loadOlder, offsetOf } = await renderScrolledToRow(2)
+
+    await act(async () => scrollToRow(6))
+    await act(async () => loadOlder())
+    await act(async () => void scroller.dispatchEvent(new Event("scroll")))
+
+    expect(scroller.scrollTop).toBe(offsetOf("loaded-6"))
+  })
+
+  it("should stay at the end when a row above shrinks and the browser clamps the scroll first", async () => {
+    const { scroller, measureRow } = await renderScrolledToRow(8)
+    const rows = scroller.querySelector<HTMLElement>("[data-timeline-rows] > *")!
+    const end = () => Number.parseFloat(rows.style.height) - 200
+    let top = scroller.scrollTop
+    const landings = new Set<number>()
+    Object.defineProperty(scroller, "scrollTop", {
+      get: () => (top = Math.min(top, end())),
+      set: (next: number) => {
+        top = Math.min(next, end())
+        landings.add(top)
+      },
+    })
+
+    await act(async () => measureRow("loaded-0", 50))
+
+    expect(end()).toBe(750)
+    expect([...landings]).toEqual([750])
   })
 })
