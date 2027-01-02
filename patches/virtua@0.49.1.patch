@@ -1,5 +1,5 @@
 diff --git a/lib/index.cjs b/lib/index.cjs
-index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..98c62a01b680f0d2818c14ea87bd804a12a11729 100644
+index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..e28664d86b3cefab00b61e23cf2a448f14170fcf 100644
 --- a/lib/index.cjs
 +++ b/lib/index.cjs
 @@ -40,14 +40,14 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
@@ -39,11 +39,11 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..98c62a01b680f0d2818c14ea87bd804a
 +        H: () => {
 +            const jump = $ && $ + unscrolled;
 +            jump && (unscrolled = 0);
-+            return b = itemKeys ? b + jump : jump, $ = 0, [ jump, 2 === I ];
++            return b = itemKeys || jump ? b + jump : 0, $ = 0, [ jump, 2 === I ];
 +        },
 +        K: () => itemKeys,
 +        shifts: () => shifts,
-+        pending: jump => itemKeys ? b : jump,
++        pending: () => b,
          W: (e, t) => {
              const o = [ e, t ];
              return O.add(o), () => {
@@ -126,16 +126,36 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..98c62a01b680f0d2818c14ea87bd804a
              } finally {
                  n();
              }
-@@ -266,7 +287,7 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+@@ -250,23 +271,24 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+         n && n();
+     } ];
+ }, M = (e, t) => {
+-    let o, n, r = d(), s = !1;
++    let o, n, r = d(), s = !1, unreported = null;
+     const i = t ? "scrollLeft" : "scrollTop", l = t ? "overflowX" : "overflowY", [f, u] = C(e, () => r[0], (e, n) => {
+         e = R(e, s), n ? o.scrollTo({
+             [t ? "left" : "top"]: e,
+             behavior: "smooth"
+-        }) : o[i] = e;
++        }) : (o[i] = e, unreported = R(o[i], s));
+     });
+     return {
+         L(c, f) {
+-            o = f, t && (s = "rtl" === getComputedStyle(f).direction), n = T(e, f, t, () => R(f[i], s), (t, o, n) => {
++            o = f, t && (s = "rtl" === getComputedStyle(f).direction), n = T(e, f, t, () => (unreported = null, R(f[i], s)), (t, o, n) => {
+                 if (n) {
+                     const e = f.style, t = e[l];
+                     e[l] = "hidden", k(() => {
                          e[l] = t;
                      });
                  }
 -                f[i] = R(e.C() + t, s), o && u();
-+                f[i] = R(e.C() + e.pending(t), s), o && u();
++                f[i] = R(e.K() ? e.C() + e.pending() : (unreported ?? e.C()) + t, s), unreported = R(f[i], s), 
++                o && u();
              }), r[1](!0);
          },
          v() {
-@@ -287,7 +308,13 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+@@ -287,7 +309,13 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
                      o = "end";
                  }
              }
@@ -143,14 +163,14 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..98c62a01b680f0d2818c14ea87bd804a
 +            const key = !n && e.K() && e.K()[t];
 +            f(() => {
 +                const at = key ? e.K().indexOf(key) : -1;
-+                if (key && at < 0) return e.C() + e.pending(0);
++                if (key && at < 0) return e.C() + e.pending();
 +                key && (t = at);
 +                return r + e.O() + e.k(t) + ("end" === o ? e.R(t) - e.p() : "center" === o ? (e.R(t) - e.p()) / 2 : 0);
 +            }, n);
          },
          D: () => {
              n && n.A();
-@@ -518,12 +545,13 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
+@@ -518,12 +546,13 @@ const n = null, {min: r, max: s, abs: i, floor: l} = Math, c = (e, t, o) => r(o,
          return L(e, t), t;
      })(e);
      return [ e => t[e], t.length ];
@@ -167,7 +187,7 @@ index 3e58957730be864e8e4e5fd7ecf0b3fa2f94f8e4..98c62a01b680f0d2818c14ea87bd804a
          const o = $(t);
          return e.jsx(Y, {
 diff --git a/lib/index.js b/lib/index.js
-index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..2640b66716be37112aac54662accd6a23ae642a9 100644
+index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..9af55062cfd1208d392c7cb1fc30190e56abe1c5 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -44,14 +44,14 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
@@ -207,11 +227,11 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..2640b66716be37112aac54662accd6a2
 +        H: () => {
 +            const jump = u && u + unscrolled;
 +            jump && (unscrolled = 0);
-+            return v = itemKeys ? v + jump : jump, u = 0, [ jump, 2 === w ];
++            return v = itemKeys || jump ? v + jump : 0, u = 0, [ jump, 2 === w ];
 +        },
 +        K: () => itemKeys,
 +        shifts: () => shifts,
-+        pending: jump => itemKeys ? v : jump,
++        pending: () => v,
          W: (e, t) => {
              const o = [ e, t ];
              return O.add(o), () => {
@@ -294,16 +314,36 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..2640b66716be37112aac54662accd6a2
              } finally {
                  n();
              }
-@@ -270,7 +291,7 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+@@ -254,23 +275,24 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+         n && n();
+     } ];
+ }, L = (e, t) => {
+-    let o, n, r = w(), i = !1;
++    let o, n, r = w(), i = !1, unreported = null;
+     const s = t ? "scrollLeft" : "scrollTop", l = t ? "overflowX" : "overflowY", [c, f] = A(e, () => r[0], (e, n) => {
+         e = B(e, i), n ? o.scrollTo({
+             [t ? "left" : "top"]: e,
+             behavior: "smooth"
+-        }) : o[s] = e;
++        }) : (o[s] = e, unreported = B(o[s], i));
+     });
+     return {
+         N(c, u) {
+-            o = u, t && (i = "rtl" === getComputedStyle(u).direction), n = J(e, u, t, () => B(u[s], i), (t, o, n) => {
++            o = u, t && (i = "rtl" === getComputedStyle(u).direction), n = J(e, u, t, () => (unreported = null, B(u[s], i)), (t, o, n) => {
+                 if (n) {
+                     const e = u.style, t = e[l];
+                     e[l] = "hidden", W(() => {
                          e[l] = t;
                      });
                  }
 -                u[s] = B(e.C() + t, i), o && f();
-+                u[s] = B(e.C() + e.pending(t), i), o && f();
++                u[s] = B(e.K() ? e.C() + e.pending() : (unreported ?? e.C()) + t, i), unreported = B(u[s], i), 
++                o && f();
              }), r[1](!0);
          },
          v() {
-@@ -291,7 +312,13 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+@@ -291,7 +313,13 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
                      o = "end";
                  }
              }
@@ -311,14 +351,14 @@ index 76feb0ffe34ebaa48d410ce9c9ea0c93154ce907..2640b66716be37112aac54662accd6a2
 +            const key = !n && e.K() && e.K()[t];
 +            c(() => {
 +                const at = key ? e.K().indexOf(key) : -1;
-+                if (key && at < 0) return e.C() + e.pending(0);
++                if (key && at < 0) return e.C() + e.pending();
 +                key && (t = at);
 +                return r + e.O() + e.k(t) + ("end" === o ? e.R(t) - e.p() : "center" === o ? (e.R(t) - e.p()) / 2 : 0);
 +            }, n);
          },
          q: () => {
              n && n.L();
-@@ -522,12 +549,13 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
+@@ -522,12 +550,13 @@ const d = null, {min: a, max: h, abs: p, floor: g} = Math, v = (e, t, o) => a(o,
          return G(e, t), t;
      })(e);
      return [ e => o[e], o.length ];
