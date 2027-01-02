@@ -227,6 +227,9 @@ test.describe("Aside — desktop surface", () => {
       timeout: AGENT_REPLY_TIMEOUT,
     })
 
+    const read = page.waitForResponse(
+      (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith(`/streams/${asideId}/read`)
+    )
     await sidebarRow(page, asideId).first().click()
     await expect(asidePane(page)).toHaveAttribute("data-aside-id", asideId, { timeout: 15000 })
     await expect(hostScroller(page, streamId)).toHaveCount(1)
@@ -234,6 +237,7 @@ test.describe("Aside — desktop surface", () => {
     await expect(sidebarRow(page, asideId).first()).toHaveAttribute("aria-current", "page")
     await expect(asideChat(page).getByText(/stub response from the companion/)).toBeVisible({ timeout: 15000 })
 
+    expect((await read).ok(), "the reply counts as read before the aside closes").toBe(true)
     await page.getByRole("button", { name: "Close aside" }).click()
     await expectNoAsideChrome(page)
     await expect(inbox.locator(`a[href$="/s/${asideId}"]`)).toHaveCount(0)
