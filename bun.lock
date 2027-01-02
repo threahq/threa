@@ -12,7 +12,7 @@
         "@hpke/core": "^1.10.1",
         "@hpke/dhkem-x25519": "^1.8.1",
         "@playwright/test": "^1.66.1",
-        "@types/bun": "~1.4.5",
+        "@types/bun": "~1.5.0",
         "@typescript-eslint/parser": "^8.77.0",
         "eslint": "^10.17.0",
         "hash-wasm": "^4.13.0",
@@ -95,7 +95,7 @@
         "@types/web-push": "^3.6.4",
         "@typescript-eslint/eslint-plugin": "^8.77.0",
         "@typescript-eslint/parser": "^8.77.0",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "eslint": "^10.17.0",
         "socket.io-client": "^4.8.4",
         "typescript": "^6.0.3",
@@ -145,7 +145,7 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "^5.20261223.1",
-        "@types/bun": "~1.4.5",
+        "@types/bun": "~1.5.0",
         "wrangler": "^4.177.0",
       },
     },
@@ -163,7 +163,7 @@
         "@types/pg": "^8.23.1",
         "@typescript-eslint/eslint-plugin": "^8.77.0",
         "@typescript-eslint/parser": "^8.77.0",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "eslint": "^10.17.0",
         "typescript": "^6.0.3",
       },
@@ -190,7 +190,7 @@
         "@types/express": "^5",
         "@types/pg": "^8.23.1",
         "@typescript-eslint/parser": "^8.77.0",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "eslint": "^10.17.0",
         "typescript": "^6.0.3",
       },
@@ -209,7 +209,7 @@
         "@types/express": "^5",
         "@types/pg": "^8.23.1",
         "@typescript-eslint/parser": "^8.77.0",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "eslint": "^10.17.0",
         "typescript": "^6.0.3",
       },
@@ -231,7 +231,7 @@
       "devDependencies": {
         "@types/express": "^5",
         "@typescript-eslint/parser": "^8.77.0",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "eslint": "^10.17.0",
         "typescript": "^6.0.3",
         "vitest": "^5.0.0",
@@ -388,7 +388,7 @@
         "@types/pg": "^8.23.1",
         "@typescript-eslint/eslint-plugin": "^8.77.0",
         "@typescript-eslint/parser": "^8.77.0",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "eslint": "^10.17.0",
         "typescript": "^6.0.3",
       },
@@ -418,7 +418,7 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "^5.20261223.1",
-        "@types/bun": "~1.4.5",
+        "@types/bun": "~1.5.0",
         "wrangler": "^4.177.0",
       },
     },
@@ -440,7 +440,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "typescript": "^6.0.3",
       },
     },
@@ -470,7 +470,7 @@
         "@types/pg": "^8.23.1",
         "@typescript-eslint/eslint-plugin": "^8.77.0",
         "@typescript-eslint/parser": "^8.77.0",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "eslint": "^10.17.0",
         "typescript": "^6.0.3",
       },
@@ -493,7 +493,7 @@
       },
       "devDependencies": {
         "@threahq/types": "workspace:*",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "typescript": "^6.0.3",
       },
     },
@@ -504,7 +504,7 @@
         "@hpke/core": "^1.10.1",
       },
       "devDependencies": {
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "typescript": "^6.0.3",
         "vitest": "^5.0.0",
       },
@@ -527,7 +527,7 @@
         "@types/pg": "^8.23.1",
         "@typescript-eslint/eslint-plugin": "^8.77.0",
         "@typescript-eslint/parser": "^8.77.0",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "eslint": "^10.17.0",
         "typescript": "^6.0.3",
       },
@@ -580,7 +580,7 @@
         "@types/pg": "^8.23.1",
         "@typescript-eslint/eslint-plugin": "^8.77.0",
         "@typescript-eslint/parser": "^8.77.0",
-        "bun-types": "~1.4.5",
+        "bun-types": "~1.5.0",
         "eslint": "^10.17.0",
         "typescript": "^6.0.3",
       },
@@ -1877,7 +1877,7 @@
 
     "@types/body-parser": ["@types/body-parser@1.19.6", "", { "dependencies": { "@types/connect": "*", "@types/node": "*" } }, "sha512-HLFeCYgz89uk22N5Qg3dvGvsv46B8GLvKKo1zKG4NybA8U2DiEO3w9lqGg29t/tfLRJpJ6iQxnVw4OnB7MoM9g=="],
 
-    "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
+    "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
     "@types/chai": ["@types/chai@5.2.3", "", { "dependencies": { "@types/deep-eql": "*", "assertion-error": "^2.0.1" } }, "sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA=="],
 
@@ -2185,7 +2185,7 @@
 
     "buffer-image-size": ["buffer-image-size@0.6.4", "", { "dependencies": { "@types/node": "*" } }, "sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ=="],
 
-    "bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
+    "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
     "busboy": ["busboy@1.6.0", "", { "dependencies": { "streamsearch": "^1.1.0" } }, "sha512-8SFQbg/0hQ9xy3UNTB0YEnsNBbWfhf7RtnzpL7TkBiTBRfrQ9Fxcnz7VJsleJpyp6rVLvXiuORqjlHi5q+PYuA=="],
 

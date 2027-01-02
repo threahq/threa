@@ -78,7 +78,7 @@
     "@types/web-push": "^3.6.4",
     "@typescript-eslint/eslint-plugin": "^8.77.0",
     "@typescript-eslint/parser": "^8.77.0",
-    "bun-types": "~1.4.5",
+    "bun-types": "~1.5.0",
     "eslint": "^10.17.0",
     "socket.io-client": "^4.8.4",
     "typescript": "^6.0.3"

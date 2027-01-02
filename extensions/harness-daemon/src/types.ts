@@ -88,7 +88,7 @@ export interface SpawnResult {
 export interface RunResult {
   stdout: string
   stderr: string
-  exitCode: number
+  exitCode: number | null
 }
 
 export interface ThreaChannelConfig {
