@@ -1,21 +1,15 @@
 ---
 import DocsLayout from "../../layouts/DocsLayout.astro"
 import CodeBlock from "../../components/CodeBlock.astro"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
+import { apiChangelog, currentApiVersion } from "../../lib/api-versions"
 
-const specPath = fileURLToPath(new URL("../../../../../docs/public-api/openapi.json", import.meta.url))
-const spec = JSON.parse(readFileSync(specPath, "utf8"))
-const currentVersion: string = spec.info.version
-
-const changelogPath = fileURLToPath(new URL("../../../../../docs/public-api/CHANGELOG.md", import.meta.url))
-const changelogRaw = readFileSync(changelogPath, "utf8")
+const currentVersion = currentApiVersion()
 
 interface ChangelogEntry {
   version: string
   body: string
 }
-const changelog: ChangelogEntry[] = changelogRaw
+const changelog: ChangelogEntry[] = apiChangelog
   .split(/^## /m)
   .slice(1)
   .map((chunk) => {

@@ -2,16 +2,11 @@
 import DocsLayout from "../../layouts/DocsLayout.astro"
 import ApiReference from "../../components/ApiReference.astro"
 import { buildReferenceModel } from "../../lib/reference-model"
-import { listApiVersions } from "../../lib/api-versions"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
+import { currentApiSpec, currentApiVersion, listApiVersions } from "../../lib/api-versions"
 
-const specPath = fileURLToPath(new URL("../../../../../docs/public-api/openapi.json", import.meta.url))
-const spec = JSON.parse(readFileSync(specPath, "utf8"))
-
-const currentVersion: string = spec.info.version
+const currentVersion = currentApiVersion()
 const versions = listApiVersions()
-const { groups, sections } = buildReferenceModel(spec)
+const { groups, sections } = buildReferenceModel(currentApiSpec)
 ---
 
 <DocsLayout
