@@ -39,8 +39,8 @@ function domRect(x: number, y: number, width: number, height: number): DOMRect {
 }
 
 function appliedTranslate(el: HTMLElement): { x: number; y: number } {
-  const match = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(el.style.transform)
-  return match ? { x: Number(match[1]), y: Number(match[2]) } : { x: 0, y: 0 }
+  const match = /translate\((-?[\d.]+)px(?:,\s*(-?[\d.]+)px)?\)/.exec(el.style.transform)
+  return match ? { x: Number(match[1]), y: Number(match[2] ?? 0) } : { x: 0, y: 0 }
 }
 
 const HEADER_HEIGHT = 45

@@ -235,7 +235,7 @@ describe("MarkdownContent", () => {
 
     it("should bound the size of user-specified lengths", () => {
       const { container } = render(<MarkdownContent content={"$\\rule{1em}{200em}$"} />)
-      const rule = container.querySelector<HTMLElement>(".mord.rule")
+      const rule = container.querySelector<HTMLElement>(".mord.katex-rule")
       expect(rule?.style.borderTopWidth).toBe("10em")
     })
 

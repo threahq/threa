@@ -15,9 +15,16 @@ const THEME_OPTIONS = {
   defaultColor: false as const,
 }
 
+function supplyResponseBytesForShikiWasm() {
+  Response.prototype.bytes ??= async function (this: Response) {
+    return new Uint8Array(await this.arrayBuffer())
+  }
+}
+
 function initHighlighter(): Promise<HighlighterGeneric<string, Theme>> {
   if (highlighter) return Promise.resolve(highlighter)
   if (initPromise) return initPromise
+  supplyResponseBytesForShikiWasm()
   initPromise = createHighlighter({
     langs: [...PRELOAD_LANGS],
     themes: [...THEMES],

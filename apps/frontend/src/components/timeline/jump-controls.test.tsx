@@ -61,6 +61,6 @@ describe("JumpToLatestControl", () => {
 
     await user.click(screen.getByRole("button", { name: "Jump to latest" }))
     expect(onJump).toHaveBeenCalledTimes(1)
-    expect(container.firstElementChild).toHaveStyle({ bottom: "calc(var(--composer-height, 0px) + 0.5rem)" })
+    expect((container.firstElementChild as HTMLElement).style.bottom).toBe("calc(var(--composer-height, 0px) + 0.5rem)")
   })
 })

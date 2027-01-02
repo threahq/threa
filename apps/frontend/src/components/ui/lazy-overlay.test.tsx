@@ -22,6 +22,12 @@ function focusCameFromTheKeyboard() {
   })
 }
 
+function focusCameFromAPointer() {
+  vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector: string) {
+    return selector !== ":focus-visible" && nativeMatches.call(this, selector)
+  })
+}
+
 async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 }
@@ -98,6 +104,7 @@ describe("LazyTooltip", () => {
 
   it("does not arm on a touch tap or on focus from a mouse press", async () => {
     const user = userEvent.setup()
+    focusCameFromAPointer()
     renderTooltip()
     const trigger = screen.getByRole("button", { name: "Reply" })
     await user.pointer({ keys: "[TouchA]", target: trigger })
