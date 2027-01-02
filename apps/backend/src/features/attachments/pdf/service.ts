@@ -83,10 +83,13 @@ export async function readPdfPage(
   return { classification, rawText: rawText.length > 0 ? rawText : null, imageCount }
 }
 
+const PDF_RENDER_MAX_PIXELS = 128 * 1024 * 1024
+
 export async function renderPdfPageToPng(pdfData: Uint8Array, pageNumber: number): Promise<Buffer> {
   const png = await renderPageAsImage(pdfData, pageNumber, {
     canvasImport: () => import("@napi-rs/canvas"),
     scale: 2.0,
+    maxCanvasPixels: PDF_RENDER_MAX_PIXELS,
   })
   return Buffer.from(png)
 }

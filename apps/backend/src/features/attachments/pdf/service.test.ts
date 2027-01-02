@@ -244,6 +244,18 @@ describe("renderPdfPageToPng", () => {
     const [red, green, blue] = data.subarray(centerOffset, centerOffset + 3)
     expect({ red: red < 60, green: green < 60, blue: blue > 200 }).toEqual({ red: true, green: true, blue: true })
   })
+
+  it("should rasterize a poster-sized page", async () => {
+    const jpeg = await sharp({ create: { width: 16, height: 16, channels: 3, background: { r: 0, g: 0, b: 255 } } })
+      .jpeg()
+      .toBuffer()
+    const poster = { width: 36 * 72, height: 48 * 72 }
+
+    const png = await renderPdfPageToPng(new Uint8Array(buildImagePagePdf(jpeg, poster)), 1)
+
+    const { width, height } = await sharp(png).metadata()
+    expect({ width, height }).toEqual({ width: poster.width * 2, height: poster.height * 2 })
+  })
 })
 
 describe("readPdfPage", () => {
@@ -259,12 +271,12 @@ describe("readPdfPage", () => {
   })
 })
 
-function buildImagePagePdf(jpeg: Buffer): Buffer {
+function buildImagePagePdf(jpeg: Buffer, page = { width: 200, height: 200 }): Buffer {
   const content = "q 200 0 0 200 0 0 cm /Im1 Do Q\n"
   const header = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.width} ${page.height}] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>`,
   ]
   const imageDict = Buffer.from(
     `<< /Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`,

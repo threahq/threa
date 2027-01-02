@@ -1,4 +1,4 @@
-import yaml from "js-yaml"
+import { CORE_SCHEMA, load } from "js-yaml"
 
 export const EMOJI_MANIFEST_MAX_BYTES = 1024 * 1024
 export const FOLDER_MANIFEST_NAMES = ["pack.json", "emoji.txt"] as const
@@ -19,7 +19,7 @@ function parseStructured(text: string): unknown {
     return JSON.parse(text)
   } catch {
     try {
-      return yaml.load(text, { schema: yaml.CORE_SCHEMA })
+      return load(text, { schema: CORE_SCHEMA })
     } catch {
       return undefined
     }

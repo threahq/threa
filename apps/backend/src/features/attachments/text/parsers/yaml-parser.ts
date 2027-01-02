@@ -1,8 +1,9 @@
-import yaml from "js-yaml"
+import { CORE_SCHEMA, binaryTag, legacyMapTag, load, mergeTag, omapTag, pairsTag, setTag, timestampTag } from "js-yaml"
 import type { TextSection, JsonStructure } from "@threahq/types"
 import type { ParseResult, TextParser } from "./types"
 import { buildPreview } from "./preview"
 
+const YAML_SCHEMA = CORE_SCHEMA.withTags(mergeTag, timestampTag, binaryTag, omapTag, pairsTag, setTag, legacyMapTag)
 const PREVIEW_LINES = 50
 const MAX_KEYS_TO_SHOW = 20
 
@@ -13,7 +14,7 @@ export const yamlParser: TextParser = {
 
     let parsed: unknown
     try {
-      parsed = yaml.load(content)
+      parsed = load(content, { schema: YAML_SCHEMA })
     } catch {
       return {
         format: "yaml",

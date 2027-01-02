@@ -95,6 +95,9 @@ export function createDatabasePools(
 
   const main = scopedPool(mainMax)
   const listen = createDatabasePool(connectionString, { max: listenMax, idleTimeoutMillis: 60000 })
+  listen.on("connect", (client) => {
+    client.on("error", (err) => logger.warn({ err }, "LISTEN connection lost"))
+  })
   const realtime = scopedPool(realtimeMax)
   const owner = createDatabasePool(connectionString, { max: 1, idleTimeoutMillis: 10000 })
 

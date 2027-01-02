@@ -59,6 +59,7 @@ describe("PostHogAnalyticsReporter", () => {
       batch: Array<{
         event: string
         distinct_id: string
+        options: Record<string, unknown>
         properties: Record<string, unknown> & { $exception_list?: Array<{ value: string }> }
       }>
     }
@@ -66,13 +67,13 @@ describe("PostHogAnalyticsReporter", () => {
     expect(body.batch).toMatchObject([
       {
         event: "$exception",
+        options: { process_person_profile: false },
         distinct_id: "user_1",
         properties: {
           service: "backend",
           region: "eu-north-1",
           path: "/x",
           $exception_list: [{ value: "boom" }],
-          $process_person_profile: false,
         },
       },
     ])
