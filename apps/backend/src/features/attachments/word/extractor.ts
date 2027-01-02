@@ -28,7 +28,8 @@ export async function extractDocx(buffer: Buffer): Promise<ExtractionResult> {
     includeRawContent: false,
   })
 
-  const { value: text } = await ast.to("text")
+  const { value: paddedText } = await ast.to("text")
+  const text = collapseTablePadding(paddedText)
 
   const images = await extractDocxImages(buffer)
 
@@ -40,6 +41,10 @@ export async function extractDocx(buffer: Buffer): Promise<ExtractionResult> {
   }
 
   return { text, images, properties }
+}
+
+function collapseTablePadding(text: string): string {
+  return text.replace(/ {2,}\|/g, " |")
 }
 
 async function extractDocxImages(buffer: Buffer): Promise<ExtractedImage[]> {

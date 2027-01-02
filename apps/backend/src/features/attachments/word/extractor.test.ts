@@ -29,7 +29,7 @@ async function docx(): Promise<Buffer> {
   )
   zip.file(
     "word/document.xml",
-    `<w:document ${W}><w:body>${paragraph("Räksmörgås for 5 €")}<w:tbl><w:tr>${cell("Region")}${cell("Revenue")}</w:tr></w:tbl><w:p><w:r><w:t>before</w:t><w:br/><w:t>after</w:t></w:r></w:p></w:body></w:document>`
+    `<w:document ${W}><w:body>${paragraph("Räksmörgås for 5 €")}<w:tbl><w:tr>${cell("Region")}${cell("Revenue")}</w:tr><w:tr>${cell("Scandinavia")}${cell("5")}</w:tr></w:tbl><w:p><w:r><w:t>before</w:t><w:br/><w:t>after</w:t></w:r></w:p></w:body></w:document>`
   )
   zip.file("word/media/image1.png", Buffer.from("png"))
   return zip.generateAsync({ type: "nodebuffer" })
@@ -40,7 +40,9 @@ describe("extractWord", () => {
     const extracted = await extractWord(await docx(), "docx")
 
     expect(extracted).toEqual({
-      text: expect.stringMatching(/Räksmörgås for 5 €\n[\s\S]*Region[\s\S]*Revenue[\s\S]*before\nafter/),
+      text: expect.stringMatching(
+        /^Räksmörgås for 5 €\n+\| Region \| Revenue \|\s*\n\| Scandinavia \| 5 \|\s*\n+before\nafter$/
+      ),
       images: [{ data: Buffer.from("png"), mimeType: "image/png", index: 0 }],
       properties: {
         author: "Test Author",
