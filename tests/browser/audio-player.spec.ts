@@ -26,7 +26,7 @@ const sessionState = (page: Page) =>
 function recordContentResponses(page: Page): Response[] {
   const seen: Response[] = []
   page.on("response", (response) => {
-    for (let request: ReturnType<Response["request"]> | null = response.request(); request; ) {
+    for (let request: ReturnType<Response["request"]> | null = response.request(); request;) {
       if (/\/attachments\/[^/]+\/content/.test(request.url())) {
         seen.push(response)
         return
@@ -126,7 +126,9 @@ test.describe("Audio player — desktop", () => {
     expect(pausedAt, "the paused card keeps its place").toBeGreaterThan(TONE_SECONDS * 0.75 - 0.5)
 
     await play(card)
-    expect(await sessionState(page)).toEqual({ playbackState: "playing", title: TONE })
+    await expect
+      .poll(() => sessionState(page), "playing takes the system media controls back")
+      .toEqual({ playbackState: "playing", title: TONE })
     await expect.poll(() => position(card), "play resumes where it paused").toBeGreaterThanOrEqual(pausedAt - 0.25)
     await playButton(card).click()
     await expect(playButton(card)).toHaveAccessibleName("Play")
