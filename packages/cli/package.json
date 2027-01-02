@@ -44,6 +44,6 @@
   "devDependencies": {
     "@threahq/types": "workspace:*",
     "bun-types": "~1.4.5",
-    "typescript": "^5"
+    "typescript": "^6.0.3"
   }
 }

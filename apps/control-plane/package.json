@@ -32,7 +32,7 @@
     "@types/express": "^5",
     "@types/pg": "^8.23.1",
     "bun-types": "~1.4.5",
-    "eslint": "^9.39.2",
-    "typescript": "^5"
+    "eslint": "^10.17.0",
+    "typescript": "^6.0.3"
   }
 }

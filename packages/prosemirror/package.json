@@ -41,7 +41,7 @@
     "micromark-extension-gfm": "3.0.0"
   },
   "peerDependencies": {
-    "typescript": "^5"
+    "typescript": "^6.0.3"
   },
   "devDependencies": {
     "@types/mdast": "^4"
