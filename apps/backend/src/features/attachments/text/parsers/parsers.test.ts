@@ -143,7 +143,7 @@ describe("preview bounds", () => {
     }
   })
 
-  it("should describe yaml that uses merge keys, tags and list keys", () => {
+  test("should describe yaml that uses merge keys, tags and list keys", () => {
     const content =
       "base: &base {a: 1}\n<<: *base\nlogo: !!binary aGk=\ntags: !!set {x, y}\non: 2026-01-02\n? [1, 2]\n: pair"
 

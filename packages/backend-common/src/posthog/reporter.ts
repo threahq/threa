@@ -50,7 +50,6 @@ export class PostHogAnalyticsReporter implements AnalyticsReporter {
     this.client = new PostHog(params.config.projectToken, {
       host: params.config.host,
       flushAt: 1,
-      flushInterval: 1000,
       enableExceptionAutocapture: false,
       fetch: params.fetch,
     })
