@@ -1,6 +1,6 @@
-import { createServer } from "http"
 import { Pool } from "pg"
 import { startMockRegionalBackend, type MockRegionalBackend } from "./mock-regional-backend"
+import { findTestPort } from "../../../scripts/lib/test-port"
 
 export interface TestServer {
   url: string
@@ -47,27 +47,11 @@ async function cleanupStaleData(): Promise<void> {
   }
 }
 
-async function findAvailablePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer()
-    server.listen(0, () => {
-      const address = server.address()
-      if (address && typeof address === "object") {
-        const port = address.port
-        server.close(() => resolve(port))
-      } else {
-        reject(new Error("Could not get server address"))
-      }
-    })
-    server.on("error", reject)
-  })
-}
-
 export async function startTestServer(): Promise<TestServer> {
   await ensureTestDatabaseExists()
   await cleanupStaleData()
 
-  const port = await findAvailablePort()
+  const port = await findTestPort()
   const internalApiKey = "test-internal-key"
 
   const mockRegionalBackend = await startMockRegionalBackend()
