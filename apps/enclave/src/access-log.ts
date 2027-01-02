@@ -5,7 +5,7 @@ import { randomUUID } from "crypto"
 export const accessLog = pinoHttp({
   logger: baseLogger.child({ name: "enclave-access" }),
   autoLogging: {
-    ignore: (req) => req.url === "/healthz" || req.url === "/pubkey",
+    ignore: (req) => ["/healthz", "/readyz", "/pubkey"].includes(req.url ?? ""),
   },
   customLogLevel: (_req, res, err) => {
     if (res.statusCode >= 500 || err) return "error"

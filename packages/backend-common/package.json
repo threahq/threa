@@ -39,7 +39,7 @@
     "@types/pg": "^8.23.1",
     "@typescript-eslint/eslint-plugin": "^8.77.0",
     "@typescript-eslint/parser": "^8.77.0",
-    "bun-types": "~1.4.5",
+    "bun-types": "~1.5.0",
     "eslint": "^10.17.0",
     "typescript": "^6.0.3"
   }

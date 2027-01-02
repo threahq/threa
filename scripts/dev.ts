@@ -525,10 +525,22 @@ async function main() {
 
   const enclaveDir = path.join(process.cwd(), "apps/enclave")
   console.log("Building enclave bundle...")
-  await $`bun build src/index.ts --target=node --format=esm --outfile dist/index.mjs`.cwd(enclaveDir).quiet()
+  await $`bun build src/index.ts --development --target=node --format=esm --outfile dist/index.mjs`
+    .cwd(enclaveDir)
+    .quiet()
 
   const enclaveBuilder = Bun.spawn(
-    ["bun", "build", "src/index.ts", "--target=node", "--format=esm", "--outfile", "dist/index.mjs", "--watch"],
+    [
+      "bun",
+      "build",
+      "src/index.ts",
+      "--development",
+      "--target=node",
+      "--format=esm",
+      "--outfile",
+      "dist/index.mjs",
+      "--watch",
+    ],
     {
       cwd: enclaveDir,
       stdout: "inherit",

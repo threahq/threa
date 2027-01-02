@@ -1772,7 +1772,7 @@ describe("claim wakeups and retries", () => {
         await flush()
         expect(claim).toHaveBeenCalledTimes(before)
         jest.advanceTimersByTime(1)
-        jest.advanceTimersByTime(0)
+        jest.advanceTimersByTime(1)
         await flush()
         expect(claim).toHaveBeenCalledTimes(before + 1)
       }
