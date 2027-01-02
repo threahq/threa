@@ -18,7 +18,7 @@ jobs:
       contents: read
     steps:
       - name: Dispatch full verification
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const repo = { owner: context.repo.owner, repo: context.repo.repo }
@@ -80,7 +80,7 @@ jobs:
           --health-retries 10
     steps:
       - name: Check write permission
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
@@ -100,7 +100,7 @@ jobs:
 
       - name: Resolve PR head
         id: pr
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const { data: pr } = await github.rest.pulls.get({
@@ -125,7 +125,7 @@ jobs:
             core.setOutput('ref', pr.head.ref);
 
       - name: Acknowledge
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await github.rest.reactions.createForIssueComment({
@@ -135,7 +135,7 @@ jobs:
               content: 'eyes',
             });
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ steps.pr.outputs.sha }}
 
@@ -155,7 +155,7 @@ jobs:
 
       - name: Report invalid command
         if: steps.parse.outcome == 'failure'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
@@ -197,7 +197,7 @@ jobs:
 
       - name: Post report
         if: steps.parse.outcome == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
