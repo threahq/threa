@@ -1,13 +1,11 @@
-import { NotFoundException, WorkOS, type Event, type EventName } from "@workos-inc/node"
+import { NotFoundException, type WorkOS, type Event, type EventName } from "@workos-inc/node"
 import type { InvitationStatus } from "@threahq/types"
 import { logger } from "../logger"
-import { WORKOS_REQUEST_TIMEOUT_MS, type WorkosConfig } from "./types"
+import type { WorkosConfig } from "./types"
+import { createWorkosClient } from "./workos-client"
 
 type WidgetScope =
-  | "widgets:api-keys:manage"
-  | "widgets:users-table:manage"
-  | "widgets:sso:manage"
-  | "widgets:domain-verification:manage"
+  "widgets:api-keys:manage" | "widgets:users-table:manage" | "widgets:sso:manage" | "widgets:domain-verification:manage"
 
 export function getWorkosErrorCode(error: unknown): string | null {
   if (!error || typeof error !== "object") return null
@@ -116,7 +114,7 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
   private workos: WorkOS
 
   constructor(config: WorkosConfig) {
-    this.workos = new WorkOS(config.apiKey, { clientId: config.clientId, timeout: WORKOS_REQUEST_TIMEOUT_MS })
+    this.workos = createWorkosClient(config)
   }
 
   async createOrganization(params: { name: string; externalId: string }): Promise<{ id: string }> {
@@ -190,13 +188,13 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
     )
     return {
       id: invitation.id,
-      expiresAt: new Date(invitation.expiresAt),
+      expiresAt: invitation.expiresAt,
     }
   }
 
   async getInvitation(invitationId: string): Promise<WorkosInvitationSummary> {
     const invitation = await this.workos.userManagement.getInvitation(invitationId)
-    return { id: invitation.id, state: invitation.state, expiresAt: new Date(invitation.expiresAt) }
+    return { id: invitation.id, state: invitation.state, expiresAt: invitation.expiresAt }
   }
 
   async revokeInvitation(invitationId: string): Promise<void> {
@@ -207,7 +205,7 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
   async resendInvitation(invitationId: string): Promise<{ id: string; expiresAt: Date }> {
     const fresh = await this.workos.userManagement.resendInvitation(invitationId)
     logger.info({ invitationId, newInvitationId: fresh.id }, "Resent WorkOS invitation")
-    return { id: fresh.id, expiresAt: new Date(fresh.expiresAt) }
+    return { id: fresh.id, expiresAt: fresh.expiresAt }
   }
 
   async getUser(workosUserId: string): Promise<WorkosUserSummary | null> {
@@ -266,11 +264,11 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
           id: invite.id,
           email: invite.email,
           state: invite.state,
-          acceptedAt: invite.acceptedAt ?? null,
-          revokedAt: invite.revokedAt ?? null,
-          expiresAt: invite.expiresAt,
-          createdAt: invite.createdAt,
-          updatedAt: invite.updatedAt,
+          acceptedAt: invite.acceptedAt?.toISOString() ?? null,
+          revokedAt: invite.revokedAt?.toISOString() ?? null,
+          expiresAt: invite.expiresAt.toISOString(),
+          createdAt: invite.createdAt.toISOString(),
+          updatedAt: invite.updatedAt.toISOString(),
           acceptedUserId: invite.acceptedUserId ?? null,
         })
       }
@@ -357,7 +355,7 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
   }
 
   async getWidgetToken(params: { organizationId: string; userId: string; scopes: string[] }): Promise<string> {
-    const token = await this.workos.widgets.getToken({
+    const { token } = await this.workos.widgets.createToken({
       organizationId: params.organizationId,
       userId: params.userId,
       scopes: params.scopes as WidgetScope[],
@@ -424,7 +422,7 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
 interface MembershipEventLike {
   id: string
   event: string
-  createdAt: string
+  createdAt: Date
   data: unknown
 }
 
@@ -438,7 +436,7 @@ function decodeMembershipEvent(raw: unknown): WorkosMembershipEvent | null {
   return {
     id: candidate.id,
     type: candidate.event,
-    createdAt: new Date(candidate.createdAt),
+    createdAt: candidate.createdAt,
     membership,
   }
 }
@@ -466,13 +464,14 @@ function parseMembershipPayload(data: unknown): WorkosOrganizationMembership | n
   if (!isWorkosMembershipStatus(m.status)) {
     return null
   }
+  if (!(m.updatedAt instanceof Date)) return null
   return {
     id: m.id,
     organizationId: m.organizationId,
     userId: m.userId,
     status: m.status,
     roleSlugs: extractRoleSlugs(m),
-    updatedAt: typeof m.updatedAt === "string" ? new Date(m.updatedAt) : new Date(),
+    updatedAt: m.updatedAt,
   }
 }
 
@@ -494,7 +493,7 @@ function toMirrorMembership(m: {
   organizationId: string
   userId: string
   status: WorkosMembershipStatus
-  updatedAt: string
+  updatedAt: Date
   role: { slug: string }
   roles?: Array<{ slug: string }>
 }): WorkosOrganizationMembership {
@@ -504,6 +503,6 @@ function toMirrorMembership(m: {
     userId: m.userId,
     status: m.status,
     roleSlugs: m.roles && m.roles.length > 0 ? m.roles.map((r) => r.slug) : [m.role.slug],
-    updatedAt: new Date(m.updatedAt),
+    updatedAt: m.updatedAt,
   }
 }

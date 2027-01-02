@@ -1,11 +1,14 @@
 import {
   AuthenticateWithSessionCookieFailureReason,
-  RefreshAndSealSessionDataFailureReason,
-  WorkOS,
+  RefreshSessionFailureReason,
+  type WorkOS,
+  type CookieSession,
+  type RefreshSessionResponse,
 } from "@workos-inc/node"
 import type { SocialProvider } from "@threahq/types"
 import { logger } from "../logger"
-import { WORKOS_REQUEST_TIMEOUT_MS, type WorkosConfig } from "./types"
+import type { WorkosConfig } from "./types"
+import { createWorkosClient } from "./workos-client"
 
 export interface AuthResult {
   success: boolean
@@ -37,8 +40,17 @@ export interface AuthService {
   revokeSession(sealedSession: string): Promise<boolean>
 }
 
-function isTerminalRefreshReason(reason: RefreshAndSealSessionDataFailureReason): boolean {
-  return reason !== RefreshAndSealSessionDataFailureReason.INVALID_GRANT
+function isTerminalRefreshFailure(failure: Extract<RefreshSessionResponse, { authenticated: false }>): boolean {
+  return !failure.retryable && failure.reason !== RefreshSessionFailureReason.INVALID_GRANT
+}
+
+async function authenticateOrTreatAsUnverified(session: CookieSession) {
+  try {
+    return await session.authenticate()
+  } catch (error) {
+    logger.warn({ err: error }, "Could not verify session token, trying a refresh")
+    return { authenticated: false as const, reason: AuthenticateWithSessionCookieFailureReason.INVALID_JWT }
+  }
 }
 
 export class WorkosAuthService implements AuthService {
@@ -51,7 +63,7 @@ export class WorkosAuthService implements AuthService {
     this.clientId = config.clientId
     this.cookiePassword = config.cookiePassword
     this.redirectUri = config.redirectUri
-    this.workos = new WorkOS(config.apiKey, { clientId: this.clientId, timeout: WORKOS_REQUEST_TIMEOUT_MS })
+    this.workos = createWorkosClient(config)
   }
 
   async authenticateSession(sealedSession: string): Promise<AuthResult> {
@@ -69,7 +81,7 @@ export class WorkosAuthService implements AuthService {
       cookiePassword: this.cookiePassword,
     })
 
-    const authRes = await session.authenticate()
+    const authRes = await authenticateOrTreatAsUnverified(session)
 
     if (authRes.authenticated) {
       return {
@@ -112,7 +124,7 @@ export class WorkosAuthService implements AuthService {
             success: false,
             refreshed: false,
             reason: refreshResult.reason,
-            terminal: isTerminalRefreshReason(refreshResult.reason),
+            terminal: isTerminalRefreshFailure(refreshResult),
           }
         }
       } catch (error) {
@@ -182,7 +194,7 @@ export class WorkosAuthService implements AuthService {
 
   async sendMagicAuthCode(email: string): Promise<{ ok: true } | { ok: false; reason: string }> {
     try {
-      await this.workos.userManagement.sendMagicAuthCode({ email })
+      await this.workos.post("/user_management/magic_auth/send", { email })
       return { ok: true }
     } catch (error) {
       logger.error({ err: error }, "Failed to send magic auth code")

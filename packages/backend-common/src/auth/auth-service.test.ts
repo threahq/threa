@@ -31,7 +31,7 @@ describe("WorkosAuthService.authenticateSession failure classification", () => {
   test("invalid_grant refresh rejection is NOT terminal (concurrent rotation race must not clear the cookie)", async () => {
     const { service } = makeService({
       authenticate: async () => ({ authenticated: false, reason: "invalid_jwt" }),
-      refresh: async () => ({ authenticated: false, reason: "invalid_grant" }),
+      refresh: async () => ({ authenticated: false, reason: "invalid_grant", retryable: false }),
     })
 
     const result = await service.authenticateSession("sealed")
@@ -52,11 +52,37 @@ describe("WorkosAuthService.authenticateSession failure classification", () => {
     expect(result).toMatchObject({ success: false, terminal: false })
   })
 
+  test("a refresh WorkOS could not answer is NOT terminal — an outage must not force logouts", async () => {
+    for (const reason of ["server_error", "network_error", "timeout", "rate_limit_exceeded"]) {
+      const { service } = makeService({
+        authenticate: async () => ({ authenticated: false, reason: "invalid_jwt" }),
+        refresh: async () => ({ authenticated: false, reason, retryable: true }),
+      })
+      expect(await service.authenticateSession("sealed")).toMatchObject({ success: false, reason, terminal: false })
+    }
+  })
+
+  test("a token that cannot be checked because the signing keys are unreachable is refreshed", async () => {
+    const user = { id: "user_1", email: "a@example.com", firstName: null, lastName: null, emailVerified: true }
+    const { service } = makeService({
+      authenticate: async () => {
+        throw new TypeError("fetch failed")
+      },
+      refresh: async () => ({ authenticated: true, sealedSession: "resealed", user }),
+    })
+
+    expect(await service.authenticateSession("sealed")).toMatchObject({
+      success: true,
+      refreshed: true,
+      sealedSession: "resealed",
+    })
+  })
+
   test("mfa_enrollment / sso_required refresh rejections are terminal (fresh login flow required)", async () => {
     for (const reason of ["mfa_enrollment", "sso_required"]) {
       const { service } = makeService({
         authenticate: async () => ({ authenticated: false, reason: "invalid_jwt" }),
-        refresh: async () => ({ authenticated: false, reason }),
+        refresh: async () => ({ authenticated: false, reason, retryable: false }),
       })
       expect(await service.authenticateSession("sealed")).toMatchObject({ success: false, reason, terminal: true })
     }

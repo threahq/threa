@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@threahq/types": "workspace:*",
-    "@workos-inc/node": "^7",
+    "@workos-inc/node": "^12.6.0",
     "cookie-parser": "^1",
     "express": "^5.3.0",
     "limax": "^4.2.3",

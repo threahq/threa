@@ -10,7 +10,7 @@ function serviceRejectingWith(error: unknown): WorkosApiKeyService {
   })
   ;(service as unknown as { workos: unknown }).workos = {
     apiKeys: {
-      validateApiKey: async () => {
+      createValidation: async () => {
         throw error
       },
     },

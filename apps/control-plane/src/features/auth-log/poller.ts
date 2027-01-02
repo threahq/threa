@@ -1,4 +1,4 @@
-import { logger, type WorkosEventName, type WorkosOrgService } from "@threahq/backend-common"
+import { logger, type WorkosOrgService } from "@threahq/backend-common"
 import type { WorkosEventPollerLock } from "../../lib/workos-event-poller-lock"
 import { AUTH_LOG_EVENT_TYPES } from "./constants"
 import type { AuthLogService } from "./service"
@@ -61,7 +61,7 @@ export class AuthLogPoller {
       let drained = false
       while (!drained) {
         const page = await this.workosOrgService.listEvents({
-          events: [...AUTH_LOG_EVENT_TYPES] as WorkosEventName[],
+          events: [...AUTH_LOG_EVENT_TYPES],
           ...(cursor ? { after: cursor } : {}),
           limit: this.batchSize,
         })
