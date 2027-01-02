@@ -19,7 +19,7 @@ export function SidebarToggle({ location, className }: SidebarToggleProps) {
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center overflow-hidden transition-[width,margin,transform,opacity] duration-200 ease-out",
+        "flex shrink-0 items-center overflow-hidden transition-[width,margin,translate,opacity] duration-200 ease-out",
         hidden ? "pointer-events-none ml-0 -mr-2 w-0 -translate-x-2 opacity-0" : "w-8 opacity-100",
         className
       )}

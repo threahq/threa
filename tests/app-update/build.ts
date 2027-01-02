@@ -60,7 +60,6 @@ export async function buildGenerations(versions: string[]): Promise<BuildInfo> {
           configFile: VITE_CONFIG_PATH,
           root,
           logLevel: "error",
-          css: { postcss: FRONTEND_DIR },
           define: {
             __APP_VERSION__: JSON.stringify(version),
             __APP_BUILT_AT__: JSON.stringify(new Date().toISOString()),

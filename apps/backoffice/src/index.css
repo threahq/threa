@@ -12,6 +12,8 @@
   }
 }
 
+@custom-variant hover (&:hover);
+
 :root {
   color-scheme: light;
 
