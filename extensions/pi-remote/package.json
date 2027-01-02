@@ -25,7 +25,7 @@
   "dependencies": {
     "@threahq/bot-runtime-client": "link:../bot-runtime-client",
     "@threahq/harness-client": "link:../harness-client",
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.4"
   },
   "scripts": {
     "test": "bun test",

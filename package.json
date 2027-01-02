@@ -72,25 +72,25 @@
     "check:dead-code": "knip --include files,exports,types,duplicates --treat-config-hints-as-errors"
   },
   "devDependencies": {
-    "oxlint": "1.91.0",
+    "oxlint": "1.99.0",
     "typescript": "^5.9.3",
-    "@hpke/core": "^1.9.0",
-    "@hpke/dhkem-x25519": "^1.6.0",
-    "@playwright/test": "^1.57.0",
-    "@types/bun": "latest",
-    "@typescript-eslint/parser": "^8.54.0",
-    "eslint": "^10.0.0",
-    "hash-wasm": "^4.12.0",
+    "@hpke/core": "^1.10.1",
+    "@hpke/dhkem-x25519": "^1.8.1",
+    "@playwright/test": "^1.66.1",
+    "@types/bun": "~1.4.5",
+    "@typescript-eslint/parser": "^8.77.0",
+    "eslint": "^10.17.0",
+    "hash-wasm": "^4.13.0",
     "husky": "^9.1.7",
-    "lint-staged": "^16.2.7",
-    "miniflare": "4.20260521.0",
-    "prettier": "^3.7.4",
-    "railway": "^3.11.0",
-    "shadcn": "^3.6.3",
-    "socket.io-client": "^4.8.1",
-    "typescript7": "npm:typescript@7.0.2",
-    "ulid": "^2.3.0",
-    "knip": "6.54.0"
+    "lint-staged": "^16.4.0",
+    "miniflare": "4.20260730.0",
+    "prettier": "^3.10.3",
+    "railway": "^3.26.0",
+    "shadcn": "^3.8.5",
+    "socket.io-client": "^4.8.4",
+    "typescript7": "npm:typescript@7.1.2",
+    "ulid": "^2.4.0",
+    "knip": "6.58.0"
   },
   "lint-staged": {
     "!(.agents|.claude)/**/*.{js,jsx,ts,tsx,json,css,md,html}": "prettier --write",
@@ -100,13 +100,13 @@
     "apps/bridge/{src,tests,scripts}/**/*.ts": "bun scripts/lint-staged-eslint.ts"
   },
   "dependencies": {
-    "limax": "^4.2.2",
-    "wrangler": "^4.94.0"
+    "limax": "^4.2.3",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
-    "engine.io": "^6.6.10",
-    "socket.io-parser": "^4.2.7",
-    "ws": "^8.21.3"
+    "engine.io": "^6.6.13",
+    "socket.io-parser": "^4.2.8",
+    "ws": "^8.23.4"
   },
   "patchedDependencies": {
     "react-virtuoso@4.18.5": "patches/react-virtuoso@4.18.5.patch",

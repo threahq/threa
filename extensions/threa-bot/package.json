@@ -43,10 +43,10 @@
   "dependencies": {
     "@threahq/bot-runtime-client": "link:../bot-runtime-client",
     "@threahq/remote-session": "link:../remote-session",
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "~1.4.5",
     "typescript": "^5.9.3"
   }
 }
