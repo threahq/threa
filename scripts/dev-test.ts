@@ -1,28 +1,11 @@
 import { $ } from "bun"
 import { installDevLifecycle } from "./lib/dev-lifecycle"
+import { findTestPort } from "./lib/test-port"
 import * as fs from "fs"
 import * as path from "path"
-import * as net from "net"
 
 const TEST_DB_NAME = "threa_test"
 const TEST_CP_DB_NAME = "threa_test_cp"
-
-async function findAvailablePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer()
-    server.unref()
-    server.on("error", reject)
-    server.listen(0, () => {
-      const addr = server.address()
-      if (addr && typeof addr === "object") {
-        const port = addr.port
-        server.close(() => resolve(port))
-      } else {
-        server.close(() => reject(new Error("Could not get port")))
-      }
-    })
-  })
-}
 
 async function findPostgresContainer(): Promise<string | null> {
   const result = await $`docker ps --format '{{.Names}}' --filter 'name=threa-postgres'`.quiet().nothrow()
@@ -78,12 +61,12 @@ async function main() {
       if (Number.isNaN(parsed)) return undefined
       return parsed
     }
-    const backendPort = envPort("DEV_TEST_BACKEND_PORT") ?? (await findAvailablePort())
-    const controlPlanePort = envPort("DEV_TEST_CONTROL_PLANE_PORT") ?? (await findAvailablePort())
-    const routerPort = envPort("DEV_TEST_ROUTER_PORT") ?? (await findAvailablePort())
-    const frontendPort = envPort("DEV_TEST_FRONTEND_PORT") ?? (await findAvailablePort())
-    const backofficeRouterPort = envPort("DEV_TEST_BACKOFFICE_ROUTER_PORT") ?? (await findAvailablePort())
-    const backofficePort = envPort("DEV_TEST_BACKOFFICE_PORT") ?? (await findAvailablePort())
+    const backendPort = envPort("DEV_TEST_BACKEND_PORT") ?? (await findTestPort())
+    const controlPlanePort = envPort("DEV_TEST_CONTROL_PLANE_PORT") ?? (await findTestPort())
+    const routerPort = envPort("DEV_TEST_ROUTER_PORT") ?? (await findTestPort())
+    const frontendPort = envPort("DEV_TEST_FRONTEND_PORT") ?? (await findTestPort())
+    const backofficeRouterPort = envPort("DEV_TEST_BACKOFFICE_ROUTER_PORT") ?? (await findTestPort())
+    const backofficePort = envPort("DEV_TEST_BACKOFFICE_PORT") ?? (await findTestPort())
 
     const backendEnvPath = path.join(process.cwd(), "apps/backend/.env")
     let backendEnv: Record<string, string> = {}

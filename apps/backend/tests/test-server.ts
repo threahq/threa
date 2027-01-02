@@ -1,8 +1,8 @@
-import { createServer } from "http"
 import { Pool } from "pg"
 import type { Server } from "socket.io"
 import { S3Client, HeadBucketCommand, CreateBucketCommand } from "@aws-sdk/client-s3"
 import { getTestDatabaseTarget, quoteDatabaseIdentifier } from "./test-database"
+import { findTestPort } from "../../../scripts/lib/test-port"
 
 export interface TestServer {
   url: string
@@ -109,29 +109,13 @@ async function cleanupStaleData(): Promise<void> {
   }
 }
 
-async function findAvailablePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer()
-    server.listen(0, () => {
-      const address = server.address()
-      if (address && typeof address === "object") {
-        const port = address.port
-        server.close(() => resolve(port))
-      } else {
-        reject(new Error("Could not get server address"))
-      }
-    })
-    server.on("error", reject)
-  })
-}
-
 export const TEST_ENCLAVE_INTERNAL_API_KEY = "test-enclave-key"
 
 export async function startTestServer(): Promise<TestServer> {
   await ensureTestDatabaseExists()
   await cleanupStaleData()
 
-  const port = await findAvailablePort()
+  const port = await findTestPort()
 
   process.env.FAST_SHUTDOWN = "true"
   process.env.DATABASE_URL = getTestDatabaseTarget().connectionUrl
