@@ -81,6 +81,6 @@
     "bun-types": "~1.4.5",
     "eslint": "^10.17.0",
     "socket.io-client": "^4.8.4",
-    "typescript": "^5"
+    "typescript": "^6.0.3"
   }
 }
