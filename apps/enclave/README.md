@@ -8,7 +8,7 @@ credentials and never logs payload contents.
 to unwrap the per-stream key, and Bun 1.3.x's WebCrypto lacks X25519
 `deriveBits`. Bun is still the bundler — `bun build --target=node` inlines the
 workspace TS into one self-contained ESM file (`dist/index.mjs`) that Node runs;
-the Docker runtime stage is plain `node:22-slim` with no `node_modules`. This is
+the Docker runtime stage is plain `node:24-slim` with no `node_modules`. This is
 the one service in the monorepo that runs on Node.
 
 It generates an Enclave Instance Key (EIK) at boot, registers it with the
