@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll, afterEach, beforeEach, spyOn } from "bun:test"
 import type { Pool } from "pg"
-import webpush from "web-push"
+import * as webpush from "web-push"
 import { createHash, randomBytes } from "node:crypto"
 import {
   PushSubscriptionRepository,

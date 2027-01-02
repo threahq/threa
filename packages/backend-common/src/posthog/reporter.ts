@@ -58,11 +58,14 @@ export class PostHogAnalyticsReporter implements AnalyticsReporter {
 
   captureException(error: unknown, context?: ExceptionContext): void {
     try {
-      this.client.captureException(error, context?.distinctId ?? `service:${this.service}`, {
-        service: this.service,
-        region: this.region,
-        ...context?.properties,
-        $process_person_profile: false,
+      this.client.captureException(error, {
+        distinctId: context?.distinctId ?? `service:${this.service}`,
+        properties: {
+          service: this.service,
+          region: this.region,
+          ...context?.properties,
+          $process_person_profile: false,
+        },
       })
     } catch (reportingError) {
       logger.warn({ err: reportingError }, "PostHog captureException failed")

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import type { Pool, PoolClient } from "pg"
-import webpush from "web-push"
+import * as webpush from "web-push"
 import { randomBytes } from "node:crypto"
 import { AgentSessionStatuses, AgentStepTypes, AuthorTypes, StreamTypes, Visibilities } from "@threahq/types"
 import {

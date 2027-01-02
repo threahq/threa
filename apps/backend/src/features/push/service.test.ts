@@ -1,5 +1,5 @@
 import { describe, it, expect, spyOn, beforeEach, afterEach } from "bun:test"
-import webpush from "web-push"
+import * as webpush from "web-push"
 import { randomBytes } from "node:crypto"
 import type { Pool } from "pg"
 import { ActivityTypes, PrefNotificationLevels, type PrefNotificationLevel } from "@threahq/types"

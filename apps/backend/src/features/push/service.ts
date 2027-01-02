@@ -10,7 +10,7 @@ import {
   type PushTestResponse,
   type UserPreferences,
 } from "@threahq/types"
-import webpush from "web-push"
+import * as webpush from "web-push"
 import { withTransaction, withClient, type Querier } from "../../db"
 import { PushSubscriptionRepository, type PushSubscription, type InsertPushSubscriptionParams } from "./repository"
 import {
