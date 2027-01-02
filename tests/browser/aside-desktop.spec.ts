@@ -4,6 +4,7 @@ import {
   createChannelViaApi,
   expectApiOk,
   expectPaneFlash,
+  openMessageActions,
   panesSettled,
   waitForScrollIdle,
 } from "./helpers"
@@ -72,10 +73,8 @@ async function settledScrollMetrics(
   return scrollMetrics(page, streamId)
 }
 
-async function openMessageActions(page: Page, streamId: string, prefix: string, num: number): Promise<void> {
-  const row = hostRow(page, streamId, prefix, num)
-  await row.hover()
-  await row.getByRole("button", { name: /message actions/i }).click()
+async function openHostRowActions(page: Page, streamId: string, prefix: string, num: number): Promise<void> {
+  await openMessageActions(hostRow(page, streamId, prefix, num))
   await expect(page.getByRole("menuitem", { name: "Open an aside here" })).toBeVisible()
 }
 
@@ -132,7 +131,7 @@ test.describe("Aside — desktop surface", () => {
     const topNum = (await settledScrollMetrics(page, streamId)).topNum
     expect(topNum).not.toBeNull()
 
-    await openMessageActions(page, streamId, prefix, topNum! + 2)
+    await openHostRowActions(page, streamId, prefix, topNum! + 2)
     const anchorNum = (await settledScrollMetrics(page, streamId)).topNum
     await page.getByRole("menuitem", { name: "Open an aside here" }).click()
 
@@ -254,7 +253,7 @@ test.describe("Aside — desktop surface", () => {
     await expect(hostRow(page, streamId, prefix, messageCount)).toBeVisible({ timeout: 20000 })
     const panelParam = () => new URL(page.url()).searchParams.get("panel")
 
-    await openMessageActions(page, streamId, prefix, messageCount)
+    await openHostRowActions(page, streamId, prefix, messageCount)
     await page.getByRole("menuitem", { name: "Open an aside here" }).click()
     await expect(asidePane(page)).toBeVisible({ timeout: 15000 })
     const asideId = await asidePane(page).getAttribute("data-aside-id")

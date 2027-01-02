@@ -5,6 +5,7 @@ import {
   expectApiOk,
   generateTestId,
   loginAndCreateWorkspace,
+  openMessageActions,
   sendPanelReply,
   waitForRealThreadPanel,
 } from "./helpers"
@@ -37,11 +38,6 @@ function panelMessageRow(page: Page, text: string): Locator {
   return page.getByTestId("panel").locator("[data-message-id]").filter({ hasText: text }).first()
 }
 
-async function openRowContextMenu(row: Locator): Promise<void> {
-  await row.hover()
-  await row.getByRole("button", { name: /message actions/i }).click()
-}
-
 async function setUpSharedPointer(
   page: Page,
   opts: { channelName: string; threadText: string }
@@ -64,7 +60,7 @@ async function setUpSharedPointer(
   const threadMessageId = (await threadRow.getAttribute("data-message-id")) ?? ""
   expect(threadMessageId, "thread reply should expose data-message-id").not.toBe("")
 
-  await openRowContextMenu(threadRow)
+  await openMessageActions(threadRow)
   await page.getByLabel("Other share").click()
   const shareEntry = page.getByRole("menuitem", { name: new RegExp(`share to #?${opts.channelName}`, "i") })
   await expect(shareEntry).toBeVisible()
