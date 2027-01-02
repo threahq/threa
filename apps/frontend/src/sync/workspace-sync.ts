@@ -2071,6 +2071,20 @@ export function registerWorkspaceSocketHandlers(
     queryClient.invalidateQueries({ queryKey: invitationKeys.list(workspaceId) })
   }
 
+  const attachmentPatchesAwaitingRefetch = new Map<
+    string,
+    Array<(payload: Record<string, unknown>) => Record<string, unknown>>
+  >()
+
+  const refetchThenReplayAttachmentPatches = async (streamId: string, messageId: string) => {
+    await queryClient.invalidateQueries({ queryKey: streamKeys.bootstrap(workspaceId, streamId), type: "active" })
+    const patches = attachmentPatchesAwaitingRefetch.get(messageId) ?? []
+    attachmentPatchesAwaitingRefetch.delete(messageId)
+    await updateMessageEvent(workspaceId, streamId, messageId, (payload) =>
+      patches.reduce((current, patch) => patch(current), payload)
+    )
+  }
+
   const patchCachedMessageAttachment = async (
     streamId: string,
     messageId: string,
@@ -2086,11 +2100,16 @@ export function registerWorkspaceSocketHandlers(
 
     const pending = liveBatch()?.settle(streamId)
     if (pending) await pending
-    if (!(await updateMessageEvent(workspaceId, streamId, messageId, updatePayload))) {
-      queryClient.invalidateQueries({
-        queryKey: streamKeys.bootstrap(workspaceId, streamId),
-        type: "active",
-      })
+    const queuedBeforeWrite = attachmentPatchesAwaitingRefetch.get(messageId)
+    queuedBeforeWrite?.push(updatePayload)
+    const patched = await updateMessageEvent(workspaceId, streamId, messageId, updatePayload)
+    const queuedDuringWrite = queuedBeforeWrite ? undefined : attachmentPatchesAwaitingRefetch.get(messageId)
+    queuedDuringWrite?.push(updatePayload)
+    if (!patched && !queuedBeforeWrite && !queuedDuringWrite) {
+      attachmentPatchesAwaitingRefetch.set(messageId, [updatePayload])
+      void refetchThenReplayAttachmentPatches(streamId, messageId).catch((error) =>
+        console.error("Failed to replay attachment updates after a refetch", error)
+      )
     }
 
     queryClient.setQueryData<StreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId), (old) => {

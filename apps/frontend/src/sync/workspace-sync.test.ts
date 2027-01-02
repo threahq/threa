@@ -4,7 +4,7 @@ import { db, getActiveDb, ThreaDatabase } from "@/db"
 import { setActiveDb } from "@/db/database"
 import { bumpAccountGeneration } from "@/db/event-writes"
 import { getActiveCall, resetActiveCallsStore } from "@/stores/active-calls-store"
-import { QueryClient } from "@tanstack/react-query"
+import { QueryClient, QueryObserver } from "@tanstack/react-query"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { streamKeys } from "@/hooks/use-streams"
 import {
@@ -14,6 +14,7 @@ import {
   mergeReconnectWorkspaceBootstrap,
   registerWorkspaceSocketHandlers,
 } from "./workspace-sync"
+import { applyStreamBootstrap } from "./stream-sync"
 import { SocketEventGate } from "./socket-event-gate"
 import { resetRowConfirmations } from "./bootstrap-diff"
 import { armPerfCapture, NO_CAPTURE } from "@/lib/perf/capture"
@@ -32,6 +33,7 @@ import {
   type DocListResponse,
   type EmojiEntry,
   type StreamBootstrap,
+  type StreamEvent,
   type StreamMember,
   type StreamWithPreview,
   type User,
@@ -1367,6 +1369,93 @@ describe("registerWorkspaceSocketHandlers", () => {
       { id: "attach_b", processingStatus: "completed" },
     ])
     cleanup()
+  })
+
+  describe("attachment updates that arrive before their message", () => {
+    const sentEvent = (attachments: Array<Record<string, unknown>>): StreamEvent => ({
+      id: "evt_late",
+      streamId: "stream_late",
+      sequence: "1",
+      broadcastSequence: "1",
+      eventType: "message_created",
+      payload: { messageId: "msg_late", attachments },
+      actorId: "member_1",
+      actorType: "user",
+      createdAt: "2026-11-01T10:00:00.000Z",
+    })
+    const landMessage = (attachments: Array<Record<string, unknown>>) =>
+      db.events.put({ ...sentEvent(attachments), workspaceId: "ws_1", _sequenceNum: 1, _cachedAt: 1 })
+    const shownAttachments = async () =>
+      ((await db.events.get(["ws_1", "evt_late"]))?.payload as { attachments?: unknown }).attachments
+
+    function openStream(refetched: Array<Record<string, unknown>>) {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const queryKey = streamKeys.bootstrap("ws_1", "stream_late")
+      queryClient.setQueryData(queryKey, { events: [] })
+      const response = Promise.withResolvers<void>()
+      const refetch = vi.fn(async () => {
+        const snapshotAt = new Date(Date.now() - 1).toISOString()
+        await response.promise
+        const bootstrap = {
+          stream: { id: "stream_late", workspaceId: "ws_1" },
+          events: [sentEvent(refetched)],
+          latestSequence: "1",
+          snapshotAt,
+        } as unknown as StreamBootstrap
+        await applyStreamBootstrap("ws_1", "stream_late", bootstrap)
+        return bootstrap
+      })
+      const unsubscribe = new QueryObserver(queryClient, {
+        queryKey,
+        queryFn: refetch,
+        staleTime: Infinity,
+      }).subscribe(() => {})
+      const { socket, emitAsync } = createTestSocket()
+      const unregister = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+      const hear = (event: string, attachmentId: string, change: Record<string, unknown>) =>
+        emitAsync(event, {
+          workspaceId: "ws_1",
+          streamId: "stream_late",
+          messageId: "msg_late",
+          attachmentId,
+          ...change,
+        })
+      const settled = () =>
+        vi.waitFor(() =>
+          expect(queryClient.getQueryState(queryKey)).toMatchObject({ status: "success", fetchStatus: "idle" })
+        )
+      const close = () => {
+        unsubscribe()
+        unregister()
+      }
+      return { hear, respond: response.resolve, refetch, settled, close }
+    }
+
+    beforeEach(() => db.events.clear())
+
+    it("should keep a finished video finished when its message lands and changes during the refetch", async () => {
+      const stream = openStream([
+        { id: "attach_a", processingStatus: "completed" },
+        { id: "attach_b", processingStatus: "completed" },
+      ])
+      await stream.hear("attachment:transcoded", "attach_a", { processingStatus: "completed" })
+      await landMessage([
+        { id: "attach_a", processingStatus: "pending" },
+        { id: "attach_b", processingStatus: "pending" },
+      ])
+      await stream.hear("attachment:transcoded", "attach_b", { processingStatus: "completed" })
+      stream.respond()
+
+      await vi.waitFor(async () =>
+        expect(await shownAttachments()).toEqual([
+          { id: "attach_a", processingStatus: "completed" },
+          { id: "attach_b", processingStatus: "completed" },
+        ])
+      )
+      await stream.settled()
+      expect(stream.refetch).toHaveBeenCalledTimes(1)
+      stream.close()
+    })
   })
 
   describe("workspace:icon_updated", () => {
