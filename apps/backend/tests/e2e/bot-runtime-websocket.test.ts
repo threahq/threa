@@ -229,4 +229,33 @@ describe("bot-runtime /bot WebSocket transport (e2e)", () => {
       second.disconnect()
     }
   })
+
+  test("the largest step batch the schema allows is answered without dropping the socket", async () => {
+    const client = new TestClient()
+    await loginAs(client, testEmail("ws-large-steps"), "WS Large Steps User")
+    const workspace = await createWorkspace(client, `WS Large Steps WS ${testRunId}`)
+    const linked = await createLinkedPi(client, workspace.id, `large-steps-${testRunId}`)
+
+    const socket = openBotSocket(linked.apiKey)
+    try {
+      await connect(socket)
+      await sendHello(socket, { instanceId: linked.instanceId, runtimeSessionId: linked.runtimeSessionId })
+
+      const ack: { ok: boolean; code?: string } = await socket.timeout(10_000).emitWithAck("bot:invocation:steps", {
+        invocationId: "botinv_unknown",
+        instanceId: linked.instanceId,
+        claimToken: "unknown-claim",
+        steps: Array.from({ length: 50 }, () => ({ stepType: "thinking", content: "漢".repeat(10_000) })),
+      })
+
+      expect({ ok: ack.ok, code: ack.code, connected: socket.connected }).toEqual({
+        ok: false,
+        code: "NOT_FOUND",
+        connected: true,
+      })
+    } finally {
+      socket.removeAllListeners()
+      socket.disconnect()
+    }
+  })
 })

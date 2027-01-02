@@ -34,7 +34,7 @@
     "pack": "bun run build && cd dist && npm pack --pack-destination .."
   },
   "dependencies": {
-    "@threahq/bot-runtime-client": "file:../bot-runtime-client"
+    "@threahq/bot-runtime-client": "link:../bot-runtime-client"
   },
   "peerDependencies": {
     "socket.io-client": "^4.8.1"

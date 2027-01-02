@@ -92,8 +92,8 @@ function publishedDeps(deps: Record<string, string> | undefined): Record<string,
   if (!deps) return undefined
   return Object.fromEntries(
     Object.entries(deps).map(([name, spec]) => {
-      if (!spec.startsWith("file:")) return [name, spec]
-      const sibling = JSON.parse(readFileSync(join(pkgDir, spec.slice("file:".length), "package.json"), "utf8"))
+      if (!spec.startsWith("link:")) return [name, spec]
+      const sibling = JSON.parse(readFileSync(join(pkgDir, spec.slice("link:".length), "package.json"), "utf8"))
       if (sibling.private) throw new Error(`${pkg.name} depends on private package ${sibling.name}`)
       return [name, `^${sibling.version}`]
     })

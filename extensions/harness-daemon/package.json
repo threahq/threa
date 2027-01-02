@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@threahq/bot-runtime-client": "file:../bot-runtime-client",
-    "@threahq/harness-client": "file:../harness-client"
+    "@threahq/bot-runtime-client": "link:../bot-runtime-client",
+    "@threahq/harness-client": "link:../harness-client"
   },
   "devDependencies": {
     "@types/bun": "latest",

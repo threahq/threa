@@ -27,7 +27,7 @@ describe("packageScopeProblems", () => {
     write("extensions/base/src/index.ts", 'export * from "@threahq/base/sub"\n')
     write("extensions/good/package.json", {
       name: "@threahq/good",
-      dependencies: { "@threahq/base": "file:../base" },
+      dependencies: { "@threahq/base": "link:../base" },
       devDependencies: { "@threahq/types": "workspace:*" },
     })
     write("extensions/good/src/index.ts", 'import type { A } from "@threahq/base"\nexport type B = A\n')
@@ -41,7 +41,7 @@ describe("packageScopeProblems", () => {
     write("extensions/bad-import/src/types.ts", 'import type { T } from "@threahq/types"\nexport type U = T\n')
     write("extensions/undeclared/package.json", {
       name: "@threahq/undeclared",
-      devDependencies: { "@threahq/base": "file:../base" },
+      devDependencies: { "@threahq/base": "link:../base" },
     })
     write("extensions/undeclared/src/lazy.ts", 'export const load = () => import("@threahq/base")\n')
 
