@@ -1,22 +1,32 @@
-import { readdirSync, readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
+import currentApiSpecText from "../../../../docs/public-api/openapi.json?raw"
 
-const canonicalUrl = new URL("../../../../docs/public-api/openapi.json", import.meta.url)
-const versionsDirUrl = new URL("../../../../docs/public-api/versions/", import.meta.url)
+export { default as apiChangelog } from "../../../../docs/public-api/CHANGELOG.md?raw"
+export { currentApiSpecText }
 
-export function listApiVersions(): string[] {
-  return readdirSync(fileURLToPath(versionsDirUrl))
-    .filter((f) => f.endsWith(".json"))
-    .map((f) => f.replace(/\.json$/, ""))
-    .sort((a, b) => (a < b ? 1 : -1))
-}
+const versionFiles = import.meta.glob<string>("../../../../docs/public-api/versions/*.json", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+})
+
+const specTextByVersion = new Map(
+  Object.entries(versionFiles).map(([path, text]) => [path.replace(/^.*\/|\.json$/g, ""), text])
+)
+
+export const currentApiSpec = JSON.parse(currentApiSpecText)
 
 export function currentApiVersion(): string {
-  return JSON.parse(readFileSync(fileURLToPath(canonicalUrl), "utf8")).info.version
+  return currentApiSpec.info.version
+}
+
+export function listApiVersions(): string[] {
+  return [...specTextByVersion.keys()].sort((a, b) => (a < b ? 1 : -1))
 }
 
 export function readApiVersionSpecText(version: string): string {
-  return readFileSync(fileURLToPath(new URL(`${version}.json`, versionsDirUrl)), "utf8")
+  const text = specTextByVersion.get(version)
+  if (text === undefined) throw new Error(`No API spec for version ${version}`)
+  return text
 }
 
 export function readApiVersionSpec(version: string): Record<string, unknown> {
