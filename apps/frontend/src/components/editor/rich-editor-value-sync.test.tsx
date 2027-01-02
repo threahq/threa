@@ -37,7 +37,7 @@ afterEach(() => {
 
 const EMPTY_DOC: JSONContent = { type: "doc", content: [{ type: "paragraph" }] }
 
-function mountControlledEditor() {
+function mountControlledEditor({ echoes = true }: { echoes?: boolean } = {}) {
   const ref = createRef<RichEditorHandle>()
   let emitted: JSONContent | null = null
   let replaceValue: (value: JSONContent) => void = () => {}
@@ -51,7 +51,7 @@ function mountControlledEditor() {
         value={value}
         onChange={(next) => {
           emitted = next
-          setValue(next)
+          if (echoes) setValue(next)
         }}
         onSubmit={() => undefined}
         ariaLabel="Message input"
@@ -88,6 +88,25 @@ it("should restore a previously emitted document when an external clear is undon
   act(() => replace(saved))
 
   expect(screen.getByRole("textbox", { name: "Message input" })).toHaveTextContent("restore this draft")
+})
+
+it("should keep newer typing when an older value of its own arrives late", () => {
+  const { editor, replace, emitted } = mountControlledEditor({ echoes: false })
+  act(() => {
+    editor.commands.insertContent("hel")
+  })
+  const older = emitted()
+  act(() => {
+    editor.commands.insertContent("lo")
+  })
+  const newer = emitted()
+
+  act(() => replace(older))
+  expect(screen.getByRole("textbox", { name: "Message input" })).toHaveTextContent("hello")
+
+  act(() => replace(newer))
+  act(() => replace(EMPTY_DOC))
+  expect(screen.getByRole("textbox", { name: "Message input" }).textContent).toBe("")
 })
 
 it("should land a restored value on the next frame when the first apply throws", async () => {

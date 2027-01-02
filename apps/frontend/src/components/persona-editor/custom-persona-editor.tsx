@@ -42,6 +42,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { EditorActionBar, RichEditor, type RichEditorHandle } from "@/components/editor"
 import { parsePromptMarkdown, serializeToMarkdown } from "@/components/editor/editor-markdown"
+import { createEmittedValues } from "@/components/editor/emitted-values"
 import { EmojiField } from "@/components/labels/label-edit-form"
 import { PersonaAvatar } from "@/components/persona-avatar"
 import { useInputMode } from "@/hooks/use-input-mode"
@@ -132,16 +133,16 @@ export function CustomPersonaEditor({
   const { values, setField, sync, conflict, setConflict, isDirty } = editor
 
   const [promptJson, setPromptJson] = useState<JSONContent>(() => parsePromptMarkdown(values.systemPrompt))
-  const lastSerializedPromptRef = useRef(values.systemPrompt)
+  const [promptTexts] = useState(() => createEmittedValues(values.systemPrompt))
   useEffect(() => {
-    if (values.systemPrompt === lastSerializedPromptRef.current) return
-    lastSerializedPromptRef.current = values.systemPrompt
+    if (promptTexts.consumeEcho(values.systemPrompt)) return
+    promptTexts.record(values.systemPrompt)
     setPromptJson(parsePromptMarkdown(values.systemPrompt))
-  }, [values.systemPrompt])
+  }, [values.systemPrompt, promptTexts])
 
   const handleSystemPromptChange = (json: JSONContent) => {
     const markdown = serializeToMarkdown(json).trim()
-    lastSerializedPromptRef.current = markdown
+    promptTexts.record(markdown)
     setPromptJson(json)
     setField("systemPrompt", markdown)
   }

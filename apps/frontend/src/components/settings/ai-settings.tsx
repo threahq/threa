@@ -5,6 +5,7 @@ import { SettingsLink } from "@/components/workspace-settings/settings-link"
 import { toast } from "sonner"
 import { EditIcon } from "@/components/icons"
 import { serializeToMarkdown, parsePromptMarkdown } from "@/components/editor/editor-markdown"
+import { createEmittedValues } from "@/components/editor/emitted-values"
 import { RichEditor, type RichEditorHandle } from "@/components/editor"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -258,17 +259,19 @@ export function AISettings() {
     failureMessage: "Couldn't save your instructions",
   })
 
-  const editorText = useRef(savedPrompt)
+  const [editorTexts] = useState(() => createEmittedValues(savedPrompt))
   useEffect(() => {
-    if (instructions.value.trim() === editorText.current.trim()) return
-    editorText.current = instructions.value
+    const text = instructions.value.trim()
+    if (editorTexts.consumeEcho(text)) return
+    editorTexts.record(text)
     setContentJson(parsePromptMarkdown(instructions.value))
-  }, [instructions.value])
+  }, [instructions.value, editorTexts])
 
   const onEditorChange = (next: JSONContent) => {
-    editorText.current = serializeToMarkdown(next)
+    const markdown = serializeToMarkdown(next)
+    editorTexts.record(markdown.trim())
     setContentJson(next)
-    instructions.onChange(editorText.current)
+    instructions.onChange(markdown)
   }
 
   return (
