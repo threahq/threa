@@ -5,6 +5,12 @@ const strip = (path: string, src: string, publishedApi = false) =>
   stripComments(src, findComments(path, src, publishedApi))
 
 describe("findComments", () => {
+  test("should leave generated Terraform locks intact and check authored HCL", () => {
+    const header = '# This file is maintained automatically by "terraform init".\n'
+    expect(strip("infra/example/.terraform.lock.hcl", header)).toBe(header)
+    expect(findComments("infra/example/settings.hcl", header, false)).toHaveLength(1)
+  })
+
   test("should keep tool directives, license headers and shebangs while flagging prose", () => {
     const src = [
       "#!/usr/bin/env bun",

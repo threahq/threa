@@ -15,6 +15,7 @@ export interface CommentSpan {
 }
 
 export function languageOf(path: string): Language | null {
+  if (/(?:^|\/)\.terraform\.lock\.hcl$/.test(path)) return null
   if (/\.(?:[cm]?[jt]sx?)$/.test(path) && !path.endsWith(".d.ts")) return "ts"
   if (path.endsWith(".sql")) return "sql"
   if (path.endsWith(".css")) return "css"

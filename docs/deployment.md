@@ -9,7 +9,7 @@ The production setup the repository can't show: dashboard bindings, secrets, env
 | Backend           | Railway            | Push to `main` touching its `watchPatterns`                   | `backend-production-6634.up.railway.app`       |
 | Control-plane     | Railway            | Push to `main` touching its `watchPatterns`                   | `control-plane-production-7495.up.railway.app` |
 | db-read-proxy     | Railway            | Push to `main` touching its `watchPatterns`                   | Railway-generated domain                       |
-| PostgreSQL (prod) | Railway            | Only when `Dockerfile.postgres` changes                       | `postgres.railway.internal:5432`               |
+| PostgreSQL (prod) | Railway            | Only when `Dockerfile.postgres` changes                       | Active primary private DNS on port 5432        |
 | Workspace-router  | Cloudflare Workers | Successful `CI` on `main` (`deploy-cloudflare.yml`)           | `app.threa.io/api/*`                           |
 | Frontend          | Cloudflare Pages   | Successful `CI` on `main`, using CI's built frontend artifact | `app.threa.io`                                 |
 | Backoffice-router | Cloudflare Workers | Successful `CI` on `main`                                     | `admin.threa.io/*`                             |
@@ -37,6 +37,8 @@ Backend and control-plane run their migrations at startup under a Postgres advis
 ### PostgreSQL
 
 `Dockerfile.postgres` is Railway's Postgres 17 image plus pgvector, on a persistent volume. Its `watchPatterns` is only `Dockerfile.postgres`: without it every push to `main` would restart the database and drop every connection. Backend and control-plane share the instance with separate databases, `railway` and `control_plane`.
+
+The active primary can change after a volume restore. Check every database client and the exporter against the selected service before restarting writers. See [infrastructure plans and recovery](../infra/README.md).
 
 ### Port 8080
 

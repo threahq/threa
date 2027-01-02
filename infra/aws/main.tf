@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.0"
+  required_version = ">= 1.10"
 
   required_providers {
     aws = {
@@ -9,21 +9,17 @@ terraform {
   }
 
   backend "s3" {
-    bucket  = "threa-terraform-state-friends"
-    key     = "infra/aws/terraform.tfstate"
-    region  = "eu-north-1"
-    encrypt = true
-    profile = "threa"
+    key          = "infra/aws/terraform.tfstate"
+    region       = "eu-north-1"
+    encrypt      = true
+    use_lockfile = true
   }
 }
 
-
 provider "aws" {
-  region  = "eu-north-1"
-  profile = "threa"
+  region              = "eu-north-1"
+  allowed_account_ids = [var.aws_account_id]
 }
-
-
 
 module "eu_north_1" {
   source = "./modules/region"
@@ -33,8 +29,6 @@ module "eu_north_1" {
   environment            = var.environment
   upload_allowed_origins = var.app_origins
 }
-
-
 
 resource "aws_iam_user" "backend" {
   name = "threa-backend-${var.environment}"
@@ -72,7 +66,6 @@ resource "aws_iam_user_policy" "backend_s3" {
   })
 }
 
-
 resource "aws_iam_role" "mediaconvert" {
   name = "threa-mediaconvert-${var.environment}"
 
@@ -107,7 +100,6 @@ resource "aws_iam_role_policy" "mediaconvert_s3" {
     }]
   })
 }
-
 
 resource "aws_iam_user_policy" "backend_mediaconvert" {
   name = "threa-mediaconvert-access"
