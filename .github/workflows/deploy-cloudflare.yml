@@ -84,25 +84,35 @@ jobs:
             exit 1
           }
 
-      - name: Restore retained assets
-        id: restore-retained-assets
-        uses: actions/cache/restore@v6
-        continue-on-error: true
+      - name: Find retained assets
+        id: retained
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/find-retained-assets.sh >> "$GITHUB_OUTPUT"
+
+      - name: Download retained assets
+        if: steps.retained.outputs.run-id != ''
+        uses: actions/download-artifact@v8
         with:
-          path: apps/frontend/.retained-assets
-          key: frontend-retained-assets-prod-${{ github.run_id }}
-          restore-keys: |
-            frontend-retained-assets-prod-
+          name: frontend-retained-assets
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.retained.outputs.run-id }}
 
       - name: Fold retained assets into dist
-        run: bun apps/frontend/scripts/retain-assets.ts
+        run: |
+          if [ -f retained-assets.tar.zst ]; then tar -xf retained-assets.tar.zst -C apps/frontend; fi
+          bun apps/frontend/scripts/retain-assets.ts
+          tar --zstd -cf retained-assets.tar.zst -C apps/frontend .retained-assets
 
       - name: Save retained assets
-        uses: actions/cache/save@v6
-        continue-on-error: true
+        uses: actions/upload-artifact@v7
         with:
-          path: apps/frontend/.retained-assets
-          key: frontend-retained-assets-prod-${{ github.run_id }}
+          name: frontend-retained-assets
+          path: retained-assets.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+          overwrite: true
 
       - name: Strip source maps
         run: find apps/frontend/dist -name '*.map' -type f -delete

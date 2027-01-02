@@ -1,5 +1,9 @@
 name: Setup Bun
 description: oven-sh/setup-bun with one delayed retry, since a GitHub releases outage outlasts its built-in ~30s of retries.
+inputs:
+  save-install-cache:
+    description: Passed to `bun-install-cache` as `save`.
+    default: "false"
 runs:
   using: composite
   steps:
@@ -19,3 +23,5 @@ runs:
         bun-version-file: .bun-version
 
     - uses: ./.github/actions/bun-install-cache
+      with:
+        save: ${{ inputs.save-install-cache }}

@@ -111,6 +111,8 @@ jobs:
 
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
+        with:
+          save-install-cache: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install extension dependencies
         run: |

@@ -221,7 +221,8 @@ jobs:
 
       - uses: ./.github/actions/bun-install-cache
         with:
-          share-across-jobs: "false"
+          scope: container
+          save: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

@@ -1,16 +1,25 @@
 name: Bun install cache
-description: Restores Bun's package cache before `bun install` and saves it after a miss, so installs link packages instead of downloading every tarball.
+description: Restores Bun's package cache before `bun install`, so installs link packages instead of downloading every tarball. One main job saves it for all the others, because a copy per job and pull request overflows GitHub's 10 GB cache limit.
 inputs:
-  share-across-jobs:
-    description: Fall back to another job's cache on a miss. Off in a container, where `actions/cache` unpacks a runner-saved archive outside `$HOME`.
-    default: "true"
+  save:
+    description: Whether this job saves the cache after a miss. Pass it from one job per scope, on main only.
+    default: "false"
+  scope:
+    description: Separate caches that can't be shared. `actions/cache` unpacks a runner-saved archive outside a container's `$HOME`.
+    default: runner
 runs:
   using: composite
   steps:
-    - uses: actions/cache@v6
+    - if: inputs.save == 'true'
+      uses: actions/cache@v6
       with:
         path: ~/.bun/install/cache
-        key: bun-install-${{ runner.os }}-${{ github.job }}-${{ hashFiles('bun.lock', 'extensions/*/bun.lock') }}
-        restore-keys: |
-          bun-install-${{ runner.os }}-${{ github.job }}-
-          ${{ inputs.share-across-jobs == 'true' && format('bun-install-{0}-', runner.os) || '' }}
+        key: bun-install-${{ inputs.scope }}-${{ runner.os }}-${{ hashFiles('bun.lock', 'extensions/*/bun.lock') }}
+        restore-keys: bun-install-${{ inputs.scope }}-${{ runner.os }}-
+
+    - if: inputs.save != 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.bun/install/cache
+        key: bun-install-${{ inputs.scope }}-${{ runner.os }}-${{ hashFiles('bun.lock', 'extensions/*/bun.lock') }}
+        restore-keys: bun-install-${{ inputs.scope }}-${{ runner.os }}-
