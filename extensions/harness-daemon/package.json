@@ -15,7 +15,7 @@
     "@threahq/harness-client": "link:../harness-client"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "~1.4.5",
     "typescript": "^5"
   }
 }

@@ -13,17 +13,17 @@
   "dependencies": {
     "@threahq/backend-common": "workspace:*",
     "@threahq/types": "workspace:*",
-    "express": "^5",
-    "pg": "^8",
+    "express": "^5.3.0",
+    "pg": "^8.23.1",
     "zod": "^4.2.0"
   },
   "devDependencies": {
     "@types/express": "^5",
-    "@types/pg": "^8",
-    "@typescript-eslint/eslint-plugin": "^8.54.0",
-    "@typescript-eslint/parser": "^8.54.0",
-    "bun-types": "latest",
-    "eslint": "^10.0.0",
+    "@types/pg": "^8.23.1",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "bun-types": "~1.4.5",
+    "eslint": "^10.17.0",
     "typescript": "^5"
   }
 }

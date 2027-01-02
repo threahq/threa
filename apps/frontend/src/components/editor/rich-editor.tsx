@@ -25,6 +25,7 @@ import { FileDropCaret, focusDropPoint } from "./file-drop-caret-extension"
 import { insertFilesIntoEditor, namePastedImages } from "./insert-files"
 import { EDITOR_CONTENT_CLASS } from "./editor-content-class"
 import { applyExternalEditorContent } from "./apply-external-content"
+import { createEmittedValues } from "./emitted-values"
 import { ReferenceAudienceContext, NO_REFERENCE_AUDIENCE } from "./reference-audience-context"
 import { ComposerPillActions } from "./composer-pill-actions"
 import { getDictationChunkPositions } from "./dictation-chunk-extension"
@@ -284,7 +285,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
 ) {
   const containerRef = useRef<HTMLDivElement>(null)
   const isInternalUpdate = useRef(false)
-  const lastEmittedValueRef = useRef<JSONContent | null>(null)
+  const [emittedValues] = useState(() => createEmittedValues<JSONContent>())
   const [externalSyncNonce, setExternalSyncNonce] = useState(0)
   const externalSyncFailuresRef = useRef(0)
   const [isFocused, setIsFocused] = useState(false)
@@ -641,7 +642,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     onUpdate: ({ editor }) => {
       if (isInternalUpdate.current) return
       const content = editor.getJSON()
-      lastEmittedValueRef.current = content
+      emittedValues.record(content)
       onChange(content)
     },
     onFocus: () => {
@@ -903,8 +904,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    if (value === lastEmittedValueRef.current) return
-    lastEmittedValueRef.current = null
+    if (emittedValues.consumeEcho(value)) return
 
     const stopExternalSync = getPerfCapture().time("editor.externalSync")
 
@@ -928,7 +928,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       const raf = requestAnimationFrame(() => setExternalSyncNonce((n) => n + 1))
       return () => cancelAnimationFrame(raf)
     }
-  }, [editableValue, editor, externalSyncNonce, value])
+  }, [editableValue, editor, emittedValues, externalSyncNonce, value])
 
   useEffect(() => {
     const editorInstance = editorRef.current

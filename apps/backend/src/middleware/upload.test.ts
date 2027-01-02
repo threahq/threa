@@ -60,7 +60,7 @@ describe("upload middleware", () => {
 
     expect({ status, body, captured }).toEqual({
       status: 400,
-      body: { error: "Unexpected field", code: "LIMIT_UNEXPECTED_FILE" },
+      body: { error: "Unexpected file field", code: "LIMIT_UNEXPECTED_FILE" },
       captured: [],
     })
   })

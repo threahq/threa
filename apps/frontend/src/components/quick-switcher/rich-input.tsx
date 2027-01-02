@@ -1,4 +1,13 @@
-import { useRef, useEffect, useLayoutEffect, useCallback, useImperativeHandle, forwardRef, useMemo } from "react"
+import {
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useImperativeHandle,
+  forwardRef,
+  useMemo,
+  useState,
+} from "react"
 import { useEditor, EditorContent } from "@tiptap/react"
 import Document from "@tiptap/extension-document"
 import StarterKit from "@tiptap/starter-kit"
@@ -21,6 +30,7 @@ import { InChannelFilterExtension } from "@/components/editor/triggers/in-channe
 import { StatusFilterExtension } from "@/components/editor/triggers/status-filter-extension"
 import { SearchMentionExtension } from "@/components/editor/triggers/search-mention-extension"
 import { SearchChannelExtension } from "@/components/editor/triggers/search-channel-extension"
+import { createEmittedValues } from "@/components/editor/emitted-values"
 import { AndroidSpellcheckKeyboard } from "@/components/editor/android-spellcheck-keyboard"
 import { cn, escapeHtml } from "@/lib/utils"
 
@@ -92,6 +102,7 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
   ref
 ) {
   const isInternalUpdate = useRef(false)
+  const [emittedValues] = useState(() => createEmittedValues<string>())
   const isPopoverActiveRef = useRef(false)
 
   const hasTrigger = useCallback((type: TriggerType) => triggers.includes(type), [triggers])
@@ -217,6 +228,7 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
     onUpdate: ({ editor }) => {
       if (isInternalUpdate.current) return
       const text = editor.getText()
+      emittedValues.record(text)
       onChange(text)
     },
     editorProps: {
@@ -244,15 +256,15 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
 
-    const currentText = editor.getText()
-    if (value !== currentText) {
-      isInternalUpdate.current = true
-      editor.commands.setContent(value ? `<p>${escapeHtml(value)}</p>` : "", {
-        parseOptions: { preserveWhitespace: "full" },
-      })
-      isInternalUpdate.current = false
-    }
-  }, [value, editor])
+    if (emittedValues.consumeEcho(value)) return
+    if (value === editor.getText()) return
+
+    isInternalUpdate.current = true
+    editor.commands.setContent(value ? `<p>${escapeHtml(value)}</p>` : "", {
+      parseOptions: { preserveWhitespace: "full" },
+    })
+    isInternalUpdate.current = false
+  }, [value, editor, emittedValues])
 
   useEffect(() => {
     if (autoFocus && editor && !editor.isDestroyed) {
