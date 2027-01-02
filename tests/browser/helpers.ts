@@ -383,6 +383,12 @@ export async function clickReplyInThread(messageContainer: Locator, timeout = 45
   await replyLink.click({ timeout: 10000 })
 }
 
+export async function openMessageActions(row: Locator): Promise<void> {
+  await expect(row, "should accept the pointer once its list stops scrolling").not.toHaveCSS("pointer-events", "none")
+  await row.hover()
+  await row.getByRole("button", { name: "Message actions" }).click()
+}
+
 export async function editLastMessageViaArrowUp(page: Page, options?: { scrollTarget?: Locator }): Promise<void> {
   const cancelButton = page.getByRole("button", { name: "Cancel" })
   const composer = page.locator("[data-editor-zone='main'] [contenteditable='true']").last()
