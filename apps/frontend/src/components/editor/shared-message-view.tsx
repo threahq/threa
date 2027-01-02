@@ -64,7 +64,7 @@ export function SharedMessageView({ node, deleteNode, selected, editor, getPos }
         onClick={deleteNode}
         className={cn(
           "reveal-actions shrink-0 rounded-inline p-1 text-muted-foreground hover:text-foreground",
-          "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
+          "focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary/40"
         )}
         aria-label="Remove shared message"
       >

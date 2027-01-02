@@ -52,7 +52,7 @@ export function LinkPreviewBody({ children, messageId, previewId }: LinkPreviewB
         {!expanded && overflows && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-card to-transparent"
           />
         )}
       </div>

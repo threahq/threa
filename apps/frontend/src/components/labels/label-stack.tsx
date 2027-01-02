@@ -38,7 +38,7 @@ export const LabelStack = memo(function LabelStack({
       aria-label={ariaLabel}
       className={cn(
         "label-fan -m-1 flex items-center rounded-control p-1",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
       style={{ "--label-fan-reach": labelFanReach(visible.length, "md") } as CSSProperties}
@@ -56,7 +56,7 @@ export const LabelStack = memo(function LabelStack({
         <Link
           key={label.id}
           to={`/w/${workspaceId}/labels/${label.id}`}
-          className="rounded-full transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="rounded-full transition-opacity hover:opacity-80 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <LabelChip label={label} />
         </Link>

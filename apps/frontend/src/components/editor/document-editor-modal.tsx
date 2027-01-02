@@ -130,7 +130,7 @@ export function DocumentEditorModal({
     editorProps: {
       attributes: {
         class: cn(
-          "min-h-[300px] max-h-[60vh] overflow-y-auto w-full px-4 py-3 outline-none",
+          "min-h-[300px] max-h-[60vh] overflow-y-auto w-full px-4 py-3 outline-hidden",
           EDGE_FADE_CLASS,
           EDITOR_CONTENT_CLASS
         ),
@@ -384,7 +384,7 @@ export function DocumentEditorModal({
           <span className="hidden sm:inline text-xs text-muted-foreground">
             <kbd className="kbd-hint">{navigator.platform?.includes("Mac") ? "⌘" : "Ctrl+"}↵</kbd> to send
           </span>
-          <div className="flex gap-2 sm:ml-auto w-full sm:w-auto justify-end">
+          <div className="flex gap-2 w-full sm:w-auto justify-end">
             <Button size="lg" variant="ghost" onClick={handleDismiss}>
               Cancel
             </Button>

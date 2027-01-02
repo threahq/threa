@@ -1,5 +1,6 @@
 /// <reference types="vitest" />
 import { defineConfig, type Plugin } from "vite"
+import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { VitePWA } from "vite-plugin-pwa"
 import { execSync } from "child_process"
@@ -181,6 +182,7 @@ const postHogPlugins = postHogSourceMapPlugins()
 
 export default defineConfig({
   plugins: [
+    tailwindcss(),
     react(),
     keepAliveTimeoutPlugin(),
     emojiSheetsPlugin(),

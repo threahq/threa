@@ -237,7 +237,7 @@ export function ExplorerShell({ workspaceId, mode, enabled }: ExplorerShellProps
           />
         )}
         <div
-          className={showPreviewOnly ? "w-full flex-1" : cn("flex-shrink-0", stacked && "hidden")}
+          className={showPreviewOnly ? "w-full flex-1" : cn("shrink-0", stacked && "hidden")}
           style={stacked ? undefined : { width: shownPreviewWidth }}
         >
           <ExplorerPreview key={selectedItem?.id} workspaceId={workspaceId} item={selectedItem} />

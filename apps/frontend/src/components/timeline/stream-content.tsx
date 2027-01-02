@@ -3030,7 +3030,7 @@ function BatchSelectionBar({ count, onCancel }: { count: number; onCancel: () =>
       className={cn(
         "absolute top-0 left-0 right-0 z-20",
         "flex items-center gap-2 px-2 py-1.5 sm:px-4 sm:py-2",
-        "bg-background/95 backdrop-blur-sm shadow-sm"
+        "bg-background/95 backdrop-blur-xs shadow-xs"
       )}
       style={{ userSelect: "none" }}
     >
@@ -3089,7 +3089,7 @@ function SplitSelectionBar({
       className={cn(
         "absolute top-0 left-0 right-0 z-20",
         "flex items-center gap-2 px-2 py-1.5 sm:px-4 sm:py-2",
-        "bg-background/95 backdrop-blur-sm shadow-sm"
+        "bg-background/95 backdrop-blur-xs shadow-xs"
       )}
       style={{ userSelect: "none" }}
     >

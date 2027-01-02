@@ -4,8 +4,8 @@ import { useCoarsePointer } from "@/hooks/use-pointer"
 import { cn } from "@/lib/utils"
 
 const PILL_SKIN =
-  "pointer-events-auto rounded-control border border-border bg-background text-[13px] font-medium text-foreground shadow-sm"
-const FOCUS_RING = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  "pointer-events-auto rounded-control border border-border bg-background text-[13px] font-medium text-foreground shadow-xs"
+const FOCUS_RING = "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
 const SOLO_PILL = cn(PILL_SKIN, FOCUS_RING, "flex items-center transition-colors hover:bg-muted")
 const LABEL_PILL = cn(
   SOLO_PILL,

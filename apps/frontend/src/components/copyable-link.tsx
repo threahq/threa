@@ -27,7 +27,7 @@ export function CopyableLink({ url, label }: { url: string; label: string }) {
           value={url}
           onFocus={(event) => event.currentTarget.select()}
           aria-label={label}
-          className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none"
+          className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-hidden"
         />
         <Button
           type="button"

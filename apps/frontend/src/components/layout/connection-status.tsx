@@ -75,7 +75,7 @@ export function ConnectionStatus() {
         className={cn(
           "inline-flex items-center gap-1.5 rounded-control px-3 py-1",
           "text-[11px] font-medium tracking-wide",
-          "shadow-sm backdrop-blur-md",
+          "shadow-xs backdrop-blur-md",
           "animate-in fade-in slide-in-from-top-2 duration-200",
           state === "offline" && "bg-background text-foreground ring-1 ring-border",
           (state === "reconnecting" || state === "storage") && "bg-muted/80 text-muted-foreground ring-1 ring-border",

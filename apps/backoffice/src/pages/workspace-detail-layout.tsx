@@ -31,7 +31,7 @@ export function WorkspaceDetailLayout() {
       <div className="flex flex-col gap-2">
         <Link
           to="/workspaces"
-          className="-ml-1 inline-flex min-h-9 w-fit items-center gap-1 rounded-md px-1 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="-ml-1 inline-flex min-h-9 w-fit items-center gap-1 rounded-md px-1 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronLeft aria-hidden className="size-4" />
           Workspaces
@@ -120,7 +120,7 @@ function TabLink({ to, end, children }: { to: string; end?: boolean; children: R
       end={end}
       className={({ isActive }) =>
         cn(
-          "-mb-px flex min-h-11 items-center border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "-mb-px flex min-h-11 items-center border-b-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           isActive
             ? "border-primary font-medium text-foreground"
             : "border-transparent text-muted-foreground hover:text-foreground"

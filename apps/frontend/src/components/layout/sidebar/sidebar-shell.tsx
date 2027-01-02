@@ -24,13 +24,13 @@ const SCROLL_BODY = (
 export function SidebarShell({ header, body, footer }: SidebarShellProps) {
   return (
     <div className="relative flex h-full flex-col">
-      <div className="flex-shrink-0">{header}</div>
+      <div className="shrink-0">{header}</div>
 
       <div className="flex-1 overflow-hidden">
         <SidebarShellBody.Provider value={body}>{SCROLL_BODY}</SidebarShellBody.Provider>
       </div>
 
-      {footer && <div className="flex-shrink-0 px-2 py-2">{footer}</div>}
+      {footer && <div className="shrink-0 px-2 py-2">{footer}</div>}
     </div>
   )
 }

@@ -76,7 +76,7 @@ export function StreamViewSwitch({
             }}
             className={cn(
               "inline-flex items-center justify-center rounded-control px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
-              "aria-[current=true]:bg-background aria-[current=true]:text-foreground aria-[current=true]:shadow-sm",
+              "aria-[current=true]:bg-background aria-[current=true]:text-foreground aria-[current=true]:shadow-xs",
               inSheet ? "h-10 flex-1 text-sm" : "h-7 [@media(pointer:coarse)]:h-10"
             )}
           >

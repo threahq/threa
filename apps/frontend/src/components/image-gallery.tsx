@@ -250,7 +250,7 @@ function GalleryMediaContent({
               draggable={false}
             />
           ) : (
-            <div className="h-16 w-16 rounded-full bg-white/10 backdrop-blur-sm flex items-center justify-center">
+            <div className="h-16 w-16 rounded-full bg-white/10 backdrop-blur-xs flex items-center justify-center">
               <Play className="h-7 w-7 text-white/60 ml-0.5" fill="currentColor" />
             </div>
           )}
@@ -336,8 +336,8 @@ function GalleryThumbnailContent({ item }: { item: GalleryItem }) {
     const poster = item.type === "video" ? item.thumbnailUrl : item.posterUrl
     if (!poster) {
       return (
-        <div className="w-full h-20 flex items-center justify-center bg-gradient-to-br from-white/10 to-white/5">
-          <div className="h-7 w-7 rounded-full bg-white/10 backdrop-blur-sm flex items-center justify-center">
+        <div className="w-full h-20 flex items-center justify-center bg-linear-to-br from-white/10 to-white/5">
+          <div className="h-7 w-7 rounded-full bg-white/10 backdrop-blur-xs flex items-center justify-center">
             <Play className="h-3.5 w-3.5 text-white/60 ml-px" fill="currentColor" />
           </div>
         </div>
@@ -889,7 +889,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
       ref={actionBarRef}
       data-gallery-chrome=""
       className={cn(
-        "absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-center gap-1 rounded-control bg-black/55 px-1 py-0.5 shadow-lg backdrop-blur-sm",
+        "absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-center gap-1 rounded-control bg-black/55 px-1 py-0.5 shadow-lg backdrop-blur-xs",
         "transition-opacity duration-200",
         chromeHidden && "pointer-events-none opacity-0"
       )}
@@ -978,7 +978,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
         <DialogContent
           data-media-gallery=""
           className={cn(
-            "p-0 max-sm:p-0 max-sm:gap-0 overflow-hidden max-sm:overflow-hidden bg-black/95 border-none outline-none",
+            "p-0 max-sm:p-0 max-sm:gap-0 overflow-hidden max-sm:overflow-hidden bg-black/95 border-none outline-hidden",
             isMobile ? "sm:max-w-[95vw] sm:h-[90dvh]" : "sm:max-w-[90vw] sm:h-[90dvh]"
           )}
           hideCloseButton
@@ -1004,7 +1004,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
 
                 <div
                   ref={setContainerNode}
-                  className="absolute inset-0 overflow-hidden outline-none"
+                  className="absolute inset-0 overflow-hidden outline-hidden"
                   tabIndex={-1}
                   onTouchStart={handleTouchStart}
                   onTouchMove={handleTouchMove}
@@ -1037,7 +1037,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
                 {showFilenameBar && (
                   <div
                     className={cn(
-                      "absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pointer-events-none z-10",
+                      "absolute bottom-0 left-0 right-0 bg-linear-to-t from-black/80 to-transparent p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pointer-events-none z-10",
                       "transition-opacity duration-200",
                       chromeHidden && "opacity-0"
                     )}
@@ -1114,7 +1114,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
                 {showFilenameBar && (
                   <div
                     className={cn(
-                      "absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4",
+                      "absolute bottom-0 left-0 right-0 bg-linear-to-t from-black/80 to-transparent p-4",
                       "transition-opacity duration-200",
                       chromeHidden && "opacity-0"
                     )}
@@ -1142,7 +1142,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
                               type="button"
                               className={cn(
                                 "relative w-full rounded-inline overflow-hidden border-2 transition-all",
-                                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                                "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
                                 i === currentIndex
                                   ? "border-white opacity-100"
                                   : "border-transparent opacity-50 hover:opacity-80"

@@ -92,7 +92,7 @@ export function OutcomesList({
     <div className="flex flex-col gap-2 px-2 pb-3 pt-1" role="list" data-testid="outcomes-list">
       {groups.map((group) => (
         <section key={group.key} aria-label={group.label}>
-          <div className="sticky top-0 z-10 bg-background/95 px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground backdrop-blur">
+          <div className="sticky top-0 z-10 bg-background/95 px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground backdrop-blur-sm">
             {group.label}
           </div>
           <div className="flex flex-col gap-0.5" role="presentation">

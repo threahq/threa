@@ -93,7 +93,7 @@ export function PersonaEditorPage() {
       <main
         data-pane-landing
         tabIndex={-1}
-        className="min-w-0 flex-1 [scrollbar-gutter:stable] overflow-auto outline-none"
+        className="min-w-0 flex-1 [scrollbar-gutter:stable] overflow-auto outline-hidden"
       >
         <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">{body}</div>
       </main>

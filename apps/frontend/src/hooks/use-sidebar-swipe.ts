@@ -47,7 +47,7 @@ export function useSidebarSwipe({ isOpen, isMobile, onOpen, onClose, onCloseStar
       clearStylesRafRef.current = requestAnimationFrame(() => {
         clearStylesRafRef.current = null
         if (sidebarRef.current) {
-          sidebarRef.current.style.transform = ""
+          sidebarRef.current.style.translate = ""
           sidebarRef.current.style.transition = ""
         }
         if (backdropRef.current) {
@@ -93,7 +93,7 @@ export function useSidebarSwipe({ isOpen, isMobile, onOpen, onClose, onCloseStar
     const applyVisuals = (progress: number) => {
       const p = Math.max(0, Math.min(1, progress))
       if (sidebarRef.current) {
-        sidebarRef.current.style.transform = `translateX(${(p - 1) * 100}%)`
+        sidebarRef.current.style.translate = `${(p - 1) * 100}%`
       }
       if (backdropRef.current) {
         backdropRef.current.style.opacity = String(p)
@@ -138,8 +138,8 @@ export function useSidebarSwipe({ isOpen, isMobile, onOpen, onClose, onCloseStar
       if (e.touches.length > 1) {
         trackerRef.current = null
         unfreezeScrolling()
-        if (sidebarRef.current?.style.transform) {
-          sidebarRef.current.style.transform = ""
+        if (sidebarRef.current?.style.translate) {
+          sidebarRef.current.style.translate = ""
           sidebarRef.current.style.transition = ""
         }
         if (backdropRef.current?.style.opacity) {
@@ -234,7 +234,7 @@ export function useSidebarSwipe({ isOpen, isMobile, onOpen, onClose, onCloseStar
         ? dx / w > POSITION_THRESHOLD || t.velocity > VELOCITY_THRESHOLD
         : Math.abs(dx) / w > POSITION_THRESHOLD || t.velocity < -VELOCITY_THRESHOLD
 
-      if (sidebarRef.current) sidebarRef.current.style.transition = `transform ${SNAP_MS}ms ease-out`
+      if (sidebarRef.current) sidebarRef.current.style.transition = `translate ${SNAP_MS}ms ease-out`
       if (backdropRef.current) backdropRef.current.style.transition = `opacity ${SNAP_MS}ms ease-out`
 
       if (shouldComplete) {
@@ -270,7 +270,7 @@ export function useSidebarSwipe({ isOpen, isMobile, onOpen, onClose, onCloseStar
       unfreezeScrolling()
       setIsSwiping(false)
       if (sidebarRef.current) {
-        sidebarRef.current.style.transform = ""
+        sidebarRef.current.style.translate = ""
         sidebarRef.current.style.transition = ""
       }
       if (backdropRef.current) {

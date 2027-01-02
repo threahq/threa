@@ -26,7 +26,7 @@ export function BoardHeader({ workspaceId, unread }: { workspaceId: string; unre
     <>
       <PagePaneHeader
         workspaceId={workspaceId}
-        icon={<BoardIcon className="h-5 w-5 shrink-0 text-muted-foreground max-[379px]:hidden" />}
+        icon={<BoardIcon className="h-5 w-5 shrink-0 text-muted-foreground max-[380px]:hidden" />}
         title="Board"
         titleAccessory={!stacked && switcher}
         measureRefs={measureRefs}

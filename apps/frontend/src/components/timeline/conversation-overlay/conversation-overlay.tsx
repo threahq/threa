@@ -390,7 +390,7 @@ export function ConversationOverlayPanel({
       style={isMobile ? { bottom: "calc(var(--composer-height, 0px) + 3.5rem)" } : undefined}
     >
       {collapsed ? (
-        <div className="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-control border bg-card shadow-sm">
+        <div className="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-control border bg-card shadow-xs">
           <button
             type="button"
             aria-label="Show conversations in view"
@@ -438,7 +438,7 @@ export function ConversationOverlayPanel({
         <section
           aria-label="Conversations"
           className={cn(
-            "max-w-[calc(100vw-1rem)] overflow-hidden rounded-surface border border-border/60 bg-popover/95 shadow-lg backdrop-blur-sm",
+            "max-w-[calc(100vw-1rem)] overflow-hidden rounded-surface border border-border/60 bg-popover/95 shadow-lg backdrop-blur-xs",
             showStrip ? "w-[18.5rem]" : "w-64"
           )}
         >
@@ -862,7 +862,7 @@ export function ConversationOverlayRow({
             className={cn(
               "pointer-events-none absolute right-4 top-1.5 z-[5]",
               "hidden max-w-[40%] items-center gap-1.5 rounded-inline border px-2 py-0.5 min-[1120px]:inline-flex",
-              "bg-background/85 text-[10px] font-medium leading-4 shadow-sm backdrop-blur-sm",
+              "bg-background/85 text-[10px] font-medium leading-4 shadow-xs backdrop-blur-xs",
               "transition-opacity group-hover/convrow:opacity-0"
             )}
             style={{
@@ -887,7 +887,7 @@ export function ConversationOverlayRow({
                 title="Correct conversation"
                 className={cn(
                   "reveal-actions absolute left-1 top-1/2 z-10 hidden h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full",
-                  "border border-border/60 bg-popover shadow-sm sm:flex",
+                  "border border-border/60 bg-popover shadow-xs sm:flex",
                   isPending && "opacity-100"
                 )}
               >

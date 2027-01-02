@@ -199,7 +199,7 @@ export function StreamContextRow({
           href={item.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Open {primaryText}</span>
         </a>
@@ -224,7 +224,7 @@ export function StreamContextRow({
             e.preventDefault()
             navigate(internalPath)
           }}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Open {primaryText}</span>
         </a>
@@ -233,7 +233,7 @@ export function StreamContextRow({
           href={item.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Open {primaryText}</span>
         </a>
@@ -253,7 +253,7 @@ export function StreamContextRow({
         <button
           type="button"
           onClick={() => onOpenGallery(mediaKey)}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Open {primaryText}</span>
         </button>
@@ -261,7 +261,7 @@ export function StreamContextRow({
         <button
           type="button"
           onClick={() => item.sourceMessageId && onJumpToMessage(item.sourceMessageId)}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Go to message with {primaryText}</span>
         </button>
@@ -285,7 +285,7 @@ export function StreamContextRow({
         <button
           type="button"
           onClick={() => onOpenGallery(fileKey)}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Open {primaryText}</span>
         </button>
@@ -293,7 +293,7 @@ export function StreamContextRow({
         <button
           type="button"
           onClick={() => item.sourceMessageId && onJumpToMessage(item.sourceMessageId)}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Go to message with {primaryText}</span>
         </button>
@@ -314,7 +314,7 @@ export function StreamContextRow({
         <button
           type="button"
           onClick={() => onOpenMemo(item.memoId)}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Open memory {primaryText}</span>
         </button>
@@ -343,7 +343,7 @@ export function StreamContextRow({
         <button
           type="button"
           onClick={() => onJumpToMessage(cardTarget)}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Go to delegation {primaryText}</span>
         </button>
@@ -371,7 +371,7 @@ export function StreamContextRow({
         <button
           type="button"
           onClick={() => onJumpToMessage(followUpTarget)}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Go to follow-up {primaryText}</span>
         </button>
@@ -399,7 +399,7 @@ export function StreamContextRow({
         <button
           type="button"
           onClick={() => onOpenThread(item.threadId)}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Open thread</span>
         </button>
@@ -418,7 +418,7 @@ export function StreamContextRow({
       primaryAction = docHref && (
         <Link
           to={docHref}
-          className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute inset-0 z-10 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="sr-only">Open doc {primaryText}</span>
         </Link>

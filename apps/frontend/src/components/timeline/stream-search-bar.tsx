@@ -85,7 +85,7 @@ export function StreamSearchBar({ search, isNavigating, onClose, onNavigate }: S
       className={cn(
         "absolute top-0 left-0 right-0 z-20",
         "flex items-center gap-1.5 px-2 py-1.5 sm:px-4 sm:py-2",
-        "bg-background/95 backdrop-blur-sm border-b shadow-sm"
+        "bg-background/95 backdrop-blur-xs border-b shadow-xs"
       )}
     >
       <div className="relative flex-1 min-w-0">

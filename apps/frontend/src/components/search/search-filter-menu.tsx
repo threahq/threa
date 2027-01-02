@@ -355,7 +355,7 @@ function StaticOptionPicker<T extends string>({
 }) {
   const commandRef = useCommandFocusOnMount()
   return (
-    <Command ref={commandRef} tabIndex={-1} className="outline-none">
+    <Command ref={commandRef} tabIndex={-1} className="outline-hidden">
       <CommandList>
         <CommandGroup>
           {options.map((option) => (
@@ -409,7 +409,7 @@ function DateValuePicker({ type, onSelect }: { type: "after" | "before"; onSelec
   }
 
   return (
-    <Command ref={commandRef} tabIndex={-1} className="outline-none">
+    <Command ref={commandRef} tabIndex={-1} className="outline-hidden">
       <CommandList>
         <CommandGroup>
           {presets.map((preset) => (

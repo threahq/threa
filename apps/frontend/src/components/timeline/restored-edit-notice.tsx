@@ -5,7 +5,7 @@ export function RestoredEditNotice({ onDiscard }: { onDiscard: () => void }) {
       <button
         type="button"
         aria-label="Discard restored changes"
-        className="-my-2 px-1 py-2 font-medium hover:text-foreground focus-visible:text-foreground focus-visible:underline focus-visible:outline-none"
+        className="-my-2 px-1 py-2 font-medium hover:text-foreground focus-visible:text-foreground focus-visible:underline focus-visible:outline-hidden"
         onClick={onDiscard}
       >
         Discard

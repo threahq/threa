@@ -45,9 +45,9 @@ export function StreamDateHeader({ dayStartMs, visible, onJumpToDate, scrollerRe
             className={cn(
               visible ? "pointer-events-auto" : "pointer-events-none",
               "inline-flex h-7 items-center gap-1.5 rounded-control border bg-card/90 px-2.5",
-              "text-xs font-medium text-foreground shadow-sm backdrop-blur",
+              "text-xs font-medium text-foreground shadow-xs backdrop-blur-sm",
               "transition-colors hover:bg-accent",
-              "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             )}
           >
             <Calendar className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />

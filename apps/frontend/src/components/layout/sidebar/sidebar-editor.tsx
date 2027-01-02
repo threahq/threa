@@ -400,7 +400,7 @@ function SortableSectionRow({
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${name}`}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -564,7 +564,7 @@ function DragHandle({
   return (
     <button
       type="button"
-      className="flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+      className="flex h-6 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
       aria-label={label}
       data-vaul-no-drag
       {...attributes}
@@ -654,7 +654,7 @@ function CustomSectionNameInput({
         }}
         maxLength={MAX_CUSTOM_SECTION_NAME_LENGTH}
         aria-label="Section name"
-        className="min-w-0 flex-1 rounded-control bg-transparent px-0.5 text-sm font-medium outline-none focus:ring-1 focus:ring-ring"
+        className="min-w-0 flex-1 rounded-control bg-transparent px-0.5 text-sm font-medium outline-hidden focus:ring-1 focus:ring-ring"
       />
     </span>
   )
@@ -686,7 +686,7 @@ function CustomSectionCreator({ onCreate }: { onCreate: (name: string) => void }
           maxLength={MAX_CUSTOM_SECTION_NAME_LENGTH}
           placeholder="Section name…"
           aria-label="New custom section name"
-          className="min-w-0 flex-1 rounded-control border bg-card px-2.5 py-1.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+          className="min-w-0 flex-1 rounded-control border bg-card px-2.5 py-1.5 text-base outline-hidden placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
         />
         <Button type="button" variant="outline" onClick={submit} disabled={!name.trim()} className="shrink-0">
           <Plus className="mr-1 h-3.5 w-3.5" />
@@ -747,7 +747,7 @@ function AddTrayChip({
         aria-label={`Add ${name}`}
         data-vaul-no-drag
         className={cn(
-          "flex cursor-pointer touch-none items-center gap-1 rounded-control border border-dashed bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-solid hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing active:bg-muted active:text-foreground",
+          "flex cursor-pointer touch-none items-center gap-1 rounded-control border border-dashed bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-solid hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing active:bg-muted active:text-foreground",
           isDragging && "opacity-50"
         )}
         {...attributes}

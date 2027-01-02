@@ -191,7 +191,7 @@ function Field({ label, value, to }: { label: string; value: ReactNode; to?: str
         {to ? (
           <Link
             to={to}
-            className="group inline-flex items-center gap-1 rounded-sm font-medium underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group inline-flex items-center gap-1 rounded-sm font-medium underline-offset-4 hover:text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
             {value}
             <ChevronRight aria-hidden className="size-4 text-muted-foreground group-hover:text-primary" />

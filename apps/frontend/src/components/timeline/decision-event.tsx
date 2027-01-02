@@ -51,9 +51,9 @@ function buttonVariantFor(tone: DecisionOption["tone"]): "default" | "outline" {
 
 const OPEN_BUTTON_CLASS: Record<DecisionOption["tone"], string> = {
   primary: "shadow-[inset_0_1px_0_hsl(0_0%_100%/0.18),0_1px_2px_hsl(var(--foreground)/0.12)]",
-  neutral: "bg-card shadow-sm",
+  neutral: "bg-card shadow-xs",
   destructive:
-    "bg-card text-destructive shadow-sm hover:border-destructive/30 hover:bg-destructive/[0.06] hover:text-destructive",
+    "bg-card text-destructive shadow-xs hover:border-destructive/30 hover:bg-destructive/[0.06] hover:text-destructive",
 }
 
 const OUTCOME_ICON_CLASS: Record<DecisionOption["tone"], string> = {

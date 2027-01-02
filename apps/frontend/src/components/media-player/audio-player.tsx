@@ -304,7 +304,7 @@ export function AudioPlayer({
         surfaceVariants({ kind: "sunken" }),
         "flex w-full max-w-sm flex-col px-1.5 transition-shadow",
         onDownload ? "pb-1.5" : "py-1.5",
-        isHighlighted && "ring-2 ring-primary shadow-sm",
+        isHighlighted && "ring-2 ring-primary shadow-xs",
         className
       )}
       onKeyDown={ref ? undefined : (e) => void handleKey(e.nativeEvent)}

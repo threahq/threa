@@ -73,7 +73,7 @@ export function SearchRefineRow({ initialValue = "", onCommit, onClose, size = "
           placeholder="Keep, drop, or reorder in plain words"
           aria-label="Refinement"
           className={cn(
-            "min-w-0 flex-1 bg-transparent px-2.5 outline-none placeholder:text-muted-foreground/60",
+            "min-w-0 flex-1 bg-transparent px-2.5 outline-hidden placeholder:text-muted-foreground/60",
             FIELD_TEXT[size]
           )}
         />

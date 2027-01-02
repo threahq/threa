@@ -394,7 +394,7 @@ export function EditorToolbar({
           >
             {buttons}
           </div>
-          <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 rounded-r-control bg-gradient-to-l from-popover to-transparent" />
+          <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 rounded-r-control bg-linear-to-l from-popover to-transparent" />
         </div>
       </div>
     </TooltipProvider>

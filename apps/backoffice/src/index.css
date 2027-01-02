@@ -1,6 +1,123 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss/theme";
+@import "tailwindcss/preflight";
+@import "tw-animate-css";
+@config "../tailwind.config.js";
+
+@utility space-y-* {
+  html :where(& > :not(:last-child)) {
+    margin-block-end: 0;
+  }
+  & > :not([hidden]) ~ :not([hidden]) {
+    margin-block: --spacing(--value(number)) 0;
+  }
+}
+
+@custom-variant hover (&:hover);
+
+:root {
+  color-scheme: light;
+
+  --background: 222 8% 99%;
+  --foreground: 222 5% 12%;
+
+  --card: 222 8% 100%;
+  --card-foreground: 222 5% 12%;
+  --popover: 222 8% 100%;
+  --popover-foreground: 222 5% 12%;
+
+  --primary: 222 5% 14%;
+  --primary-foreground: 222 8% 99%;
+
+  --gold: 38 65% 50%;
+  --gold-foreground: 222 8% 99%;
+
+  --secondary: 222 8% 93%;
+  --secondary-foreground: 222 5% 25%;
+
+  --muted: 222 8% 94%;
+  --muted-foreground: 222 5% 38%;
+
+  --accent: 222 8% 95%;
+  --accent-foreground: 222 5% 35%;
+
+  --destructive: 8 70% 55%;
+  --destructive-foreground: 0 0% 100%;
+
+  --border: 222 8% 89%;
+  --input: 222 8% 89%;
+  --control: 222 5% 14%;
+  --control-foreground: 222 8% 99%;
+  --ring: var(--control);
+
+  --radius: 0.5rem;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: 222 5% 6%;
+  --foreground: 222 5% 92%;
+
+  --card: 222 5% 9%;
+  --card-foreground: 222 5% 92%;
+  --popover: 222 5% 9%;
+  --popover-foreground: 222 5% 92%;
+
+  --primary: 227 10% 90%;
+  --primary-foreground: 222 5% 6%;
+
+  --gold: 40 55% 55%;
+  --gold-foreground: 222 5% 6%;
+
+  --secondary: 222 5% 16%;
+  --secondary-foreground: 222 5% 85%;
+
+  --muted: 222 5% 13%;
+  --muted-foreground: 222 5% 64%;
+
+  --accent: 222 5% 16%;
+  --accent-foreground: 222 5% 70%;
+
+  --destructive: 5 65% 48%;
+  --destructive-foreground: 0 0% 100%;
+
+  --border: 222 5% 18%;
+  --input: 222 5% 18%;
+  --control: 227 10% 90%;
+  --control-foreground: 222 5% 6%;
+  --ring: var(--control);
+}
+
+button,
+[role="button"] {
+  cursor: pointer;
+}
+:disabled {
+  cursor: default;
+}
+
+* {
+  @apply border-border;
+}
+body {
+  @apply bg-background text-foreground;
+  @apply font-sans;
+  min-height: 100vh;
+}
+
+@tailwind utilities source(none);
+
+.ink-link {
+  color: hsl(var(--foreground));
+  text-decoration-line: underline;
+  text-decoration-color: hsl(var(--foreground) / 0.4);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.ink-link:hover {
+  text-decoration-color: hsl(var(--foreground));
+}
 
 @font-face {
   font-family: "Switzer";
@@ -29,105 +146,4 @@
   font-weight: 700;
   font-display: swap;
   font-style: normal;
-}
-
-@layer base {
-  :root {
-    color-scheme: light;
-
-    --background: 222 8% 99%;
-    --foreground: 222 5% 12%;
-
-    --card: 222 8% 100%;
-    --card-foreground: 222 5% 12%;
-    --popover: 222 8% 100%;
-    --popover-foreground: 222 5% 12%;
-
-    --primary: 222 5% 14%;
-    --primary-foreground: 222 8% 99%;
-
-    --gold: 38 65% 50%;
-    --gold-foreground: 222 8% 99%;
-
-    --secondary: 222 8% 93%;
-    --secondary-foreground: 222 5% 25%;
-
-    --muted: 222 8% 94%;
-    --muted-foreground: 222 5% 38%;
-
-    --accent: 222 8% 95%;
-    --accent-foreground: 222 5% 35%;
-
-    --destructive: 8 70% 55%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 222 8% 89%;
-    --input: 222 8% 89%;
-    --control: 222 5% 14%;
-    --control-foreground: 222 8% 99%;
-    --ring: var(--control);
-
-    --radius: 0.5rem;
-  }
-
-  .dark {
-    color-scheme: dark;
-
-    --background: 222 5% 6%;
-    --foreground: 222 5% 92%;
-
-    --card: 222 5% 9%;
-    --card-foreground: 222 5% 92%;
-    --popover: 222 5% 9%;
-    --popover-foreground: 222 5% 92%;
-
-    --primary: 227 10% 90%;
-    --primary-foreground: 222 5% 6%;
-
-    --gold: 40 55% 55%;
-    --gold-foreground: 222 5% 6%;
-
-    --secondary: 222 5% 16%;
-    --secondary-foreground: 222 5% 85%;
-
-    --muted: 222 5% 13%;
-    --muted-foreground: 222 5% 64%;
-
-    --accent: 222 5% 16%;
-    --accent-foreground: 222 5% 70%;
-
-    --destructive: 5 65% 48%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 222 5% 18%;
-    --input: 222 5% 18%;
-    --control: 227 10% 90%;
-    --control-foreground: 222 5% 6%;
-    --ring: var(--control);
-  }
-}
-
-@layer utilities {
-  .ink-link {
-    color: hsl(var(--foreground));
-    text-decoration-line: underline;
-    text-decoration-color: hsl(var(--foreground) / 0.4);
-    text-decoration-thickness: 1px;
-    text-underline-offset: 4px;
-  }
-
-  .ink-link:hover {
-    text-decoration-color: hsl(var(--foreground));
-  }
-}
-
-@layer base {
-  * {
-    @apply border-border;
-  }
-  body {
-    @apply bg-background text-foreground;
-    @apply font-sans;
-    min-height: 100vh;
-  }
 }

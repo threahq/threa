@@ -35,7 +35,7 @@ export function MemoEmbedBlock({ memoId, title, summary }: MemoEmbedBlockProps) 
         aria-haspopup="dialog"
         className={cn(
           "group my-1 block w-full rounded-control text-left",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         )}
       >
         {card}

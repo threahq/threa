@@ -8,7 +8,7 @@ export const COMPOSER_FRAME = "rounded-surface bg-muted [--accent:var(--border)]
 const CARD_CLASS = cn(
   COMPOSER_FRAME,
   "flex w-full min-w-0 px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground",
-  "ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+  "ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 )
 
 export const COLLAPSED_COMPOSER_ROW = "flex items-center gap-2 min-h-[30px]"

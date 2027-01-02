@@ -96,7 +96,7 @@ function NudgeIndicator({
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute top-1/2 flex h-[72px] w-[72px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full bg-black/45 text-white backdrop-blur-sm transition-opacity duration-200",
+        "pointer-events-none absolute top-1/2 flex h-[72px] w-[72px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full bg-black/45 text-white backdrop-blur-xs transition-opacity duration-200",
         side < 0 ? "left-[16.667%]" : "left-[83.333%]",
         visible && chain?.direction === side ? "opacity-100" : "opacity-0"
       )}
@@ -123,7 +123,7 @@ function VolumeSlider({ value, onChange }: { value: number; onChange(value: numb
       <SliderThumb
         aria-label="Volume"
         aria-valuetext={`${Math.round(value * 100)}%`}
-        className="block h-3 w-3 rounded-full bg-white shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+        className="block h-3 w-3 rounded-full bg-white shadow-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white/60"
       />
     </SliderRoot>
   )
@@ -192,7 +192,7 @@ export function VideoPoster({ src, alt, loading = false }: { src?: string; alt: 
         {src ? (
           <img src={src} alt={alt} className={cn(frameClass, "select-none")} draggable={false} />
         ) : (
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/10 backdrop-blur-sm">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/10 backdrop-blur-xs">
             <Play className="ml-0.5 h-7 w-7 text-white/60" fill="currentColor" />
           </div>
         )}
@@ -316,7 +316,7 @@ export function VideoPlayer({
       data-media-player=""
       tabIndex={-1}
       className={cn(
-        "absolute inset-0 flex select-none flex-col outline-none",
+        "absolute inset-0 flex select-none flex-col outline-hidden",
         chromeHidden && !playback.paused && !touch && "cursor-none"
       )}
       onClick={handleSurfaceClick}
@@ -356,7 +356,7 @@ export function VideoPlayer({
             type="button"
             data-gallery-chrome=""
             className={cn(
-              "absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-[opacity,background-color] duration-200 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60",
+              "absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-xs transition-[opacity,background-color] duration-200 hover:bg-white/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white/60",
               touch ? "h-20 w-20" : "h-16 w-16",
               centerHidden && "pointer-events-none opacity-0"
             )}

@@ -102,7 +102,7 @@ export function BlockquoteBlock({ children }: BlockquoteBlockProps) {
           {collapsed && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-b from-transparent to-muted/20"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-linear-to-b from-transparent to-muted/20"
             />
           )}
         </div>

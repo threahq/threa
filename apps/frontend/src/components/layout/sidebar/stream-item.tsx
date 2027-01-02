@@ -205,10 +205,7 @@ export function StreamItemAvatar({
   if (badge && avatarUrl) {
     return (
       <div
-        className={cn(
-          tileSize,
-          "flex items-center justify-center flex-shrink-0 relative bg-muted text-muted-foreground"
-        )}
+        className={cn(tileSize, "flex items-center justify-center shrink-0 relative bg-muted text-muted-foreground")}
       >
         {icon}
         <Avatar kind="person" className="absolute -top-1 -left-1 h-3.5 w-3.5 border border-border">
@@ -237,7 +234,7 @@ export function StreamItemAvatar({
     <div
       className={cn(
         tileSize,
-        "flex items-center justify-center flex-shrink-0 relative",
+        "flex items-center justify-center shrink-0 relative",
         badge ? "bg-muted text-muted-foreground" : className
       )}
     >
@@ -320,7 +317,7 @@ export function StreamItemPreview({
             : `${getActorName(preview.authorId, preview.authorType)}: ${truncateContent(preview.content, 50, toEmoji)}`}
         </EmojiText>
       </span>
-      <RelativeTime date={preview.createdAt} className="flex-shrink-0" />
+      <RelativeTime date={preview.createdAt} className="shrink-0" />
     </div>
   )
 }

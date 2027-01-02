@@ -128,9 +128,9 @@ function ImageAttachment({
         className={cn(
           surfaceVariants({ kind: "media" }),
           "group/image relative overflow-hidden transition-all cursor-pointer",
-          "hover:outline-foreground/20 hover:shadow-sm",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-          isHighlighted && "ring-2 ring-primary shadow-sm",
+          "hover:outline-foreground/20 hover:shadow-xs",
+          "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
+          isHighlighted && "ring-2 ring-primary shadow-xs",
           longPress.isPressed && "opacity-70 transition-opacity duration-100"
         )}
       >
@@ -176,9 +176,9 @@ function VideoThumbnailContent({
   }
   if (isLoading || error) {
     return (
-      <div className="flex h-32 w-48 items-center justify-center bg-gradient-to-br from-muted/60 to-muted">
+      <div className="flex h-32 w-48 items-center justify-center bg-linear-to-br from-muted/60 to-muted">
         {error ? (
-          <div className="h-10 w-10 rounded-full bg-foreground/10 backdrop-blur-sm flex items-center justify-center">
+          <div className="h-10 w-10 rounded-full bg-foreground/10 backdrop-blur-xs flex items-center justify-center">
             <Play className="h-5 w-5 text-muted-foreground ml-0.5" fill="currentColor" />
           </div>
         ) : (
@@ -256,10 +256,10 @@ function VideoAttachment({
       className={cn(
         surfaceVariants({ kind: "media" }),
         "group/video relative overflow-hidden transition-all",
-        !isProcessing && "cursor-pointer hover:outline-foreground/20 hover:shadow-sm",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        !isProcessing && "cursor-pointer hover:outline-foreground/20 hover:shadow-xs",
+        "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
         isProcessing && "cursor-wait",
-        isHighlighted && "ring-2 ring-primary shadow-sm"
+        isHighlighted && "ring-2 ring-primary shadow-xs"
       )}
     >
       <VideoThumbnailContent
@@ -288,7 +288,7 @@ function OpenableFileChip({
   return (
     <Button
       variant="outline"
-      className={cn("gap-2 text-xs", isHighlighted && "ring-2 ring-primary shadow-sm")}
+      className={cn("gap-2 text-xs", isHighlighted && "ring-2 ring-primary shadow-xs")}
       onClick={() => onOpen(attachment.id)}
     >
       <Icon className="h-3.5 w-3.5" />
@@ -409,7 +409,7 @@ function FileAttachment({ attachment, workspaceId, isHighlighted }: AttachmentIt
   return (
     <Button
       variant="outline"
-      className={cn("gap-2 text-xs", isHighlighted && "ring-2 ring-primary shadow-sm")}
+      className={cn("gap-2 text-xs", isHighlighted && "ring-2 ring-primary shadow-xs")}
       onClick={handleDownload}
       disabled={isDownloading}
     >

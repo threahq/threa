@@ -172,7 +172,7 @@ export function SearchableSelect<T>({
         {triggerButton}
       </PopoverTrigger>
       <PopoverContent
-        className={cn("w-[--radix-popover-trigger-width] max-w-[calc(100vw-1rem)] p-0", contentClassName)}
+        className={cn("w-(--radix-popover-trigger-width) max-w-[calc(100vw-1rem)] p-0", contentClassName)}
         align={align}
         onWheel={(e) => e.stopPropagation()}
         onCloseAutoFocus={onCloseAutoFocus}

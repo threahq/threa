@@ -132,7 +132,7 @@ function PresetChips({ scopes, onChange, disabled }: PickerProps) {
         <UnstyledRadioGroupItem
           key={id}
           value={id}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-control border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_hsl(var(--primary))] motion-reduce:transition-none sm:min-h-8 [@media(pointer:coarse)]:min-h-11 [&[data-state=checked]>svg]:text-primary"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-control border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_hsl(var(--primary))] motion-reduce:transition-none sm:min-h-8 [@media(pointer:coarse)]:min-h-11 [&[data-state=checked]>svg]:text-primary"
         >
           <Icon aria-hidden className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" />
           {label}
@@ -187,7 +187,7 @@ function AreaRow({ area, scopes, onChange, disabled }: PickerProps & { area: Sco
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
           onClick={() => setOpen((value) => !value)}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span
             className={cn(

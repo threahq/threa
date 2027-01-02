@@ -129,7 +129,7 @@ export function ScheduledItem({ scheduled, workspaceId, onEdit, onCancel, onSend
           <button
             type="button"
             onClick={handleTap}
-            className="min-w-0 flex-1 text-left focus:outline-none disabled:cursor-default"
+            className="min-w-0 flex-1 text-left focus:outline-hidden disabled:cursor-default"
             disabled={isCancelled || (!isPending && !isFailed)}
           >
             {Content}

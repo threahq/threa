@@ -41,7 +41,7 @@ export function BackofficeShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:hidden">
+        <div className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur-sm supports-[backdrop-filter]:bg-background/80 md:hidden">
           <header className="flex items-center justify-between px-4 pb-1 pt-2">
             <Brand logoSize={22} />
             <MobileUserMenu email={user?.email} name={user?.name} onSignOut={logout} />
@@ -72,7 +72,7 @@ function Brand({ logoSize }: { logoSize: number }) {
   return (
     <Link
       to="/"
-      className="flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ThreaLogo size={logoSize} />
       <span className="text-base font-semibold tracking-tight text-foreground">Threa</span>
@@ -83,7 +83,7 @@ function Brand({ logoSize }: { logoSize: number }) {
 
 function railNavLinkClass(isActive: boolean): string {
   return cn(
-    "flex min-h-9 items-center gap-2.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+    "flex min-h-9 items-center gap-2.5 rounded-md px-2.5 text-sm outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     isActive
       ? "bg-accent font-medium text-accent-foreground"
       : "text-foreground/80 hover:bg-muted hover:text-foreground [&>svg]:text-muted-foreground"
@@ -92,7 +92,7 @@ function railNavLinkClass(isActive: boolean): string {
 
 function mobileNavLinkClass(isActive: boolean): string {
   return cn(
-    "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+    "flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs outline-hidden transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     isActive ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground active:bg-muted"
   )
 }

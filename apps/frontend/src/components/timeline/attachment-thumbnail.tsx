@@ -259,7 +259,7 @@ export function InlineAttachmentImage({
   const boxClass = cn(
     surfaceVariants({ kind: "media" }),
     "relative inline-block align-top overflow-hidden my-1",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
   )
 
   if (load.error) {
@@ -286,7 +286,7 @@ export function InlineAttachmentImage({
         style={tileStyle}
         className={cn(
           boxClass,
-          "cursor-pointer transition-all hover:outline-foreground/20 hover:shadow-sm",
+          "cursor-pointer transition-all hover:outline-foreground/20 hover:shadow-xs",
           longPress.isPressed && "opacity-70 transition-opacity duration-100"
         )}
       >

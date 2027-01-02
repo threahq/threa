@@ -392,7 +392,7 @@ export function ConversationStrip({
         if (dragRef.current === null) setProbe(null)
       }}
       className={cn(
-        "relative w-10 shrink-0 cursor-pointer touch-none select-none self-stretch border-r border-border/40 py-2 pl-1.5 pr-1 outline-none",
+        "relative w-10 shrink-0 cursor-pointer touch-none select-none self-stretch border-r border-border/40 py-2 pl-1.5 pr-1 outline-hidden",
         "min-h-[min(20rem,45dvh)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:w-12"
       )}
     >

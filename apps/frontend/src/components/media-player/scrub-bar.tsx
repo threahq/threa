@@ -148,7 +148,7 @@ export function ScrubBar({ src, aspect, buffered, touch, storyboard, ...options 
           {...scrub.thumbProps}
           className={cn(
             "block h-3.5 w-3.5 rounded-full bg-white shadow-md transition-transform duration-150",
-            "focus-visible:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60",
+            "focus-visible:scale-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white/60",
             touch || scrubbing ? "scale-100" : "scale-0 group-hover/scrub:scale-100"
           )}
         />

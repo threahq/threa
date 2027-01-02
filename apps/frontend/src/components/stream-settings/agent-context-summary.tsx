@@ -174,7 +174,7 @@ function AgentContextDetailRow({
         aria-controls={open ? regionId : undefined}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "flex min-h-11 w-full items-center gap-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
+          "flex min-h-11 w-full items-center gap-3 text-left transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
           variant === "section" ? "-mx-2 w-[calc(100%+1rem)] rounded-control px-2 py-3" : "rounded-control px-2 py-1.5"
         )}
       >

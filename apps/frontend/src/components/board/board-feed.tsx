@@ -750,7 +750,7 @@ export function BoardFeed({
             data-board-scroll-viewport
             data-pane-landing
             tabIndex={-1}
-            className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overflow-x-hidden overscroll-y-contain outline-none"
+            className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overflow-x-hidden overscroll-y-contain outline-hidden"
             style={{ overflowAnchor: "none", opacity: pendingLanding ? 0 : undefined }}
           >
             <Content

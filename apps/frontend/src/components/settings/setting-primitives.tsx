@@ -240,7 +240,7 @@ export function SettingValue({
       onClick={() => setWhole((shown) => !shown)}
       className={cn(
         frame,
-        "rounded-inline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+        "rounded-inline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
       )}
     >
       {content}
@@ -345,7 +345,7 @@ export function SettingsSection({
           id={headingId}
           tabIndex={-1}
           className={cn(
-            "flex min-h-6 items-center rounded-inline outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "flex min-h-6 items-center rounded-inline outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
             SETTING_SECTION_HEADING_TEXT
           )}
         >
@@ -503,7 +503,7 @@ export const landingTargetProps = {
 } as const
 
 export const LANDING_TARGET_CLASS =
-  "relative isolate scroll-mt-6 outline-none before:pointer-events-none before:absolute before:inset-y-0 before:-inset-x-3 before:-z-10 before:rounded-surface before:transition-colors before:duration-700 data-[highlighted=true]:before:bg-primary/10 data-[landed=true]:before:ring-2 data-[landed=true]:before:ring-inset data-[landed=true]:before:ring-ring motion-reduce:before:transition-none"
+  "relative isolate scroll-mt-6 outline-hidden before:pointer-events-none before:absolute before:inset-y-0 before:-inset-x-3 before:-z-10 before:rounded-surface before:transition-colors before:duration-700 data-[highlighted=true]:before:bg-primary/10 data-[landed=true]:before:ring-2 data-[landed=true]:before:ring-inset data-[landed=true]:before:ring-ring motion-reduce:before:transition-none"
 
 interface SettingRowLayoutProps {
   control?: ReactNode
@@ -709,7 +709,7 @@ export function SettingLinkRow(props: SettingLinkRowProps) {
       to={href}
       className={cn(
         layout,
-        "transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
+        "transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
       )}
     >
       {body}
@@ -765,7 +765,7 @@ export function SegmentedControl<T extends string>({
         <UnstyledRadioGroupItem
           key={option.value}
           value={option.value}
-          className="min-h-11 flex-1 basis-auto whitespace-nowrap rounded-control border border-transparent px-2 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-foreground/40 data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-sm motion-reduce:transition-none sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11"
+          className="min-h-11 flex-1 basis-auto whitespace-nowrap rounded-control border border-transparent px-2 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-foreground/40 data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-xs motion-reduce:transition-none sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11"
         >
           {option.label}
         </UnstyledRadioGroupItem>
@@ -1261,7 +1261,7 @@ export const SettingsDisclosureTrigger = forwardRef<
     <CollapsibleTrigger
       ref={ref}
       aria-disabled={inactive ? true : undefined}
-      className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-control px-2 py-3 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent motion-reduce:transition-none"
+      className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-control px-2 py-3 text-left transition-colors hover:bg-row-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent motion-reduce:transition-none"
     >
       <SettingValueRowBody
         text={

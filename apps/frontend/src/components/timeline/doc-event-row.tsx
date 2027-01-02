@@ -8,7 +8,7 @@ import { indexStreams, useWorkspaceStreamsSelect, type CachedStream } from "@/st
 const ROW_CLASS =
   "group flex min-h-11 w-full items-center gap-2 px-timeline-gutter py-1.5 text-xs text-muted-foreground sm:min-h-0"
 const LINK_CLASS =
-  "transition-colors hover:bg-primary/[0.04] focus-visible:bg-primary/[0.04] focus-visible:outline-none"
+  "transition-colors hover:bg-primary/[0.04] focus-visible:bg-primary/[0.04] focus-visible:outline-hidden"
 
 export function useDocRowReadable(workspaceId: string, hostStreamId: string, docName: string | null): boolean {
   const selectHost = useCallback((rows: CachedStream[]) => indexStreams(rows).get(hostStreamId) ?? null, [hostStreamId])

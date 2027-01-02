@@ -189,7 +189,7 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
           e.stopPropagation()
           onToggle()
         }}
-        className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-control border bg-background px-2 py-1 text-[11px] font-medium shadow-sm hover:bg-muted"
+        className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-control border bg-background px-2 py-1 text-[11px] font-medium shadow-xs hover:bg-muted"
       >
         {switchLabel}
       </button>
