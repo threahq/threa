@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { instantSchema } from "./instant"
 
 const INGEST_SOURCE = /^[a-z][a-z0-9_-]{0,31}$/
 
@@ -24,10 +25,7 @@ const text = z
   .refine((value) => !LONE_SURROGATE.test(value), "Must not contain a lone surrogate")
 const externalId = text.min(1)
 const MIN_TIMESTAMP_MS = Date.parse("0001-01-01T00:00:00Z")
-const timestamp = z
-  .string()
-  .datetime()
-  .refine((value) => Date.parse(value) >= MIN_TIMESTAMP_MS, "Must be in year 1 or later")
+const timestamp = instantSchema().refine((value) => Date.parse(value) >= MIN_TIMESTAMP_MS, "Must be in year 1 or later")
 
 export const ingestOpSchema = z.discriminatedUnion("op", [
   z.object({

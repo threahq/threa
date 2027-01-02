@@ -2,6 +2,7 @@ import { z } from "zod"
 import { isValidIanaTimezone } from "@threahq/backend-common"
 import { DOC_PUBLIC_MARKDOWN_MAX_CHARS, DOC_REASON_MAX_CHARS } from "../docs"
 import {
+  instantSchema,
   DECISION_BODY_MAX_CHARS,
   DECISION_EXTERNAL_REF_MAX_CHARS,
   DECISION_MAX_EXPIRES_IN_MS,
@@ -54,8 +55,8 @@ export const publicSearchSchema = z.object({
   streams: z.array(z.string()).optional(),
   from: z.string().optional(),
   type: z.array(z.enum(STREAM_TYPES)).optional(),
-  before: z.string().datetime().optional(),
-  after: z.string().datetime().optional(),
+  before: instantSchema().optional(),
+  after: instantSchema().optional(),
   limit: z.coerce.number().int().min(1).max(PUBLIC_SEARCH_MAX_LIMIT).optional().default(20),
 })
 
@@ -148,7 +149,7 @@ export const createInvitationLinkSchema = z
     role: z.literal(WORKSPACE_ROLE_SLUGS.MEMBER),
     note: z.string().trim().max(200).optional(),
     maxUses: invitationMaxUsesSchema,
-    expiresAt: z.string().datetime().nullable().optional(),
+    expiresAt: instantSchema().nullable().optional(),
   })
   .strict()
   .refine((value) => isFutureOrUnset(value.expiresAt), { message: "expiresAt must be in the future" })
@@ -156,7 +157,7 @@ export const createInvitationLinkSchema = z
 export const updateInvitationLinkSchema = z
   .object({
     maxUses: invitationMaxUsesSchema,
-    expiresAt: z.string().datetime().nullable().optional(),
+    expiresAt: instantSchema().nullable().optional(),
   })
   .strict()
   .refine((value) => value.maxUses !== undefined || value.expiresAt !== undefined, {
@@ -636,7 +637,7 @@ export const listMyBotsSchema = z.object({
 
 export const listDelegationsQuerySchema = z.object({
   status: z.literal("open").optional().default("open"),
-  since: z.string().datetime().optional(),
+  since: instantSchema().optional(),
 })
 
 export const claimDelegationSchema = z.object({
@@ -718,8 +719,8 @@ export const listAuditEventsSchema = z.object({
   actorId: z.string().min(1).optional(),
   onBehalfOfUserId: z.string().min(1).optional(),
   operation: z.string().min(1).optional(),
-  from: z.string().datetime({ offset: true }).optional(),
-  to: z.string().datetime({ offset: true }).optional(),
+  from: instantSchema({ offset: true }).optional(),
+  to: instantSchema({ offset: true }).optional(),
   after: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),
 })

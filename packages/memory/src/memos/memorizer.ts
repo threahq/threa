@@ -1,6 +1,5 @@
-import { z } from "zod"
 import type { AI, ConfigResolver } from "@threahq/agent-runtime"
-import { KnowledgeTypes, type KnowledgeType } from "@threahq/types"
+import { instantSchema, KnowledgeTypes, type KnowledgeType } from "@threahq/types"
 import type { RecordMessage as Message } from "@threahq/record"
 import { MEMORY_COMPONENT_PATHS as COMPONENT_PATHS } from "../config-paths"
 import { MessageFormatter } from "../message-formatter"
@@ -39,7 +38,7 @@ function fillPrompt(template: string, values: Record<string, string>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (placeholder, key: string) => values[key] ?? placeholder)
 }
 
-const dueAtSchema = z.iso.datetime({ offset: true })
+const dueAtSchema = instantSchema({ offset: true })
 
 function parseDueAt(value: string | null | undefined): Date | null {
   if (!value || !dueAtSchema.safeParse(value).success) return null

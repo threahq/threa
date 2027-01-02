@@ -1612,3 +1612,4 @@ export {
 } from "./ingest"
 
 export { formatTime, formatDate, getDateKey } from "./temporal-format"
+export { instantSchema } from "./instant"

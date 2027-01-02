@@ -1,5 +1,6 @@
 import { z } from "zod"
 import {
+  instantSchema,
   AUTHOR_TYPES,
   AUTHORED_BY_KINDS,
   KNOWLEDGE_TYPES,
@@ -29,8 +30,8 @@ export const searchMemosSchema = z.object({
   knowledgeType: z.array(z.enum(KNOWLEDGE_TYPES)).optional(),
   tags: z.array(z.string()).optional(),
   scope: z.enum(MEMO_SCOPES).optional(),
-  before: z.string().datetime().optional(),
-  after: z.string().datetime().optional(),
+  before: instantSchema().optional(),
+  after: instantSchema().optional(),
   ownerUserId: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(MEMO_SEARCH_MAX_LIMIT).optional().default(20),
 })
@@ -207,8 +208,8 @@ export const searchQuerySchema = z.object({
   in: z.array(z.string()).optional(),
   type: z.array(z.enum(STREAM_TYPES)).optional(),
   status: z.array(z.enum(ARCHIVE_STATUSES)).optional(),
-  before: z.string().datetime().optional(),
-  after: z.string().datetime().optional(),
+  before: instantSchema().optional(),
+  after: instantSchema().optional(),
   exact: z.boolean().optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   deep: z.boolean().optional(),

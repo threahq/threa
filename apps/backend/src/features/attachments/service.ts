@@ -75,7 +75,7 @@ export function buildUploadParams(file: UploadedFileFacts, e2e: boolean): Create
 }
 
 export const e2eUploadFlagSchema = z
-  .object({ e2e: z.unknown() })
+  .object({ e2e: z.unknown().optional() })
   .catch({ e2e: undefined })
   .transform((body) => body.e2e === "true" || body.e2e === true)
 
@@ -106,8 +106,7 @@ export type CompleteReservedUploadResult =
   | { status: "conflict"; reason: string }
 
 export type CompleteMultipartUploadResult =
-  | CompleteReservedUploadResult
-  | { status: "parts_missing"; missingPartNumbers: number[] }
+  CompleteReservedUploadResult | { status: "parts_missing"; missingPartNumbers: number[] }
 
 export type SignUploadPartsResult =
   | {
@@ -119,8 +118,7 @@ export type SignUploadPartsResult =
   | { status: "invalid_part_numbers"; invalidPartNumbers: number[] }
 
 export type ClaimReservedUploadResult =
-  | { status: "claimed"; attachment: Attachment; upload: AttachmentUpload }
-  | ClaimRefusal
+  { status: "claimed"; attachment: Attachment; upload: AttachmentUpload } | ClaimRefusal
 
 export type ClaimRefusal =
   | { status: "reservation_not_found" }
