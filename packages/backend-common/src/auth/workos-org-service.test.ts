@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import { NotFoundException } from "@workos-inc/node"
 import { WorkosOrgServiceImpl } from "./workos-org-service"
 
@@ -65,6 +65,60 @@ describe("WorkosOrgServiceImpl.ensureOrganizationMembership", () => {
     expect({ admin: admin.roleUpdates, member: member.roleUpdates }).toEqual({
       admin: [],
       member: [{ membershipId: "om_1", roleSlug: "admin" }],
+    })
+  })
+})
+
+describe("WorkosOrgServiceImpl.listMirrorEvents", () => {
+  test("should keep the time WorkOS last changed the membership", async () => {
+    const membership = {
+      object: "organization_membership",
+      id: "om_1",
+      user_id: "user_1",
+      organization_id: "org_1",
+      organization_name: "Acme",
+      status: "active",
+      role: { slug: "admin" },
+      custom_attributes: {},
+      created_at: "2026-10-01T09:00:00.000Z",
+      updated_at: "2026-10-01T10:00:00.123Z",
+    }
+    const event = {
+      object: "event",
+      id: "event_1",
+      event: "organization_membership.updated",
+      created_at: "2026-10-01T10:00:01.000Z",
+      data: membership,
+    }
+    const respond = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ object: "list", data: [event], list_metadata: { before: null, after: null } })
+    )
+    const service = new WorkosOrgServiceImpl({
+      apiKey: "sk_test",
+      clientId: "client_test",
+      redirectUri: "https://app.test/callback",
+      cookiePassword: "x".repeat(32),
+    })
+
+    const page = await service.listMirrorEvents({}).finally(() => respond.mockRestore())
+
+    expect(page).toEqual({
+      data: [
+        {
+          id: "event_1",
+          type: "organization_membership.updated",
+          createdAt: new Date("2026-10-01T10:00:01.000Z"),
+          membership: {
+            id: "om_1",
+            organizationId: "org_1",
+            userId: "user_1",
+            status: "active",
+            roleSlugs: ["admin"],
+            updatedAt: new Date("2026-10-01T10:00:00.123Z"),
+          },
+        },
+      ],
+      after: null,
     })
   })
 })

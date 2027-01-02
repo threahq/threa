@@ -1,6 +1,7 @@
-import { WorkOS } from "@workos-inc/node"
+import type { WorkOS } from "@workos-inc/node"
 import { logger } from "../logger"
-import { WORKOS_REQUEST_TIMEOUT_MS, type WorkosConfig } from "./types"
+import type { WorkosConfig } from "./types"
+import { createWorkosClient } from "./workos-client"
 
 export interface ValidatedApiKey {
   id: string
@@ -17,12 +18,12 @@ export class WorkosApiKeyService implements ApiKeyService {
   private workos: WorkOS
 
   constructor(config: WorkosConfig) {
-    this.workos = new WorkOS(config.apiKey, { clientId: config.clientId, timeout: WORKOS_REQUEST_TIMEOUT_MS })
+    this.workos = createWorkosClient(config)
   }
 
   async validateApiKey(value: string): Promise<ValidatedApiKey | null> {
     try {
-      const { apiKey } = await this.workos.apiKeys.validateApiKey({ value })
+      const { apiKey } = await this.workos.apiKeys.createValidation({ value })
       if (!apiKey) return null
 
       return {

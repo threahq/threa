@@ -34,7 +34,7 @@ export const AUTH_LOG_EVENT_TYPES = [
   "email_verification.created",
   "api_key.created",
   "api_key.revoked",
-] as const satisfies readonly (WorkosEventName | "api_key.revoked")[]
+] as const satisfies readonly WorkosEventName[]
 
 export const AUTH_LOG_OUTCOMES = ["success", "denied"] as const
 export type AuthLogOutcome = (typeof AUTH_LOG_OUTCOMES)[number]
