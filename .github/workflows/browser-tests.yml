@@ -82,13 +82,7 @@ jobs:
 
       - name: Start PostgreSQL
         run: |
-          for attempt in 1 2 3 4 5; do
-            if docker pull pgvector/pgvector:pg17; then
-              break
-            fi
-            echo "docker pull pgvector failed (attempt $attempt/5) — retrying in $((attempt * 5))s"
-            sleep $((attempt * 5))
-          done
+          .github/scripts/docker-pull-with-retry.sh pgvector/pgvector:pg17
           docker run -d --name postgres -p 5454:5432 \
             -e POSTGRES_USER=threa \
             -e POSTGRES_PASSWORD=threa \
@@ -107,13 +101,7 @@ jobs:
 
       - name: Start MinIO
         run: |
-          for attempt in 1 2 3 4 5; do
-            if docker pull chrislusf/seaweedfs:4.47; then
-              break
-            fi
-            echo "docker pull minio failed (attempt $attempt/5) — retrying in $((attempt * 5))s"
-            sleep $((attempt * 5))
-          done
+          .github/scripts/docker-pull-with-retry.sh chrislusf/seaweedfs:4.47
           docker run -d --name minio \
             -p 9000:9000 \
             -e AWS_ACCESS_KEY_ID=minioadmin \

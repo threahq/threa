@@ -52,16 +52,16 @@ jobs:
 
       - name: Start Postgres and MinIO
         run: |
-          docker run -d --name postgres -p 5454:5432 \
+          .github/scripts/docker-pull-with-retry.sh pgvector/pgvector:pg17 > /tmp/postgres.log 2>&1 && docker run -d --name postgres -p 5454:5432 \
             -e POSTGRES_USER=threa -e POSTGRES_PASSWORD=threa -e POSTGRES_DB=threa \
             --tmpfs /var/lib/postgresql/data \
             pgvector/pgvector:pg17 \
             postgres -c max_connections=400 -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
-            > /tmp/postgres.log 2>&1 &
-          docker run -d --name minio -p 9000:9000 \
+            >> /tmp/postgres.log 2>&1 &
+          .github/scripts/docker-pull-with-retry.sh chrislusf/seaweedfs:4.47 > /tmp/minio.log 2>&1 && docker run -d --name minio -p 9000:9000 \
             -e AWS_ACCESS_KEY_ID=minioadmin -e AWS_SECRET_ACCESS_KEY=minioadmin \
             chrislusf/seaweedfs:4.47 mini -dir=/data -s3.port=9000 -bucket=threa-test-uploads \
-            > /tmp/minio.log 2>&1 &
+            >> /tmp/minio.log 2>&1 &
 
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
