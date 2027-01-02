@@ -360,7 +360,7 @@ function EmojiGridContent({
                 setSearch(e.target.value)
                 setSelectedIndex(0)
               }}
-              className="w-full rounded-control bg-muted/60 pl-9 pr-4 py-2 text-sm outline-none placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-ring"
+              className="w-full rounded-control bg-muted/60 pl-9 pr-4 py-2 text-sm outline-hidden placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-ring"
             />
           </div>
         </div>
@@ -393,7 +393,7 @@ function EmojiGridContent({
             setSelectedIndex(0)
           }}
           onKeyDown={handleKeyDown}
-          className="w-full rounded-control border bg-transparent px-2.5 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          className="w-full rounded-control border bg-transparent px-2.5 py-1.5 text-sm outline-hidden placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
         />
       </div>
 
@@ -492,7 +492,7 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
     <Button
       variant="outline"
       size="icon-xs"
-      className={cn("shadow-sm hover:border-primary/30 text-muted-foreground shrink-0", triggerClassName)}
+      className={cn("shadow-xs hover:border-primary/30 text-muted-foreground shrink-0", triggerClassName)}
       aria-label="Add reaction"
     >
       <SmilePlus className="h-3.5 w-3.5" />

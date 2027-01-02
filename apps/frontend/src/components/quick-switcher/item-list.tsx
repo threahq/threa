@@ -266,7 +266,7 @@ function ItemRow({
   )
 
   const className = cn(
-    "group reveal-host relative flex select-none items-stretch rounded-control text-sm outline-none transition-colors",
+    "group reveal-host relative flex select-none items-stretch rounded-control text-sm outline-hidden transition-colors",
     selectionEnabled ? "cursor-pointer" : "cursor-default",
     isChecked && "bg-primary/[0.07] ring-1 ring-primary/45 ring-inset",
     !isChecked && selectionEnabled && "hover:bg-muted focus:bg-muted",

@@ -497,7 +497,7 @@ function PresetRow({ preset, timezone, prefTimezone, workSchedule, onPreset }: P
       <button
         type="button"
         onClick={() => onPreset(preset)}
-        className="flex flex-1 items-center justify-between gap-2 rounded-control rounded-r-none px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus:outline-none"
+        className="flex flex-1 items-center justify-between gap-2 rounded-control rounded-r-none px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus:outline-hidden"
       >
         <span>{preset.label}</span>
         <span className="text-xs text-muted-foreground">{localLabel}</span>
@@ -507,7 +507,7 @@ function PresetRow({ preset, timezone, prefTimezone, workSchedule, onPreset }: P
           <button
             type="button"
             aria-label={`Other timezones for ${preset.label}`}
-            className="flex items-center justify-center rounded-control rounded-l-none border-l border-border/50 px-2 hover:bg-accent focus-visible:bg-accent focus:outline-none"
+            className="flex items-center justify-center rounded-control rounded-l-none border-l border-border/50 px-2 hover:bg-accent focus-visible:bg-accent focus:outline-hidden"
           >
             <ChevronDown className="h-4 w-4 text-muted-foreground" />
           </button>
@@ -572,7 +572,7 @@ function ScheduledRow({ scheduled, now, timezone, onEdit, onSendNow, onCancel, o
         <button
           type="button"
           onClick={() => onEdit(scheduled)}
-          className="min-w-0 flex-1 text-left focus:outline-none"
+          className="min-w-0 flex-1 text-left focus:outline-hidden"
           title="Edit scheduled message"
         >
           <p className="text-sm line-clamp-2 break-words">

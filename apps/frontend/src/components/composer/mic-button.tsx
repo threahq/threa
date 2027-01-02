@@ -233,7 +233,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
               setShowOriginal(!showOriginal)
             }}
             className={cn(
-              "pointer-events-auto inline-flex items-center gap-1 rounded-control border px-2 py-0.5 text-[10px] font-medium leading-none shadow-sm transition-colors",
+              "pointer-events-auto inline-flex items-center gap-1 rounded-control border px-2 py-0.5 text-[10px] font-medium leading-none shadow-xs transition-colors",
               showOriginal
                 ? "border-border bg-background text-muted-foreground hover:bg-muted"
                 : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"

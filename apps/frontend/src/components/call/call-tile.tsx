@@ -94,7 +94,7 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
           </Avatar>
         </div>
       )}
-      <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/60 to-transparent px-2 py-1">
+      <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-linear-to-t from-black/60 to-transparent px-2 py-1">
         {muted && <MicOff className="h-3 w-3 text-white" aria-label="Muted" />}
         <span className="truncate text-xs font-medium text-white">
           {name}

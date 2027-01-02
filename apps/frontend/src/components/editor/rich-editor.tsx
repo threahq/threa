@@ -660,7 +660,10 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         "aria-multiline": "true",
         ...(ariaDescribedBy ? { "aria-describedby": ariaDescribedBy } : {}),
         ...(ariaErrorMessage ? { "aria-invalid": "true", "aria-errormessage": ariaErrorMessage } : {}),
-        class: cn("min-h-[40px] max-h-[200px] overflow-y-auto w-full py-2 outline-none text-sm", EDITOR_CONTENT_CLASS),
+        class: cn(
+          "min-h-[40px] max-h-[200px] overflow-y-auto w-full py-2 outline-hidden text-sm",
+          EDITOR_CONTENT_CLASS
+        ),
       },
       clipboardTextSerializer: serializeClipboardSlice,
       handlePaste: (view, event) => {

@@ -42,7 +42,7 @@ export function AgentRunningChip({
     ? `${target.personaName} is working — open agent trace`
     : `${summary.length} agents working — open agent trace`
 
-  const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+  const focusRing = "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 
   if (compact) {
     return (

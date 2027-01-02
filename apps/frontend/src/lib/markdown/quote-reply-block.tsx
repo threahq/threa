@@ -123,7 +123,7 @@ export function QuoteReplyBlock({
         <div
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-b from-transparent",
+            "pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-linear-to-b from-transparent",
             isRail ? "to-background" : "to-muted/30"
           )}
         />

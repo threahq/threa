@@ -147,7 +147,7 @@ export function LabelPicker({ workspaceId, resourceType, resourceId, open, onOpe
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search labels…"
                 aria-label="Search labels"
-                className="w-full bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+                className="w-full bg-transparent text-base outline-hidden placeholder:text-muted-foreground sm:text-sm"
               />
             </div>
             <FadeScroll className="max-h-[min(60vh,360px)] min-h-0 flex-1 overscroll-contain p-2">

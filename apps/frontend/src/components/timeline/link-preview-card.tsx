@@ -329,7 +329,7 @@ function PreviewCardHeader({
           aria-expanded={false}
           aria-controls={bodyId}
           title={presentation.title}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
           <PreviewFavicon key={faviconUrl} src={faviconUrl} fallback={icon} />
@@ -346,7 +346,7 @@ function PreviewCardHeader({
               aria-label={`Collapse preview: ${presentation.title}`}
               aria-expanded
               aria-controls={bodyId}
-              className="flex shrink-0 items-center hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex shrink-0 items-center hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ChevronDown className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -358,7 +358,7 @@ function PreviewCardHeader({
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-0.5 block text-sm font-semibold leading-snug text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="mt-0.5 block text-sm font-semibold leading-snug text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="line-clamp-2">
               <EmojiText>{presentation.title}</EmojiText>
@@ -480,9 +480,9 @@ function VideoPreviewContent({ video, workspaceId }: { video: VideoPreview; work
                 className="absolute inset-0 h-full w-full object-cover"
               />
             ) : (
-              <div className="absolute inset-0 bg-gradient-to-br from-muted to-muted/40" />
+              <div className="absolute inset-0 bg-linear-to-br from-muted to-muted/40" />
             )}
-            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition-transform group-hover/play:scale-110">
+            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-xs transition-transform group-hover/play:scale-110">
               <Play className="h-7 w-7 translate-x-0.5" fill="currentColor" />
             </span>
           </button>
@@ -494,7 +494,7 @@ function VideoPreviewContent({ video, workspaceId }: { video: VideoPreview; work
             setGalleryOpen(true)
           }}
           title="Open in gallery"
-          className="absolute left-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white shadow-md backdrop-blur-sm transition-colors hover:bg-black/75"
+          className="absolute left-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white shadow-md backdrop-blur-xs transition-colors hover:bg-black/75"
           aria-label="Open video in fullscreen gallery"
         >
           <Maximize2 className="h-4 w-4" />

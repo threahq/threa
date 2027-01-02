@@ -41,11 +41,11 @@ export function PanelResizeHandle({
       style={style}
       inert={inert}
       className={cn(
-        "relative flex flex-shrink-0 items-center justify-center bg-border",
+        "relative flex shrink-0 items-center justify-center bg-border",
         axis === "x"
           ? "resize-handle-touch-target w-px touch-pan-y cursor-col-resize after:absolute after:left-1/2 after:-translate-x-1/2"
           : "resize-handle-touch-target-y h-px touch-pan-x cursor-row-resize after:absolute after:top-1/2 after:-translate-y-1/2",
-        "focus-visible:bg-primary/30 focus-visible:outline-none",
+        "focus-visible:bg-primary/30 focus-visible:outline-hidden",
         !isResizing && "transition-colors duration-150",
         isResizing && "bg-primary/30",
         className

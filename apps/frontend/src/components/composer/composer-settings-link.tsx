@@ -45,7 +45,7 @@ export const ComposerSendHint = memo(function ComposerSendHint({ hint }: { hint:
           className={cn(
             HINT_CLASS,
             COARSE_TARGET,
-            "rounded-inline underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            "rounded-inline underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           )}
         >
           {hint}

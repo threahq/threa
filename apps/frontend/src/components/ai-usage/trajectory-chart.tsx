@@ -27,7 +27,7 @@ function ChartLegendItem({
     <button
       type="button"
       className={cn(
-        "group inline-flex items-center gap-1.5 rounded-inline text-[11px] text-muted-foreground transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group inline-flex items-center gap-1.5 rounded-inline text-[11px] text-muted-foreground transition-opacity focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
         !active && "opacity-40"
       )}
       onMouseEnter={() => onFocus(id)}

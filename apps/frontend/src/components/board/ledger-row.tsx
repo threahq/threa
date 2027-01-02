@@ -258,7 +258,7 @@ export function LedgerRow({
           onClick={onToggle}
           aria-label="Collapse message"
           aria-expanded
-          className="flex w-full items-center gap-2 rounded-inline py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full items-center gap-2 rounded-inline py-0.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           {glyph}
           {time}
@@ -332,7 +332,7 @@ export function LedgerRow({
           type="button"
           onClick={handleToggle}
           aria-expanded={false}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-inline text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-inline text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           {glyph}
           <span className="sr-only">{authorName}: </span>
@@ -424,7 +424,7 @@ export function LedgerBranchRow({
           settling ? ", still settling" : ""
         }${hasDraft ? ", unsent draft" : ""}`}
         className={cn(
-          "relative flex w-full items-center gap-2 rounded-inline border-l-2 border-muted-foreground/20 py-0.5 pl-2 text-left transition-opacity duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "relative flex w-full items-center gap-2 rounded-inline border-l-2 border-muted-foreground/20 py-0.5 pl-2 text-left transition-opacity duration-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
           settling && "opacity-70"
         )}
       >

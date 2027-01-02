@@ -57,7 +57,7 @@ export const MessageContextMenu = memo(function MessageContextMenu({
           ref={triggerRef}
           variant="outline"
           size="icon-xs"
-          className="shadow-sm hover:border-primary/30 text-muted-foreground shrink-0"
+          className="shadow-xs hover:border-primary/30 text-muted-foreground shrink-0"
           aria-label="Message actions"
         >
           <OverflowIcon className="h-3.5 w-3.5" />

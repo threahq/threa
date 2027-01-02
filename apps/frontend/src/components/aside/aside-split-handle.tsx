@@ -9,7 +9,7 @@ export function AsideSplitHandle({ split }: { split: AsideSplit }) {
       className={cn(
         "resize-handle-touch-target-y relative flex h-px shrink-0 cursor-row-resize touch-pan-x items-center justify-center bg-border",
         "after:absolute after:top-1/2 after:-translate-y-1/2",
-        "focus-visible:bg-primary/30 focus-visible:outline-none",
+        "focus-visible:bg-primary/30 focus-visible:outline-hidden",
         !split.isResizing && "transition-colors duration-150",
         split.isResizing && "bg-primary/30"
       )}

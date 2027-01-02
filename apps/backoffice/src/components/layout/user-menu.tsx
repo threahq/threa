@@ -33,7 +33,7 @@ export function SidebarUserMenu({ email, name, onSignOut }: UserMenuProps) {
           type="button"
           className={cn(
             "flex min-h-11 w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors",
-            "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-muted"
+            "hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-muted"
           )}
         >
           <UserAvatar initial={initial} size="sm" />
@@ -45,7 +45,7 @@ export function SidebarUserMenu({ email, name, onSignOut }: UserMenuProps) {
         </button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent side="top" align="start" className="w-[--radix-dropdown-menu-trigger-width]">
+      <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width)">
         <UserMenuHeader display={display} email={email} initial={initial} />
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -75,7 +75,7 @@ export function MobileUserMenu({ email, name, onSignOut }: UserMenuProps) {
         type="button"
         aria-label="Open account menu"
         onClick={() => setOpen(true)}
-        className="flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
       >
         <UserAvatar initial={initial} size="md" />
       </button>

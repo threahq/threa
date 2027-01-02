@@ -18,7 +18,7 @@ const SCROLL_PRE_CLASSES = "[&>pre]:overflow-x-auto [&>pre]:whitespace-pre"
 const WRAP_PRE_CLASSES = "[&>pre]:whitespace-pre-wrap [&>pre]:[overflow-wrap:anywhere]"
 
 const HEADER_ICON_CLASSES =
-  "flex size-6 shrink-0 items-center justify-center rounded-control transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+  "flex size-6 shrink-0 items-center justify-center rounded-control transition-all duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
 const HEADER_ICON_IDLE = "text-muted-foreground hover:bg-primary/15 hover:text-primary"
 
 interface CodeBlockProps {
@@ -201,7 +201,7 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
         {collapsed && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-b from-transparent to-muted/50"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-linear-to-b from-transparent to-muted/50"
           />
         )}
       </div>

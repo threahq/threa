@@ -46,7 +46,7 @@ export function LinkRow({ to, children }: { to: string; children: ReactNode }) {
       <Link
         to={to}
         className={cn(
-          "group -mx-2 flex min-h-14 items-center gap-4 rounded-md px-2 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "group -mx-2 flex min-h-14 items-center gap-4 rounded-md px-2 transition-colors hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           ROW_PADDING
         )}
       >

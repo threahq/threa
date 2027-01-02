@@ -157,7 +157,7 @@ export function SearchRowMenu({
               variant="outline"
               size="icon-xs"
               aria-label="Row actions"
-              className="shrink-0 bg-card text-muted-foreground shadow-sm hover:border-primary/30"
+              className="shrink-0 bg-card text-muted-foreground shadow-xs hover:border-primary/30"
             >
               <OverflowIcon className="h-3.5 w-3.5" />
             </Button>

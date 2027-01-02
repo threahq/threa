@@ -51,7 +51,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
       onClick={() => (onSelectAttachment ? onSelectAttachment(item) : onSelect(item.id))}
       className={cn(
         "group/row reveal-host flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors",
-        "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
         isSelected && "bg-muted"
       )}
       aria-pressed={isSelected}

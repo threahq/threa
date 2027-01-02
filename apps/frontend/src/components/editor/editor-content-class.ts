@@ -8,5 +8,5 @@ export const EDITOR_CONTENT_CLASS = [
   "[&_h1]:text-xl [&_h1]:font-bold [&_h1]:my-2",
   "[&_h2]:text-lg [&_h2]:font-semibold [&_h2]:my-1.5",
   "[&_h3]:text-base [&_h3]:font-semibold [&_h3]:my-1",
-  "focus:outline-none",
+  "focus:outline-hidden",
 ].join(" ")

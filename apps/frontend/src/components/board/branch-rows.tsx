@@ -169,7 +169,7 @@ export function BranchGroup({
             onClick={() => expansion.toggle(branch)}
             aria-expanded
             aria-label={`Collapse ${branch.title}`}
-            className="ml-auto flex flex-1 justify-end rounded-inline p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="ml-auto flex flex-1 justify-end rounded-inline p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronUp aria-hidden className="size-3.5 shrink-0" />
           </button>

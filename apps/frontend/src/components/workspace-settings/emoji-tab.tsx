@@ -415,7 +415,7 @@ function EmojiGroup({
         <h4 id={headingId} className="min-w-0 flex-1">
           <CollapsibleTrigger
             className={cn(
-              "group flex min-h-9 w-full items-center gap-1.5 rounded-inline text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11",
+              "group flex min-h-9 w-full items-center gap-1.5 rounded-inline text-left transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [@media(pointer:coarse)]:min-h-11",
               SETTING_MUTED_NOTE_TEXT
             )}
           >
@@ -699,7 +699,7 @@ function ChooseImagesButton({
   disabled: boolean
   onClick: () => void
 }) {
-  const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  const focus = "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
   if (tail) {
     return (
       <button

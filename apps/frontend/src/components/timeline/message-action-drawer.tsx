@@ -416,7 +416,7 @@ function ExpandedQuoteView({
             "Full message"
           )}
         </h2>
-        <div className="absolute left-0 right-0 bottom-0 h-px bg-gradient-to-r from-transparent via-border/70 to-transparent" />
+        <div className="absolute left-0 right-0 bottom-0 h-px bg-linear-to-r from-transparent via-border/70 to-transparent" />
       </div>
 
       <div ref={scrollRef} data-vaul-no-drag className="flex-1 min-h-0 overflow-y-auto">
@@ -465,7 +465,7 @@ function ExpandedQuoteView({
           <div
             ref={contentRef}
             data-testid="expanded-quote-body"
-            className="relative px-4 pb-6 select-text [-webkit-touch-callout:none] outline-none"
+            className="relative px-4 pb-6 select-text [-webkit-touch-callout:none] outline-hidden"
             tabIndex={-1}
           >
             <MarkdownContent content={contentMarkdown} className="text-sm leading-relaxed text-foreground" />

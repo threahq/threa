@@ -37,8 +37,7 @@ interface TraceStepListProps {
 }
 
 type TraceStepDisplayItem =
-  | { kind: "step"; step: AgentSessionStep }
-  | { kind: "phase"; id: string; tools: AgentSessionStep[] }
+  { kind: "step"; step: AgentSessionStep } | { kind: "phase"; id: string; tools: AgentSessionStep[] }
 
 export function TraceStepList({
   steps,
@@ -188,13 +187,13 @@ function BotWorkingSection({
           )}
 
           {preview && (
-            <span className="order-last flex min-w-0 basis-full flex-col gap-0.5 sm:order-none sm:basis-0 sm:flex-1 sm:flex-row sm:items-baseline sm:gap-2">
+            <span className="order-last flex min-w-0 basis-full flex-col gap-0.5 sm:order-0 sm:basis-0 sm:flex-1 sm:flex-row sm:items-baseline sm:gap-2">
               <span className="truncate font-mono text-[11.5px] text-foreground/90">{preview.headline}</span>
               {preview.detail && <span className="truncate text-[11px] text-muted-foreground">{preview.detail}</span>}
             </span>
           )}
           {!preview && !open && (
-            <span className="order-last flex min-w-0 basis-full items-center gap-1.5 overflow-hidden sm:order-none sm:basis-0 sm:flex-1">
+            <span className="order-last flex min-w-0 basis-full items-center gap-1.5 overflow-hidden sm:order-0 sm:basis-0 sm:flex-1">
               {chips.map((chip) => (
                 <ToolChip key={chip.key} chip={chip} />
               ))}

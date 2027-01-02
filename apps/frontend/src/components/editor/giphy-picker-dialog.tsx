@@ -165,8 +165,8 @@ export function GiphyPickerDialog({ open, onOpenChange, workspaceId, onSelect }:
               onClick={() => handleSelect(gif)}
               className={cn(
                 "group mb-2 block w-full overflow-hidden rounded-control border border-border/60 bg-muted/40",
-                "transition-[border-color,box-shadow] hover:border-primary hover:shadow-sm",
-                "focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+                "transition-[border-color,box-shadow] hover:border-primary hover:shadow-xs",
+                "focus-visible:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
               )}
               aria-label={gif.title || "GIF"}
             >

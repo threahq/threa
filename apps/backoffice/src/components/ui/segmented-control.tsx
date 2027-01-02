@@ -43,7 +43,7 @@ export function SegmentedControl<T extends string>({
           key={option.value}
           className={cn(
             "flex min-h-11 flex-1 basis-auto cursor-pointer items-center justify-center whitespace-nowrap rounded-md border border-transparent px-3 text-sm font-medium text-foreground/70 transition-colors hover:text-foreground sm:min-h-8 [@media(pointer:coarse)]:min-h-11",
-            "has-[:checked]:border-foreground/30 has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow-sm",
+            "has-[:checked]:border-foreground/30 has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow-xs",
             "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
             "has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 motion-reduce:transition-none"
           )}

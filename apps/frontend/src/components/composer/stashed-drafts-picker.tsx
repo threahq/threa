@@ -339,7 +339,7 @@ export function StashedDraftsPicker({
                           }
                           title={rowHint(origin)}
                           aria-label={rowHint(origin, preview)}
-                          className="flex-1 min-w-0 text-left focus:outline-none"
+                          className="flex-1 min-w-0 text-left focus:outline-hidden"
                         >
                           <p
                             className={cn(

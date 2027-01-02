@@ -31,7 +31,7 @@ export function DocPresenceAvatars({ workspaceId, presence }: DocPresenceAvatars
           title={peer.name}
           onClick={() => openUserProfile(peer.userId)}
           className={cn(
-            "relative bg-background focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "relative bg-background focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
             RING_CLASS
           )}
           style={{ borderColor: peer.color }}

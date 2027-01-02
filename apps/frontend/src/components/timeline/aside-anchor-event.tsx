@@ -66,7 +66,7 @@ export function AsideAnchorEvent({ event, workspaceId }: AsideAnchorEventProps) 
       data-attention={attention}
       className={cn(
         "group flex w-full items-center gap-2 px-timeline-gutter py-1.5 text-left text-xs transition-colors",
-        "hover:bg-primary/[0.04] focus-visible:bg-primary/[0.04] focus-visible:outline-none",
+        "hover:bg-primary/[0.04] focus-visible:bg-primary/[0.04] focus-visible:outline-hidden",
         isOpen && "bg-primary/[0.03]"
       )}
     >
@@ -92,7 +92,7 @@ export function AsideAnchorEvent({ event, workspaceId }: AsideAnchorEventProps) 
       <span
         aria-hidden
         className={cn(
-          "h-px min-w-4 flex-1 bg-gradient-to-r transition-opacity",
+          "h-px min-w-4 flex-1 bg-linear-to-r transition-opacity",
           highlighted
             ? "from-primary/70 to-primary/10"
             : "from-border to-border/20 group-hover:from-primary/50 group-hover:to-primary/10",

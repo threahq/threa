@@ -185,7 +185,7 @@ export function OutcomesShell({ workspaceId, mode, enabled }: OutcomesShellProps
           />
         )}
         <div
-          className={showDetailOnly ? "w-full min-w-0 flex-1" : "hidden min-w-0 flex-shrink-0 lg:block"}
+          className={showDetailOnly ? "w-full min-w-0 flex-1" : "hidden min-w-0 shrink-0 lg:block"}
           style={!showDetailOnly && isSplitCapable ? { width: detailWidth } : undefined}
           data-testid="outcomes-detail-pane"
         >

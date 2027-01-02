@@ -77,7 +77,7 @@ export const ThreadSlot = memo(function ThreadSlot({
         {hasActivity && (
           <span
             aria-hidden
-            className="absolute inset-x-0 top-0 h-5 animate-thread-weave bg-gradient-to-b from-transparent via-primary/90 to-transparent opacity-90"
+            className="absolute inset-x-0 top-0 h-5 animate-thread-weave bg-linear-to-b from-transparent via-primary/90 to-transparent opacity-90"
           />
         )}
       </span>
@@ -103,10 +103,7 @@ export const ThreadSlot = memo(function ThreadSlot({
 
 function CollapsibleRow({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <div
-      className="grid transition-[grid-template-rows] duration-[450ms] ease-out"
-      style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
-    >
+    <div className="grid transition-[grid-template-rows] ease-out" style={{ gridTemplateRows: open ? "1fr" : "0fr" }}>
       <div className="overflow-hidden">{children}</div>
     </div>
   )

@@ -72,7 +72,7 @@ function PageAccessChip({ access, id }: { access: SettingsPageAccess; id?: strin
 }
 
 const NAV_ROW_CLASSNAME =
-  "flex min-h-7 items-center gap-2.5 rounded-control px-2 text-sm outline-none transition-colors scroll-my-8 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+  "flex min-h-7 items-center gap-2.5 rounded-control px-2 text-sm outline-hidden transition-colors scroll-my-8 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
 
 export function SettingsNavLink({
   href,
@@ -168,7 +168,7 @@ function SettingsIndexRow({ item, history }: { item: SettingsIndexItem; history:
       to={href}
       state={history.state}
       aria-describedby={access ? accessId : undefined}
-      className="-mx-2 flex h-full min-h-12 items-start gap-3 rounded-control px-2 py-2.5 outline-none hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:py-2"
+      className="-mx-2 flex h-full min-h-12 items-start gap-3 rounded-control px-2 py-2.5 outline-hidden hover:bg-row-hover active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:py-2"
     >
       <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground sm:h-4 sm:w-4" aria-hidden />
       <span className="min-w-0 flex-1">
@@ -269,7 +269,7 @@ export function SettingsSearch({
             onQueryChange("")
             inputRef.current?.focus()
           }}
-          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-control text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-control text-muted-foreground outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>
@@ -342,7 +342,7 @@ export function SettingsSearchResults({
             tabIndex={0}
             aria-activedescendant={activeId}
             onKeyDown={onKeyDown}
-            className="outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
             {direct.map(option)}
             {groups.map(
@@ -391,7 +391,7 @@ function SettingsSearchOption({
         to={href}
         state={history.state}
         onClick={onPicked}
-        className="-mx-2 flex min-h-11 items-start gap-3 rounded-control px-2 py-3 outline-none transition-colors hover:bg-row-hover aria-selected:bg-muted"
+        className="-mx-2 flex min-h-11 items-start gap-3 rounded-control px-2 py-3 outline-hidden transition-colors hover:bg-row-hover aria-selected:bg-muted"
       >
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="min-w-0 flex-1">
@@ -525,7 +525,7 @@ export function SettingsDesktopLayout({
               {heading === null ? (
                 <Skeleton className="my-1 h-6 w-40" />
               ) : (
-                <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold outline-none">
+                <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold outline-hidden">
                   {heading}
                 </h2>
               )}
@@ -590,7 +590,7 @@ export function SettingsMobileLayout({
         <div className="min-w-0 flex-1">
           {eyebrow && <p className="truncate text-xs font-medium text-muted-foreground">{eyebrow}</p>}
           <ResponsiveDialogTitle asChild>
-            <h2 ref={titleRef} tabIndex={-1} className="truncate text-lg font-semibold leading-tight outline-none">
+            <h2 ref={titleRef} tabIndex={-1} className="truncate text-lg font-semibold leading-tight outline-hidden">
               {title}
             </h2>
           </ResponsiveDialogTitle>

@@ -130,7 +130,7 @@ export function DocumentEditorModal({
     editorProps: {
       attributes: {
         class: cn(
-          "min-h-[300px] max-h-[60vh] overflow-y-auto w-full px-4 py-3 outline-none",
+          "min-h-[300px] max-h-[60vh] overflow-y-auto w-full px-4 py-3 outline-hidden",
           EDGE_FADE_CLASS,
           EDITOR_CONTENT_CLASS
         ),

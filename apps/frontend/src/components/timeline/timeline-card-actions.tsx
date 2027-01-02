@@ -109,7 +109,7 @@ export function TimelineCardActionMenu({ actions }: { actions: TimelineCardActio
         <Button
           variant="outline"
           size="icon-xs"
-          className="shrink-0 text-muted-foreground shadow-sm hover:border-primary/30"
+          className="shrink-0 text-muted-foreground shadow-xs hover:border-primary/30"
           aria-label="Card actions"
         >
           <OverflowIcon className="h-3.5 w-3.5" />
@@ -286,7 +286,7 @@ export function TimelineCardQuickActions({ actions }: { actions: TimelineCardAct
   return (
     <TooltipProvider delayDuration={300}>
       <div className="reveal-actions-hover-only absolute right-4 top-0 z-10 -translate-y-1/2">
-        <div className="flex items-center gap-0.5 rounded-control border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-sm">
+        <div className="flex items-center gap-0.5 rounded-control border border-border/60 bg-popover/95 px-1 py-1 shadow-md backdrop-blur-xs">
           {quickActions.map((action) => (
             <span key={action.id} className="hidden sm:contents">
               <QuickAction action={action} />

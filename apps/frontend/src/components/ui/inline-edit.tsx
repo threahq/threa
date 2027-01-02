@@ -75,7 +75,7 @@ export function InlineEdit({
         <button
           type="button"
           aria-label={`Edit ${label.toLowerCase()}`}
-          className="reveal-actions flex h-[1lh] shrink-0 items-center self-start rounded-inline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="reveal-actions flex h-[1lh] shrink-0 items-center self-start rounded-inline focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
         >
           <EditIcon className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -171,7 +171,7 @@ function InlineEditField({
           onBlur={() => void finish()}
           onKeyDown={handleKeyDown}
           style={{ font: "inherit", letterSpacing: "inherit" }}
-          className="col-start-1 row-start-1 h-full w-full min-w-0 resize-none overflow-hidden border-0 bg-transparent p-0 outline-none placeholder:text-muted-foreground"
+          className="col-start-1 row-start-1 h-full w-full min-w-0 resize-none overflow-hidden border-0 bg-transparent p-0 outline-hidden placeholder:text-muted-foreground"
         />
       </span>
       {suffix}

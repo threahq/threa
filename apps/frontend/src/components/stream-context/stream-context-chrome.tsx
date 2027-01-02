@@ -168,7 +168,7 @@ function DayMarkerJump({ label, day, onJumpToDate }: { label: string; day: Date;
         <button
           type="button"
           aria-label={`Jump to a date — showing ${label}`}
-          className="group flex w-full items-center rounded-control py-2 text-left transition-colors hover:bg-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group flex w-full items-center rounded-control py-2 text-left transition-colors hover:bg-accent/60 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <TimelineDayMarker label={label} />
           <ChevronDown className="ml-1 size-3 shrink-0 text-muted-foreground opacity-60" aria-hidden />
@@ -228,7 +228,7 @@ export function ContextTimeline({
     <div className="relative pb-2">
       <div
         aria-hidden
-        className="absolute bottom-3 left-6 top-3 w-px bg-gradient-to-b from-primary/40 via-border to-border"
+        className="absolute bottom-3 left-6 top-3 w-px bg-linear-to-b from-primary/40 via-border to-border"
       />
       {scrollRef ? (
         <StreamContextList scrollRef={scrollRef} listRef={listRef}>

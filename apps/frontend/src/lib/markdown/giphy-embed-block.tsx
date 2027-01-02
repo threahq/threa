@@ -15,7 +15,7 @@ export function GiphyEmbedBlock({ giphyUrl, title, width, height }: GiphyEmbedBl
       className={cn(
         surfaceVariants({ kind: "media" }),
         "group inline-block p-1",
-        "transition-[background-color,box-shadow] hover:bg-muted hover:shadow-sm"
+        "transition-[background-color,box-shadow] hover:bg-muted hover:shadow-xs"
       )}
       data-type="giphy-embed"
     >

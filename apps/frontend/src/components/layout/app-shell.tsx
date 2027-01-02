@@ -268,7 +268,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
 
           <div
             className={cn(
-              "relative z-40 flex flex-shrink-0 flex-col",
+              "relative z-40 flex shrink-0 flex-col",
               !isResizing && "transition-[width] duration-200 ease-out",
               isMobile && "w-0"
             )}
@@ -332,7 +332,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
                     "absolute right-0 top-0 h-full w-1 touch-pan-y cursor-col-resize",
                     "hover:bg-primary/20 active:bg-primary/30",
                     "transition-colors duration-150",
-                    "focus-visible:bg-primary/30 focus-visible:outline-none",
+                    "focus-visible:bg-primary/30 focus-visible:outline-hidden",
                     isResizing && "bg-primary/30"
                   )}
                   onPointerDown={handleResizeStart}

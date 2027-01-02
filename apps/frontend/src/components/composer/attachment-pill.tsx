@@ -181,7 +181,7 @@ export function AttachmentPill({
         className={cn(
           baseStyles,
           statusStyles,
-          "cursor-pointer hover:brightness-110 transition-[filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+          "cursor-pointer hover:brightness-110 transition-[filter] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
           className
         )}
       >

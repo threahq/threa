@@ -71,7 +71,7 @@ export function AsideAnchorLine({
       title={title}
       className={cn(
         "group flex items-center gap-1.5 text-[11px] text-muted-foreground transition-colors",
-        "hover:text-primary focus-visible:text-primary focus-visible:outline-none",
+        "hover:text-primary focus-visible:text-primary focus-visible:outline-hidden",
         chip
           ? cn(chipSize, "rounded-control border px-2.5 py-1 hover:border-primary/40 hover:bg-primary/[0.06]")
           : "h-7 min-w-0 shrink-0 border-b bg-primary/[0.025] px-3 hover:bg-primary/[0.06]"

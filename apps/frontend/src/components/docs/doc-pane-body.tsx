@@ -67,7 +67,7 @@ import { droppedFilesWithHandles, openFilesFor } from "@/lib/uploads/file-handle
 
 const COLUMN_CLASS = "mx-auto w-full max-w-3xl px-4 sm:px-6"
 
-const EDITOR_SURFACE_CLASS = cn("w-full outline-none text-sm", EDITOR_CONTENT_CLASS)
+const EDITOR_SURFACE_CLASS = cn("w-full outline-hidden text-sm", EDITOR_CONTENT_CLASS)
 
 const DROPPABLE_TEXT_TYPES = ["text/plain", "text/uri-list", "text/html"]
 
@@ -384,7 +384,7 @@ function DocEditor({
       {toolbarAtBottom && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-full bg-gradient-to-t from-background to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-full bg-linear-to-t from-background to-transparent"
           style={{ height: SCROLL_FADE_PX }}
         />
       )}

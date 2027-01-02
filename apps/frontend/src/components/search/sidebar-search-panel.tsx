@@ -147,7 +147,7 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
   return (
     <SidebarShell
       header={
-        <div className="relative flex-shrink-0 border-b" onKeyDown={handleKeyDown}>
+        <div className="relative shrink-0 border-b" onKeyDown={handleKeyDown}>
           <div className="flex h-12 items-center gap-1 px-3">
             <Tooltip>
               <TooltipTrigger asChild>

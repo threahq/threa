@@ -12,9 +12,7 @@ export function MentionIndicator({ count, className }: MentionIndicatorProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span
-          className={cn("flex-shrink-0 text-[11px] font-bold leading-none text-destructive cursor-default", className)}
-        >
+        <span className={cn("shrink-0 text-[11px] font-bold leading-none text-destructive cursor-default", className)}>
           @
         </span>
       </TooltipTrigger>
