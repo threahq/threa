@@ -22,7 +22,7 @@ jobs:
     outputs:
       shards: ${{ steps.shards.outputs.shards }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-bun
 
@@ -48,7 +48,7 @@ jobs:
           echo "### Browser: $chromium cases in $shards shards, $calls calls cases, each run $REPEAT time(s)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cache emoji sheets
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/threa/emoji-sheets
           key: emoji-sheets-${{ hashFiles('apps/frontend/scripts/emoji-sheets/**') }}
@@ -61,7 +61,7 @@ jobs:
           VITE_COORDINATED_REVEAL_CAP_MS: "30000"
 
       - name: Upload frontend build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-test-frontend-x${{ inputs.repeat }}
           path: apps/frontend/dist/
@@ -78,7 +78,7 @@ jobs:
         include: ${{ fromJSON(needs.build.outputs.shards) }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Start PostgreSQL
         run: |
@@ -133,7 +133,7 @@ jobs:
           done
 
       - name: Download frontend build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: browser-test-frontend-x${{ inputs.repeat }}
           path: apps/frontend/dist/
@@ -152,7 +152,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
 
       - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report-x${{ inputs.repeat }}-${{ matrix.project }}-${{ strategy.job-index }}
