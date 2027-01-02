@@ -569,9 +569,7 @@ describe("QuickSwitcher Integration Tests", () => {
       const onOpenChange = vi.fn()
       renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" onOpenChange={onOpenChange} />)
 
-      const input = screen.getByLabelText("Quick switcher input")
-      await user.click(input)
-      await user.type(input, "search messages")
+      await user.type(screen.getByLabelText("Quick switcher input"), "search messages", { skipClick: true })
 
       await waitFor(() => {
         expect(screen.getByText("Search messages")).toBeInTheDocument()
@@ -821,7 +819,7 @@ describe("QuickSwitcher Integration Tests", () => {
       )
       renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_channel1" />)
 
-      await user.type(screen.getByLabelText("Quick switcher input"), "arch")
+      await user.type(screen.getByLabelText("Quick switcher input"), "arch", { skipClick: true })
       expect(screen.getByText("Unarchive this stream")).toBeInTheDocument()
       expect(screen.queryByText("Archive this stream")).not.toBeInTheDocument()
       await user.click(screen.getByText("Unarchive this stream"))

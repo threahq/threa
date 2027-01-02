@@ -6,6 +6,7 @@ import type { JSONContent } from "@threahq/types"
 import { serializeClipboardSlice } from "./clipboard-copy"
 import { ComposerPillDndProvider } from "./composer-pill-dnd"
 import { createEditorExtensions } from "./editor-extensions"
+import { drawNodesWithoutReact } from "@/test/static-node-views"
 import {
   ComposerPillDragPluginKey,
   composerPillDropPoint,
@@ -56,6 +57,7 @@ function createPillEditor(content: JSONContent[] = [pill("mention"), pill("chann
     extensions: createEditorExtensions({ placeholder: "Type a message..." }),
     content: { type: "doc", content: [{ type: "paragraph", content }] },
   })
+  drawNodesWithoutReact(editor)
   openEditors.push(editor)
   mountPillDnd(editor)
   return editor
@@ -87,6 +89,24 @@ function tapPill(source: HTMLElement, identifier = 1, clientX = 10, clientY = 10
 }
 
 describe("composer pill moves", () => {
+  it("marks the pills and cards a range selection covers", () => {
+    const editor = createPillEditor([
+      pill("mention"),
+      { type: "text", text: " and " },
+      { type: "math", attrs: { tex: "x^2", display: false } },
+    ])
+    const marked = () => ({
+      pills: editor.view.dom.querySelectorAll('.composer-pill-in-selection[data-type="mention"]').length,
+      cards: editor.view.dom.querySelectorAll('.composer-card-in-selection[data-type="math"]').length,
+    })
+
+    editor.commands.setTextSelection(4)
+    const caret = marked()
+    editor.commands.selectAll()
+
+    expect({ caret, all: marked() }).toEqual({ caret: { pills: 0, cards: 0 }, all: { pills: 1, cards: 1 } })
+  })
+
   it("snaps a text drop to whitespace instead of splitting a word", () => {
     const editor = createPillEditor([pill("mention"), { type: "text", text: "hello world" }])
     const sourcePos = nodePos(editor, "mention")
@@ -158,6 +178,7 @@ describe("composer pill drag gestures", () => {
     vi.spyOn(editor.view, "posAtCoords").mockImplementation(({ left }) => ({
       pos: left >= 30 ? endPos : midPos,
       inside: -1,
+      affinity: 0,
     }))
 
     fireEvent.mouseDown(source, { button: 0, clientX: 10, clientY: 10 })
@@ -208,7 +229,7 @@ describe("composer pill drag gestures", () => {
     const editor = createPillEditor()
     const source = editor.view.dom.querySelector<HTMLElement>('[data-type="mention"]')!
     const dropPos = nodePos(editor, "slashCommand") + 1
-    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: dropPos, inside: -1 })
+    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: dropPos, inside: -1, affinity: 0 })
 
     fireEvent.touchStart(source, { touches: [touch(7, 10, 10)] })
     vi.advanceTimersByTime(499)

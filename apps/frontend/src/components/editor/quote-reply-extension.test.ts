@@ -5,6 +5,7 @@ import type { ResolvedPos } from "@tiptap/pm/model"
 import type { JSONContent } from "@tiptap/react"
 import { privateQuoteAttrs } from "@threahq/prosemirror"
 import { createEditorExtensions } from "./editor-extensions"
+import { drawNodesWithoutReact } from "@/test/static-node-views"
 import { serializeToMarkdown } from "./editor-markdown"
 
 function isValidGapCursorPosition($pos: ResolvedPos): boolean {
@@ -42,6 +43,7 @@ function createQuoteReplyEditor(content: Content = { type: "doc", content: [crea
     extensions: createEditorExtensions({ placeholder: "Type a message..." }),
     content,
   })
+  drawNodesWithoutReact(editor)
 
   editor.view.hasFocus = () => true
 

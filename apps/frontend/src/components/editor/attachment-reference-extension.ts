@@ -1,5 +1,6 @@
 import { AttachmentReferenceNode } from "@threahq/prosemirror/schema"
 import { ReactNodeViewRenderer } from "@tiptap/react"
+import { updateWithDecorations } from "./update-with-decorations"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { isRenderableImageAttachment, isVideoAttachment } from "@/lib/attachment-kind"
 import { AttachmentReferenceView } from "./attachment-reference-view"
@@ -51,7 +52,7 @@ declare module "@tiptap/core" {
 
 export const AttachmentReferenceExtension = AttachmentReferenceNode.extend({
   addNodeView() {
-    return ReactNodeViewRenderer(AttachmentReferenceView)
+    return ReactNodeViewRenderer(AttachmentReferenceView, { update: updateWithDecorations })
   },
 
   addCommands() {

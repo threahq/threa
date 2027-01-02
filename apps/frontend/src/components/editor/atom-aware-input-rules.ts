@@ -1,6 +1,6 @@
 import { InputRule } from "@tiptap/core"
 import type { MarkType, Node as ProseMirrorNode } from "@tiptap/pm/model"
-import { currentWordContainsBacktick } from "./markdown-guards"
+import { currentWordContainsBacktick, oneCharLeafText } from "./markdown-guards"
 
 interface AtomAwareMarkInputRuleConfig {
   openMarker: string
@@ -29,113 +29,30 @@ export function atomAwareMarkInputRule(config: AtomAwareMarkInputRuleConfig): In
   const pattern = new RegExp(`${lookbehind}${openEsc}(${contentPattern})${closeEsc}$`)
 
   return new InputRule({
-    find: pattern,
-    handler: ({ state, range, match }) => {
+    find: new RegExp(`${closeEsc}$`),
+    handler: ({ state, range }) => {
       const { tr } = state
-
-      const content = match[1]
-
-      if (!content) return null
-
-      let start = range.from
       const end = range.to
+      const $end = state.doc.resolve(end)
+      const match = pattern.exec($end.parent.textBetween(0, $end.parentOffset, undefined, oneCharLeafText))
+      if (!match) return null
 
-      if (start < 0 || start >= end) {
-        const $end = state.doc.resolve(end)
-        const parent = $end.parent
-        const parentStart = end - $end.parentOffset
-
-        let foundStart = -1
-        let docPos = parentStart
-        for (let i = 0; i < parent.childCount && docPos < end; i++) {
-          const child = parent.child(i)
-          if (child.isText && child.text) {
-            const markerIndex = child.text.indexOf(openMarker)
-            if (markerIndex !== -1) {
-              let lastIndex = -1
-              let searchFrom = 0
-              while (true) {
-                const idx = child.text.indexOf(openMarker, searchFrom)
-                if (idx === -1 || docPos + idx >= end - closeMarker.length) break
-                lastIndex = idx
-                searchFrom = idx + 1
-              }
-              if (lastIndex !== -1) {
-                foundStart = docPos + lastIndex
-              }
-            }
-          }
-          docPos += child.nodeSize
-        }
-
-        if (foundStart === -1) {
-          return null
-        }
-        start = foundStart
-      }
-
+      const start = $end.start() + match.index
       const contentStart = start + openMarker.length
-
-      let closingCharsInDoc = 0
-      try {
-        for (let i = 0; i < closeMarker.length; i++) {
-          const checkPos = end - 1 - i
-          const markerCharIndex = closeMarker.length - 1 - i
-          if (checkPos >= 0 && checkPos < state.doc.content.size) {
-            const $pos = state.doc.resolve(checkPos)
-            const nodeAfter = $pos.nodeAfter
-            if (nodeAfter?.isText && nodeAfter.text?.charAt(0) === closeMarker.charAt(markerCharIndex)) {
-              closingCharsInDoc++
-            } else {
-              break
-            }
-          } else {
-            break
-          }
-        }
-      } catch {}
-
-      const contentEnd = end - closingCharsInDoc
-
-      if (start < 0 || contentStart < 0 || contentEnd < 0 || contentEnd <= contentStart) {
-        return null
-      }
-      const pendingChars = closeMarker.length - closingCharsInDoc
-      if (end > state.doc.content.size + pendingChars) {
-        return null
-      }
-
-      const $start = state.doc.resolve(contentStart)
-      if ($start.marks().some((m) => m.type === type)) {
-        return null
-      }
+      const contentEnd = end - closeMarker.length
+      const openMarks = state.doc.resolve(contentStart).marks()
+      if (openMarks.some((mark) => mark.type === type)) return null
 
       const $openStart = state.doc.resolve(start)
-      if ($openStart.parentOffset > 0) {
-        const prev = $openStart.parent.textBetween(
-          $openStart.parentOffset - 1,
-          $openStart.parentOffset,
-          undefined,
-          "\ufffc"
-        )
-        if (prev && !/\s/.test(prev)) {
-          return null
-        }
-      }
-
       if (type.name !== "code" && currentWordContainsBacktick($openStart)) {
         return null
       }
 
       if (convertAtomsToText) {
-        const searchEnd = end
         const atomNodes: { pos: number; size: number; text: string }[] = []
 
-        state.doc.nodesBetween(contentStart, searchEnd, (node, pos) => {
-          const nodeEnd = pos + node.nodeSize
-          const isInContentRange = pos < contentEnd && nodeEnd > contentStart
-
-          if (node.isAtom && node.isInline && !node.isText && isInContentRange) {
+        state.doc.nodesBetween(contentStart, contentEnd, (node, pos) => {
+          if (node.isAtom && node.isInline && !node.isText) {
             const attrs = node.attrs as { slug?: string }
             let text = ""
 
@@ -176,10 +93,7 @@ export function atomAwareMarkInputRule(config: AtomAwareMarkInputRuleConfig): In
       const mappedStart = tr.mapping.map(start)
       const mappedContentEnd = tr.mapping.map(contentEnd)
 
-      if (closingCharsInDoc > 0) {
-        tr.delete(mappedContentEnd, mappedContentEnd + closingCharsInDoc)
-      }
-
+      tr.delete(mappedContentEnd, mappedContentEnd + closeMarker.length)
       tr.delete(mappedStart, mappedStart + openMarker.length)
 
       const markStart = tr.mapping.map(contentStart)

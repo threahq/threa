@@ -83,8 +83,10 @@ describe("/memos picker discoverability", () => {
     await waitFor(() => expect(screen.getByText("Recent memo")).toBeInTheDocument())
   })
 
-  it("marks the popup visible even with zero results so Escape dismisses it (not blur the editor)", () => {
+  it("marks the popup visible even with zero results so Escape dismisses it (not blur the editor)", async () => {
+    vi.spyOn(api, "post").mockResolvedValue({ results: [] } as never)
     const getCfg = renderPicker()
+    await getCfg().items({ query: "" })
     const storage: { popupVisible?: boolean } = {}
     activateWith(getCfg(), "", [], storage)
     expect(storage.popupVisible).toBe(true)

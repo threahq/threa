@@ -628,3 +628,53 @@ describe("markdown table input rule", () => {
     editor.destroy()
   })
 })
+
+describe("arrow and backspace keys at block edges", () => {
+  function press(editor: Editor, key: string) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+    editor.view.someProp("handleKeyDown", (handle) => handle(editor.view, event))
+  }
+
+  it("should pull a paragraph into the quote above as its own line on Backspace", () => {
+    const editor = createTestEditor("> quoted\n\nafter")
+    editor.commands.setTextSelection(findTextPosition(editor, "after"))
+
+    press(editor, "Backspace")
+
+    expect(editor.getJSON().content).toMatchObject([
+      {
+        type: "blockquote",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "quoted" }] },
+          { type: "paragraph", content: [{ type: "text", text: "after" }] },
+        ],
+      },
+    ])
+    editor.destroy()
+  })
+
+  it("should join a later quote line to the line above on Backspace", () => {
+    const line = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] })
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "blockquote", content: [line("first"), line("second")] }],
+    })
+    editor.commands.setTextSelection(findTextPosition(editor, "second"))
+
+    press(editor, "Backspace")
+
+    expect(editor.getJSON().content).toMatchObject([{ type: "blockquote", content: [line("firstsecond")] }])
+    editor.destroy()
+  })
+
+  it("should not insert a paragraph above a leading code block on ArrowUp", () => {
+    const editor = createTestEditor("```\ncode\n```")
+    editor.commands.setTextSelection(findTextPosition(editor, "code"))
+    const before = editor.getJSON()
+
+    press(editor, "ArrowUp")
+
+    expect(editor.getJSON()).toEqual(before)
+    editor.destroy()
+  })
+})

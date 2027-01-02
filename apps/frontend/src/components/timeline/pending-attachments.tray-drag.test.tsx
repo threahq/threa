@@ -5,6 +5,7 @@ import type { JSONContent } from "@threahq/types"
 import { ComposerPillDndHost, ComposerPillDndProvider } from "@/components/editor/composer-pill-dnd"
 import { countAttachmentReferences } from "@/components/editor/attachment-reference-counts"
 import { createEditorExtensions } from "@/components/editor/editor-extensions"
+import { drawNodesWithoutReact } from "@/test/static-node-views"
 import type { PendingAttachment } from "@/hooks/use-attachments"
 import { extractUploadedAttachments, materializePendingAttachmentReferences } from "./message-input"
 import { PendingAttachments } from "./pending-attachments"
@@ -42,6 +43,7 @@ function createEditor(content: JSONContent[] = [{ type: "text", text: "hello wor
     extensions: createEditorExtensions({ placeholder: "Type a message..." }),
     content: { type: "doc", content: [{ type: "paragraph", content }] },
   })
+  drawNodesWithoutReact(editor)
   openEditors.push(editor)
   return editor
 }
@@ -67,7 +69,7 @@ function dragChipIntoEditor(chip: HTMLElement, startX = 10) {
 describe("tray pill drag", () => {
   it("inserts a reference per drag and leaves the chip in the tray", () => {
     const editor = createEditor()
-    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
+    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1, affinity: 0 })
     renderTray(editor, [attachment()])
 
     const chip = screen.getByText("screenshot.png")
@@ -88,7 +90,7 @@ describe("tray pill drag", () => {
       { type: "text", text: "hello world" },
       { type: "mention", attrs: { id: "usr_1", slug: "alice", mentionType: "user" } },
     ])
-    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
+    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1, affinity: 0 })
     renderTray(editor, [attachment()])
 
     dragChipIntoEditor(screen.getByText("screenshot.png"))
@@ -100,7 +102,7 @@ describe("tray pill drag", () => {
 
   it("counts references from the document and follows an added or removed one", () => {
     const editor = createEditor()
-    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
+    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1, affinity: 0 })
     const { rerender } = render(
       <ComposerPillDndProvider editor={editor}>
         <PendingAttachments
@@ -140,7 +142,7 @@ describe("tray pill drag", () => {
 describe("drag preview", () => {
   it("mounts the preview under body, clear of any transformed composer ancestor", () => {
     const editor = createEditor()
-    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
+    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1, affinity: 0 })
     const { container } = render(
       <div style={{ transform: "translateX(0)" }}>
         <ComposerPillDndProvider editor={editor}>
@@ -190,7 +192,7 @@ describe("referenced chip leading slot", () => {
 describe("tray-dragged image label", () => {
   it("stamps the ordinal send would give it, so both references read the same", () => {
     const editor = createEditor()
-    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
+    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1, affinity: 0 })
     const first = attachment({ id: "att_1", filename: "first.png", previewUrl: "blob:preview-1" })
     const second = attachment({ id: "att_2", filename: "second.png", previewUrl: "blob:preview-2" })
     renderTray(editor, [first, second])
@@ -208,7 +210,7 @@ describe("tray-dragged image label", () => {
 describe("attachment delete cascade", () => {
   it("removes every reference to the deleted attachment and leaves the others", () => {
     const editor = createEditor()
-    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
+    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1, affinity: 0 })
     renderTray(editor, [attachment(), attachment({ id: "att_2", filename: "notes.txt", mimeType: "text/plain" })])
 
     dragChipIntoEditor(screen.getByText("screenshot.png"))
@@ -255,7 +257,7 @@ describe("referenced chip highlight", () => {
 
   function trayWithReferences() {
     const editor = createEditor()
-    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
+    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1, affinity: 0 })
     const notes = attachment({ id: "att_2", filename: "notes.txt", mimeType: "text/plain" })
     renderTray(editor, [attachment(), notes])
     dragChipIntoEditor(screen.getByText("screenshot.png"))
@@ -296,8 +298,8 @@ describe("a second editor inside the composer's drag host", () => {
   it("leaves the tray drag working after the nested editor unmounts", () => {
     const first = createEditor()
     const second = createEditor()
-    vi.spyOn(first.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
-    vi.spyOn(second.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
+    vi.spyOn(first.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1, affinity: 0 })
+    vi.spyOn(second.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1, affinity: 0 })
 
     const { rerender } = renderComposerWith(first, second)
     rerender(composerTree(first, null))

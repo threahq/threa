@@ -425,12 +425,15 @@ async function reopen(
   const page = await context.newPage()
   await page.addInitScript({ content: OBSERVER_SOURCE })
   let delayedBootstraps = 0
-  if (options.slowBootstrap) {
+  let showCachedState = () => {}
+  const cachedStateShown = new Promise<void>((resolve) => (showCachedState = resolve))
+  if (landed) {
     await context.route(
       (url) => url.pathname.startsWith("/api/workspaces/") && url.pathname.endsWith("/bootstrap"),
       async (route) => {
         delayedBootstraps += 1
-        await new Promise((resolve) => setTimeout(resolve, SLOW_BOOTSTRAP_DELAY_MS))
+        if (options.slowBootstrap) await new Promise((resolve) => setTimeout(resolve, SLOW_BOOTSTRAP_DELAY_MS))
+        else await cachedStateShown
         await route.continue()
       }
     )
@@ -439,10 +442,16 @@ async function reopen(
 
   const nav = page.getByRole("navigation", { name: "Sidebar navigation" })
   await expect(nav.locator('a[href*="/s/"]').first()).toBeVisible({ timeout: 20000 })
-  if (options.slowBootstrap) {
-    await expect.poll(() => delayedBootstraps, { message: "the slow bootstrap handler never ran" }).toBeGreaterThan(0)
-  }
   if (landed) {
+    await expect.poll(() => delayedBootstraps, { message: "the held bootstrap handler never ran" }).toBeGreaterThan(0)
+    await expect
+      .poll(
+        async () =>
+          (await readRecords(page)).some(({ snap }) => REGIONS.every((region) => snap[region] === f.before[region])),
+        { timeout: 20000, message: "the cached state never painted while the bootstrap was held" }
+      )
+      .toBe(true)
+    showCachedState()
     await expect(nav.locator("a", { hasText: landed.lastHome })).toBeVisible({ timeout: 40000 })
     await expect(nav.locator("a", { hasText: `${f.renamedSlug}-v2` })).toBeVisible({ timeout: 40000 })
     await expect(page.getByRole("main").locator(".message-item", { hasText: landed.lastHome })).toBeVisible({

@@ -5,6 +5,7 @@ import type { Node as ProseMirrorNode, NodeType } from "@tiptap/pm/model"
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state"
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 import { ReactNodeViewRenderer } from "@tiptap/react"
+import { updateWithDecorations } from "./update-with-decorations"
 import { scanMathSpans } from "@threahq/prosemirror"
 import { MathNodeView } from "./math-node-view"
 
@@ -180,7 +181,7 @@ export const MathExtension = MathNode.extend({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(MathNodeView)
+    return ReactNodeViewRenderer(MathNodeView, { update: updateWithDecorations })
   },
 })
 
