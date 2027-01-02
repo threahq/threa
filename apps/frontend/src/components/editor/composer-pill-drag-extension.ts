@@ -25,13 +25,13 @@ export const COMPOSER_PILL_NODE_NAMES = [
 ] as const
 
 const COMPOSER_PILL_NODE_NAME_SET = new Set<string>(COMPOSER_PILL_NODE_NAMES)
+const RING_IN_SELECTION_NODE_NAMES = new Set(["quoteReply", "sharedMessage", "agentBlock", "math"])
 
 export const MOUSE_DRAG_THRESHOLD_PX = 6
 export const COMPOSER_PILL_TOUCH_DRAG_MODE = "hold-or-selected"
 
 export type ComposerPillDragSource =
-  | { kind: "doc"; pos: number }
-  | { kind: "tray"; attachmentId: string; attrs: AttachmentReferenceAttrs }
+  { kind: "doc"; pos: number } | { kind: "tray"; attachmentId: string; attrs: AttachmentReferenceAttrs }
 
 export interface ComposerPillDragState {
   source: ComposerPillDragSource
@@ -200,14 +200,20 @@ export function createComposerPillInsertTransaction(
   return tr
 }
 
-function selectedPillDecorations(state: EditorState): Decoration[] {
+function rangeSelectionClass(node: ProseMirrorNode): string | null {
+  if (RING_IN_SELECTION_NODE_NAMES.has(node.type.name)) return "composer-card-in-selection"
+  return isComposerPillNode(node) ? "composer-pill-in-selection" : null
+}
+
+function rangeSelectionDecorations(state: EditorState): Decoration[] {
   const { selection } = state
   if (selection.empty || selection instanceof NodeSelection) return []
 
   const decorations: Decoration[] = []
   state.doc.nodesBetween(selection.from, selection.to, (node, pos) => {
-    if (!isComposerPillNode(node) || pos < selection.from || pos + node.nodeSize > selection.to) return
-    decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: "composer-pill-in-selection" }))
+    const className = rangeSelectionClass(node)
+    if (!className || pos < selection.from || pos + node.nodeSize > selection.to) return
+    decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: className }))
   })
   return decorations
 }
@@ -277,7 +283,7 @@ export function setComposerPillHighlight(view: EditorView, attachmentId: string 
 }
 
 function pillDecorations(state: EditorState): DecorationSet | null {
-  const decorations = [...dragDecorations(state), ...selectedPillDecorations(state)]
+  const decorations = [...dragDecorations(state), ...rangeSelectionDecorations(state)]
   return decorations.length === 0 ? null : DecorationSet.create(state.doc, decorations)
 }
 

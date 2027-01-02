@@ -68,3 +68,65 @@ describe("editor formatting input rules", () => {
     expect(serializeToMarkdown(editor.getJSON())).toBe(input)
   })
 })
+
+describe("editor formatting around atoms and words", () => {
+  const MENTION = { type: "mention", attrs: { id: "usr_1", slug: "alice", mentionType: "user" } }
+
+  function typeAroundMention(before: string, after: string): Editor {
+    const editor = createTestEditor()
+    typeText(editor, before)
+    editor.commands.insertContent(MENTION)
+    typeText(editor, after)
+    return editor
+  }
+
+  it.each([
+    { delimiter: "**", mark: "bold" },
+    { delimiter: "__", mark: "bold" },
+    { delimiter: "*", mark: "italic" },
+    { delimiter: "_", mark: "italic" },
+    { delimiter: "~~", mark: "strike" },
+  ])("should apply $mark around a mention when $delimiter closes", ({ delimiter, mark }) => {
+    const editor = typeAroundMention(`ask ${delimiter}our `, ` now${delimiter}`)
+
+    expect(editor.getJSON().content?.[0]?.content).toEqual([
+      { type: "text", text: "ask " },
+      { type: "text", text: "our ", marks: [{ type: mark }] },
+      { ...MENTION, marks: [{ type: mark }] },
+      { type: "text", text: " now", marks: [{ type: mark }] },
+    ])
+  })
+
+  it("should turn a mention into its text when code closes around it", () => {
+    const editor = typeAroundMention("run `ping ", " now`")
+
+    expect(editor.getJSON().content?.[0]?.content).toEqual([
+      { type: "text", text: "run " },
+      { type: "text", text: "ping @alice now", marks: [{ type: "code" }] },
+    ])
+  })
+
+  it("should format text that follows a mention or a line break", () => {
+    const afterMention = typeAroundMention("", " **now**")
+    const afterBreak = createTestEditor()
+    typeText(afterBreak, "one")
+    afterBreak.commands.setHardBreak()
+    typeText(afterBreak, "**two**")
+
+    expect([afterMention, afterBreak].map((editor) => serializeToMarkdown(editor.getJSON()))).toEqual([
+      "[@alice](user:usr_1) **now**",
+      "one\\\n**two**",
+    ])
+  })
+
+  it.each(["f_name_2.py", "prefix*hello*", `${"x".repeat(600)}*hi*`, "``hello``"])(
+    "should keep %j as typed when the delimiter does not open a word",
+    (typed) => {
+      const editor = createTestEditor()
+
+      typeText(editor, typed)
+
+      expect(editor.getText()).toBe(typed)
+    }
+  )
+})

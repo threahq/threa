@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Editor } from "@tiptap/core"
 import { emojiTile, setEmojiSheetStatusForTests } from "@/lib/emoji-sheets"
 import { createEditorExtensions } from "./editor-extensions"
+import { drawNodesWithoutReact } from "@/test/static-node-views"
 import { EMOJI_ART_CLASS, EMOJI_GLYPH_CLASS, EmojiGlyphPluginKey, emojiArtKey } from "./emoji-glyph-extension"
 
 let editor: Editor | null = null
@@ -25,6 +26,7 @@ function mount(html: string, max: number | null = 3): Editor {
     }),
     content: html,
   })
+  drawNodesWithoutReact(editor)
   editor.view.dispatch(editor.state.tr.setMeta(EmojiGlyphPluginKey, max))
   return editor
 }

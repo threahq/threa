@@ -67,6 +67,22 @@ test.describe("Rich Text Editing", () => {
 
       await expect(editor.locator("pre code")).toContainText("const x = 1")
     })
+
+    test("should keep the caret in place when a language is picked", async ({ page }) => {
+      const editor = page.locator("[contenteditable='true']")
+      await editor.click()
+      await page.keyboard.type("``` ")
+      await page.keyboard.type("const x = 1")
+      await page.keyboard.press("ArrowLeft")
+      await page.keyboard.press("ArrowLeft")
+
+      await editor.getByRole("button", { name: /^Code language/ }).click()
+      await page.getByRole("option", { name: "Python" }).click()
+      await expect(editor.getByRole("button", { name: "Code language: Python" })).toBeVisible()
+      await page.keyboard.type("Y")
+
+      await expect(editor.locator("pre code")).toHaveText("const x =Y 1")
+    })
   })
 
   test.describe("Block Formatting - Blockquotes", () => {
@@ -95,6 +111,8 @@ test.describe("Rich Text Editing", () => {
     test("Backspace at the start of a heading turns it into a paragraph", async ({ page }) => {
       const editor = page.locator("[contenteditable='true']")
       await editor.click()
+      await page.keyboard.type("Intro")
+      await page.keyboard.press("Shift+Enter")
       await page.keyboard.type("# Heading One")
       await expect(editor.locator("h1")).toHaveText("Heading One")
 

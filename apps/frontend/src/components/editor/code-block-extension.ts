@@ -12,4 +12,4 @@ export const CodeBlockExtension = CodeBlock.extend({
   addProseMirrorPlugins() {
     return [...(this.parent?.() ?? []), codeBlockHighlightPlugin(this.name)]
   },
-}).configure(codeBlockOptions)
+}).configure({ ...codeBlockOptions, exitOnArrowUp: false })

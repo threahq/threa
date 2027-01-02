@@ -1,9 +1,9 @@
 import { Extension, InputRule, type Editor } from "@tiptap/core"
-import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model"
+import type { ResolvedPos } from "@tiptap/pm/model"
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state"
 import { ReplaceStep } from "@tiptap/pm/transform"
 import { isSuggestionActive } from "../editor-behaviors"
-import { getParentTextBefore } from "../markdown-guards"
+import { getParentTextBefore, oneCharLeafText } from "../markdown-guards"
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -42,21 +42,20 @@ function isTyping(tr: Transaction): boolean {
   return inserted
 }
 
-const SPACE = /[ \u00a0]/
-
-function leafText(leaf: ProseMirrorNode): string {
-  return leaf.type.name === "hardBreak" ? "\n" : "\ufffc"
-}
-
 function wordBefore($pos: ResolvedPos): { from: number; text: string } | null {
-  const text = /\S+$/.exec($pos.parent.textBetween(0, $pos.parentOffset, undefined, leafText))?.[0]
+  const text = /\S+$/.exec($pos.parent.textBetween(0, $pos.parentOffset, undefined, oneCharLeafText))?.[0]
   return text ? { from: $pos.pos - text.length, text } : null
 }
 
 function startsWord($pos: ResolvedPos): boolean {
   const { parent, parentOffset } = $pos
-  const before = parent.textBetween(Math.max(0, parentOffset - 1), parentOffset, undefined, leafText)
-  const after = parent.textBetween(parentOffset, Math.min(parent.content.size, parentOffset + 1), undefined, leafText)
+  const before = parent.textBetween(Math.max(0, parentOffset - 1), parentOffset, undefined, oneCharLeafText)
+  const after = parent.textBetween(
+    parentOffset,
+    Math.min(parent.content.size, parentOffset + 1),
+    undefined,
+    oneCharLeafText
+  )
   return !/\S/.test(before) && /\S/.test(after)
 }
 
@@ -66,7 +65,7 @@ function emoticonBefore(
   toEmoji: EmoticonLookup
 ): { from: number; emoji: string } | null {
   const { escaped, typedEnd } = EmoticonPluginKey.getState(state) ?? { escaped: null, typedEnd: null }
-  if (typedEnd !== state.selection.from) return null
+  if (typedEnd === null) return null
   const $pos = state.doc.resolve(pos)
   if ($pos.parent.type.spec.code || $pos.marks().some((mark) => mark.type.spec.code)) return null
   if ((getParentTextBefore($pos).split("`").length - 1) % 2 === 1) return null
@@ -92,7 +91,7 @@ export const EmoticonExtension = Extension.create<EmoticonExtensionOptions>({
         () =>
         ({ state, tr, dispatch }) => {
           if (!state.selection.empty) return false
-          return replaceEmoticon(state, tr, state.selection.from, "", toEmoji, dispatch !== undefined)
+          return replaceEmoticon(state, tr, state.selection.from, toEmoji, dispatch !== undefined)
         },
       keepEmoticon:
         () =>
@@ -109,14 +108,10 @@ export const EmoticonExtension = Extension.create<EmoticonExtensionOptions>({
     return [
       new InputRule({
         find: /\S[ \u00a0]$/,
-        handler: ({ state, match }) => {
+        handler: ({ state }) => {
           if (!state.selection.empty) return null
           const caret = state.selection.from
-          const spaceInDoc = SPACE.test(state.doc.textBetween(Math.max(0, caret - 1), caret, "\n", leafText))
-          const converted = spaceInDoc
-            ? replaceEmoticon(state, state.tr, caret - 1, "", toEmoji, true)
-            : replaceEmoticon(state, state.tr, caret, match[0].slice(-1), toEmoji, true)
-          return converted ? undefined : null
+          return replaceEmoticon(state, state.tr, caret - 1, toEmoji, true) ? undefined : null
         },
       }),
     ]
@@ -180,12 +175,11 @@ function replaceEmoticon(
   state: EditorState,
   tr: Transaction,
   pos: number,
-  suffix: string,
   toEmoji: EmoticonLookup,
   apply: boolean
 ): boolean {
   const found = emoticonBefore(state, pos, toEmoji)
   if (!found) return false
-  if (apply) tr.replaceWith(found.from, pos, state.schema.text(found.emoji + suffix, state.doc.resolve(pos).marks()))
+  if (apply) tr.replaceWith(found.from, pos, state.schema.text(found.emoji, state.doc.resolve(pos).marks()))
   return true
 }

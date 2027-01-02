@@ -87,7 +87,7 @@ function mountEditor(initial?: JSONContent) {
 
   const editor = ref.current!.getEditor()!
   const dropAt = (pos: number) => {
-    editor.view.posAtCoords = () => ({ pos, inside: -1 })
+    editor.view.posAtCoords = () => ({ pos, inside: -1, affinity: 0 })
   }
   dropAt(1)
   return { editor, dropAt, getContent: () => editor.getJSON() }

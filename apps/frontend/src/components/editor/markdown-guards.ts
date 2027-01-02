@@ -1,5 +1,9 @@
-import type { ResolvedPos } from "@tiptap/pm/model"
+import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model"
 import type { EditorState } from "@tiptap/pm/state"
+
+export function oneCharLeafText(leaf: ProseMirrorNode): string {
+  return leaf.type.name === "hardBreak" ? "\n" : "\ufffc"
+}
 
 export function getParentTextBefore($pos: ResolvedPos): string {
   return $pos.parent.textBetween(0, $pos.parentOffset, undefined, "\ufffc")

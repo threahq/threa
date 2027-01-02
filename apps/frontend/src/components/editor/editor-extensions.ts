@@ -11,7 +11,7 @@ import { BlockIdAttribute, TaskList, ThreaHeading, ThreaLink, ThreaTable } from 
 import { TaskItemExtension } from "./task-list-extension"
 import { AtomAwareBold, AtomAwareItalic, AtomAwareStrike, AtomAwareCode } from "./atom-aware-marks"
 
-import Blockquote from "@tiptap/extension-blockquote"
+import { BlockquoteExtension } from "./blockquote-extension"
 import BulletList from "@tiptap/extension-bullet-list"
 import OrderedList from "@tiptap/extension-ordered-list"
 import ListItem from "@tiptap/extension-list-item"
@@ -124,7 +124,7 @@ function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface
     ListItem,
     TaskList,
     TaskItemExtension,
-    Blockquote,
+    BlockquoteExtension,
     HorizontalRule,
     CodeBlockExtension,
 

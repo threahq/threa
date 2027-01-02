@@ -68,7 +68,10 @@ export function useSuggestion<T>(config: UseSuggestionConfig<T>): UseSuggestionR
       const search = searchItemsRef.current
       if (search) {
         latestQueryRef.current = query
-        return search(query)
+        return search(query).catch((error) => {
+          if (latestQueryRef.current === query) latestQueryRef.current = null
+          throw error
+        })
       }
       const items = getItemsRef.current?.() ?? []
       const filter = filterItemsRef.current
@@ -77,23 +80,11 @@ export function useSuggestion<T>(config: UseSuggestionConfig<T>): UseSuggestionR
     []
   )
 
-  const onStart = useCallback(
+  const show = useCallback(
     (props: SuggestionProps<T>) => {
-      editorRef.current = props.editor
-      setPopupVisible(props.editor, rendersEmptyState || props.items.length > 0)
-      setState({
-        items: props.items,
-        query: props.query,
-        clientRect: props.clientRect ?? null,
-        command: props.command,
-      })
-    },
-    [setPopupVisible, rendersEmptyState]
-  )
-
-  const onUpdate = useCallback(
-    (props: SuggestionProps<T>) => {
+      if (props.loading) return
       if (searchItemsRef.current && props.query !== latestQueryRef.current) return
+      editorRef.current = props.editor
       setPopupVisible(props.editor, rendersEmptyState || props.items.length > 0)
       setState({
         items: props.items,
@@ -149,13 +140,13 @@ export function useSuggestion<T>(config: UseSuggestionConfig<T>): UseSuggestionR
     () => ({
       items: getSuggestionItems,
       render: () => ({
-        onStart,
-        onUpdate,
+        onStart: show,
+        onUpdate: show,
         onExit,
         onKeyDown,
       }),
     }),
-    [getSuggestionItems, onStart, onUpdate, onExit, onKeyDown]
+    [getSuggestionItems, show, onExit, onKeyDown]
   )
 
   const renderSuggestionList = useCallback(() => {

@@ -621,7 +621,7 @@ describe("DocPaneBody", () => {
         DOC_FRAGMENT
       )
       mount()
-      await waitFor(() => expect(proseMirror().textContent).toBe("Milk"))
+      await waitFor(() => expect(proseMirror().querySelector("p")).toHaveTextContent(/^Milk$/))
     }
 
     it("should undo and redo a ticked box from the buttons, without focusing the editor", async () => {
