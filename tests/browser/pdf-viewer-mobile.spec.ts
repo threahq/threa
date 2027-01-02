@@ -16,7 +16,7 @@ for (const fixture of ["scanned-fax.pdf", "scanned-jpeg2000.pdf"]) {
     await expect(send).toBeEnabled({ timeout: 30_000 })
     await send.click()
 
-    await page.getByRole("button", { name: new RegExp(`^${fixture}`) }).click({ timeout: 30_000 })
+    await page.getByRole("button", { name: new RegExp(`^${fixture} [\\d.]+ KB`) }).click({ timeout: 30_000 })
     const canvas = page.locator("[data-gallery-text-viewer] canvas")
     await expect(canvas).toBeVisible({ timeout: 30_000 })
 
