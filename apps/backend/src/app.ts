@@ -39,8 +39,7 @@ interface CreateAppOptions {
   queryCounter?: QueryCounter
 }
 
-/** Largest JSON body over HTTP, and largest Socket.io message: bot runtimes send the same writes over either. */
-export const MAX_REQUEST_BYTES = 10 * 1024 * 1024
+export const MAX_INBOUND_PAYLOAD_BYTES = 10 * 1024 * 1024
 
 export function createApp(options: CreateAppOptions): Express {
   const app = express()
@@ -117,8 +116,8 @@ export function createApp(options: CreateAppOptions): Express {
     })
   )
   app.use(cookieParser())
-  const jsonParser = express.json({ limit: MAX_REQUEST_BYTES })
-  const urlencodedParser = express.urlencoded({ extended: true, limit: MAX_REQUEST_BYTES })
+  const jsonParser = express.json({ limit: MAX_INBOUND_PAYLOAD_BYTES })
+  const urlencodedParser = express.urlencoded({ extended: true, limit: MAX_INBOUND_PAYLOAD_BYTES })
   const ownsBodyParser = (req: Request) => isInboundWebhookUrl(req.url) || isPushReceiptPath(req.path)
   app.use((req, res, next) => (ownsBodyParser(req) ? next() : jsonParser(req, res, next)))
   app.use((req, res, next) => (ownsBodyParser(req) ? next() : urlencodedParser(req, res, next)))

@@ -55,7 +55,7 @@ Then run `/reload` in Pi, or start a new session, and `/remote-control configure
 
 Coming from the old install script? Remove its copy first so only one copy loads: `rm -rf ~/.pi/agent/extensions/threa-remote`.
 
-Working on the extension itself? Run `bun install` in `extensions/pi-remote`, then `pi install /ABSOLUTE/PATH/TO/threa/extensions/pi-remote`. Pi loads `src/threa-remote.ts` straight from the checkout.
+Working on the extension itself? Run `bun install` in `extensions/bot-runtime-client`, `extensions/harness-client` and `extensions/pi-remote`, then `pi install /ABSOLUTE/PATH/TO/threa/extensions/pi-remote`. Pi loads `src/threa-remote.ts` straight from the checkout.
 
 For harness-managed sessions, `/kick` in the linked scratchpad asks harnessd to send Enter to the session's recorded tmux pane, useful when Pi is waiting on a blocking prompt. `/reconnect [--force]` is offered only to a live, linked Pi running in tmux; it acknowledges first, then asks harnessd to replace the pane process and resume the same Pi session. `--force` may bypass only local Pi activity; an owned pending Threa invocation always fails closed and must be cleared with `/stop` first. The command cannot recover a disconnected runtime. Direct `harnessd reconnect` for Pi has no activity signal, so `--force` is currently inert there; this intentionally does not add IPC, status reporting, or another supervisor.
 

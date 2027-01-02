@@ -241,7 +241,6 @@ describe("bot-runtime /bot WebSocket transport (e2e)", () => {
       await connect(socket)
       await sendHello(socket, { instanceId: linked.instanceId, runtimeSessionId: linked.runtimeSessionId })
 
-      // Unknown invocation: a write error proves the batch arrived and passed validation.
       const ack: { ok: boolean; code?: string } = await socket.timeout(10_000).emitWithAck("bot:invocation:steps", {
         invocationId: "botinv_unknown",
         instanceId: linked.instanceId,

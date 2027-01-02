@@ -35,8 +35,8 @@
     "pack": "bun run build && cd dist && npm pack --pack-destination .."
   },
   "dependencies": {
-    "@threahq/harness-client": "file:../harness-client",
-    "@threahq/remote-session": "file:../remote-session"
+    "@threahq/harness-client": "link:../harness-client",
+    "@threahq/remote-session": "link:../remote-session"
   },
   "devDependencies": {
     "@types/bun": "latest",

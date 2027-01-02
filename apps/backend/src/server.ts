@@ -1,7 +1,7 @@
 import { createServer, Server } from "http"
 import { Server as SocketIOServer } from "socket.io"
 import { createAdapter } from "@socket.io/postgres-adapter"
-import { createApp, MAX_REQUEST_BYTES } from "./app"
+import { createApp, MAX_INBOUND_PAYLOAD_BYTES } from "./app"
 import { DelegationService, createDelegationExpirySweep, validateDelegationContextRefs } from "./features/delegations"
 import { DecisionService, createDecisionExpirySweep } from "./features/decisions"
 import { SubagentService, createSubagentExpirySweep, startSubagent, resolveSubagentModels } from "./features/subagents"
@@ -953,7 +953,7 @@ export async function startServer(): Promise<ServerInstance> {
   server.headersTimeout = 66_000
   const io = new SocketIOServer(server, {
     path: "/socket.io/",
-    maxHttpBufferSize: MAX_REQUEST_BYTES,
+    maxHttpBufferSize: MAX_INBOUND_PAYLOAD_BYTES,
     cors: {
       origin: createCorsOriginChecker(config.corsAllowedOrigins),
       credentials: true,

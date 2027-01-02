@@ -41,8 +41,8 @@
     "pack": "bun run build && cd dist && npm pack --pack-destination .."
   },
   "dependencies": {
-    "@threahq/bot-runtime-client": "file:../bot-runtime-client",
-    "@threahq/remote-session": "file:../remote-session",
+    "@threahq/bot-runtime-client": "link:../bot-runtime-client",
+    "@threahq/remote-session": "link:../remote-session",
     "socket.io-client": "^4.8.1"
   },
   "devDependencies": {

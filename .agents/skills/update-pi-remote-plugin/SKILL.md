@@ -15,4 +15,4 @@ The adapter is `extensions/pi-remote/src/threa-remote.ts`; `extensions/pi-remote
    - Threa-owned invocation rows are the work trigger, never polling stream messages.
 5. Verify with `bun run --cwd extensions/pi-remote test` (plaintext and sealed suites). If a backend contract changed, run its backend tests too.
 
-Optional smoke check: remove any `npm:@threahq/pi-remote` install or old `~/.pi/agent/extensions/threa-remote` copy, then `(cd extensions/pi-remote && bun install) && pi install "$PWD/extensions/pi-remote"`, and in Pi run `/reload` then `/remote-control status`.
+Optional smoke check: remove any `npm:@threahq/pi-remote` install or old `~/.pi/agent/extensions/threa-remote` copy, then `for e in bot-runtime-client harness-client pi-remote; do bun install --cwd extensions/$e; done; pi install "$PWD/extensions/pi-remote"`, and in Pi run `/reload` then `/remote-control status`.
