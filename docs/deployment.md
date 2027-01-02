@@ -82,7 +82,7 @@ The `admin.threa.io` target is mostly cosmetic: its Workers Route intercepts tra
 
 ### Manual deploy
 
-If CI is unavailable, deploy from the app directory: `bunx wrangler deploy --config wrangler.production.toml` for a router, `bun run build && bunx wrangler pages deploy dist --project-name <project> --branch main` for a Pages project (`threa-frontend`, `threa-backoffice`, `threa-public-site`). A manual frontend deploy skips the retained-assets fold CI runs (`apps/frontend/scripts/retain-assets.ts`), so tabs still on the previous build lose their lazy chunks; run that script against the CI cache, or expect "Failed to fetch dynamically imported module" until those tabs update.
+If CI is unavailable, deploy from the app directory: `bunx wrangler deploy --config wrangler.production.toml` for a router, `bun run build && bunx wrangler pages deploy dist --project-name <project> --branch main` for a Pages project (`threa-frontend`, `threa-backoffice`, `threa-public-site`). A manual frontend deploy skips the retained-assets fold CI runs (`apps/frontend/scripts/retain-assets.ts`), so tabs still on the previous build lose their lazy chunks; download the `frontend-retained-assets` artifact from the latest Deploy Cloudflare run, unpack its tar into `apps/frontend` and run that script before deploying, or expect "Failed to fetch dynamically imported module" until those tabs update.
 
 ## Environment
 
