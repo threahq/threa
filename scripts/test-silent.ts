@@ -354,8 +354,10 @@ function parseVitestJson(content: string): ParseResult {
   const passed = Number(data.numPassedTests ?? Math.max(0, total - failed - skipped))
 
   const failures: FailureCase[] = []
+  const infraErrors: string[] = []
   for (const suiteResult of data.testResults ?? []) {
     const file = String(suiteResult.name ?? "")
+    if (suiteResult.status === "failed" && suiteResult.message) infraErrors.push(`${file}\n${suiteResult.message}`)
     for (const assertion of suiteResult.assertionResults ?? []) {
       if (assertion.status !== "failed") continue
       const failureMessages = Array.isArray(assertion.failureMessages) ? assertion.failureMessages : []
@@ -373,7 +375,7 @@ function parseVitestJson(content: string): ParseResult {
     failed,
     skipped,
     failures,
-    infraErrors: [],
+    infraErrors,
   }
 }
 
@@ -1030,7 +1032,7 @@ async function main(): Promise<number> {
       ]
     }
 
-    await runCaptured(firstPassCommand, config.cwd, stdoutPath, stderrPath, runEnv)
+    const firstPassExit = await runCaptured(firstPassCommand, config.cwd, stdoutPath, stderrPath, runEnv)
 
     let parsed: ParseResult
     if (config.runner === "bun") {
@@ -1042,6 +1044,12 @@ async function main(): Promise<number> {
     }
 
     summarize(parsed)
+
+    if (parsed.failed === 0 && firstPassExit !== 0) {
+      throw new Error(
+        [`${config.runner} exited ${firstPassExit} without a failing test.`, ...parsed.infraErrors].join("\n")
+      )
+    }
 
     if (parsed.failed === 0) {
       cleanup()
