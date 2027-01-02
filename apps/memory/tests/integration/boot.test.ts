@@ -1,23 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createServer } from "node:net"
 import { resolve } from "node:path"
 import type { TestDatabase } from "@threahq/backend-common/test-database"
+import { findTestPort } from "../../../../scripts/lib/test-port"
 import { createTestDatabase } from "../database"
 
 const SERVICE_ROOT = resolve(import.meta.dir, "../..")
 const READY_TIMEOUT_MS = 20_000
-
-async function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const probe = createServer()
-    probe.once("error", reject)
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address()
-      if (!address || typeof address === "string") return reject(new Error("No port assigned"))
-      probe.close(() => resolvePort(address.port))
-    })
-  })
-}
 
 async function waitForReady(url: string, child: Bun.Subprocess): Promise<Response> {
   const deadline = Date.now() + READY_TIMEOUT_MS
@@ -42,7 +30,7 @@ describe("memory service boot", () => {
   })
 
   test("boots on an empty database with stub AI, answers /readyz and /health, and exits 0 on SIGTERM", async () => {
-    const port = await freePort()
+    const port = await findTestPort()
     const child = Bun.spawn(["bun", "src/index.ts"], {
       cwd: SERVICE_ROOT,
       env: { ...process.env, DATABASE_URL: db.connectionString, PORT: String(port), USE_STUB_AI: "true" },
@@ -91,7 +79,7 @@ describe("memory service boot", () => {
     const { TYPESAFE_API_KEY: _typesafe, ...withoutTypesafe } = directKeys
     const child = Bun.spawn(["bun", "src/index.ts"], {
       cwd: SERVICE_ROOT,
-      env: directEnv(await freePort(), withoutTypesafe),
+      env: directEnv(await findTestPort(), withoutTypesafe),
       stdout: "pipe",
       stderr: "pipe",
     })

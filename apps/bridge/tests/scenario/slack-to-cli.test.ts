@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, statSync } from "node:fs"
-import { createServer, type Server } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { sql } from "@threahq/backend-common"
+import { findTestPort } from "../../../../scripts/lib/test-port"
 import { startMemoryTestApp, until, type MemoryTestApp } from "../../../memory/tests/app"
 import { Browser, hiddenField } from "../../../memory/tests/browser"
 import { SLACK_USER_SCOPES } from "../../src/oauth/service"
@@ -35,18 +35,6 @@ interface BinResult {
 
 interface ListedMemo {
   memo: { id: string; title: string }
-}
-
-async function freePorts(): Promise<[number, number]> {
-  const open = () =>
-    new Promise<Server>((resolve) => {
-      const server = createServer()
-      server.listen(0, () => resolve(server))
-    })
-  const servers = [await open(), await open()]
-  const ports = servers.map((server) => (server.address() as { port: number }).port)
-  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))))
-  return [ports[0]!, ports[1]!]
 }
 
 function collectText(stream: ReadableStream<Uint8Array>): { read: () => string; done: Promise<string> } {
@@ -108,7 +96,8 @@ describe("Slack to the memory CLI", () => {
 
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "bridge-scenario-home-"))
-    const [memoryPort, bridgePort] = await freePorts()
+    const memoryPort = await findTestPort()
+    const bridgePort = await findTestPort()
     memoryUrl = `http://127.0.0.1:${memoryPort}`
     bridgeUrl = `http://127.0.0.1:${bridgePort}`
     memoryApp = await startMemoryTestApp("bridge_scenario", {
