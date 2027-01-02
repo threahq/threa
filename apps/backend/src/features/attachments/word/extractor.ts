@@ -1,4 +1,4 @@
-import { OfficeParser } from "officeparser"
+import OfficeParser from "officeparser"
 import WordExtractor from "word-extractor"
 import JSZip from "jszip"
 import type { WordFormat } from "./detector"
@@ -28,7 +28,7 @@ export async function extractDocx(buffer: Buffer): Promise<ExtractionResult> {
     includeRawContent: false,
   })
 
-  const text = ast.toText()
+  const { value: text } = await ast.to("text")
 
   const images = await extractDocxImages(buffer)
 
