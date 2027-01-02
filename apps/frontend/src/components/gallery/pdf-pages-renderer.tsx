@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Document, Page, pdfjs } from "react-pdf"
 import { FileText } from "@/components/icons"
-import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url"
+import pdfWorker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"
+import { PdfDecoderFactory } from "@/lib/pdf-decoders"
 import "react-pdf/dist/Page/AnnotationLayer.css"
 import "react-pdf/dist/Page/TextLayer.css"
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker
+
+const PDF_OPTIONS = { BinaryDataFactory: PdfDecoderFactory }
 
 interface PdfPagesRendererProps {
   url: string
@@ -75,6 +78,8 @@ export default function PdfPagesRenderer({ url, filename, variant }: PdfPagesRen
       {containerWidth !== null ? (
         <Document
           file={file}
+          options={PDF_OPTIONS}
+          suspense={false}
           onLoadSuccess={({ numPages }) => setPageCount(numPages)}
           onLoadError={() => setErrored(true)}
           loading={
