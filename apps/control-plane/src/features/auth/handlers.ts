@@ -32,7 +32,7 @@ const loginQuerySchema = z.object({
 })
 
 const callbackSourceSchema = z
-  .object({ code: z.unknown(), state: z.unknown() })
+  .object({ code: z.unknown().optional(), state: z.unknown().optional() })
   .catch({ code: undefined, state: undefined })
 
 const callbackSchema = z.object({

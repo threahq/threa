@@ -10,10 +10,13 @@ function feedLimit(raw: unknown): number {
   return Number.isFinite(requested) ? Math.min(Math.max(requested, 1), 100) : DEFAULT_FEED_LIMIT
 }
 
-const queryFlag = z.unknown().transform((value) => value === "true")
+const queryFlag = z
+  .unknown()
+  .optional()
+  .transform((value) => value === "true")
 
 export const activityFeedQuerySchema = z.object({
-  limit: z.unknown().transform(feedLimit),
+  limit: z.unknown().optional().transform(feedLimit),
   cursor: optionalQueryString,
   unreadOnly: queryFlag,
   mineOnly: queryFlag,

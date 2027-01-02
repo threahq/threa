@@ -28,7 +28,10 @@ const updateBudgetSchema = z
 const userLimitsParamsSchema = z.object({ userId: z.string().min(1) })
 
 export const recentUsageQuerySchema = z.object({
-  limit: z.unknown().transform((raw) => Math.min(Math.max(1, parseInt(String(raw)) || 50), 100)),
+  limit: z
+    .unknown()
+    .optional()
+    .transform((raw) => Math.min(Math.max(1, parseInt(String(raw)) || 50), 100)),
 })
 
 const setUserLimitsSchema = z

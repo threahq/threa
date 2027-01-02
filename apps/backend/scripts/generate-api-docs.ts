@@ -44,12 +44,20 @@ function stripDateTimePatterns(obj: unknown): unknown {
   return obj
 }
 
+function expandTypeArrays(obj: unknown): unknown {
+  if (Array.isArray(obj)) return obj.map(expandTypeArrays)
+  if (obj === null || typeof obj !== "object") return obj
+  const { type, ...rest } = obj as Record<string, unknown>
+  if (Array.isArray(type)) return { anyOf: type.map((name) => ({ type: name })), ...rest }
+  return Object.fromEntries(Object.entries(obj).map(([key, value]) => [key, expandTypeArrays(value)]))
+}
+
 function zodToJsonSchema(schema: z.ZodType): Record<string, unknown> {
   if (schema instanceof z.ZodVoid) {
     return {}
   }
   const raw = z.toJSONSchema(schema, { unrepresentable: "any" }) as Record<string, unknown>
-  return stripDateTimePatterns(raw) as Record<string, unknown>
+  return expandTypeArrays(stripDateTimePatterns(raw)) as Record<string, unknown>
 }
 
 const TAG_DEFS: { name: string; description: string }[] = [
