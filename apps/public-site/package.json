@@ -16,7 +16,7 @@
     "@threahq/types": "workspace:*",
     "@threahq/user-guide": "workspace:*",
     "astro": "^7.5.3",
-    "katex": "^0.16.47"
+    "katex": "^0.19.2"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

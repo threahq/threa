@@ -85,21 +85,21 @@ export function DailySpendChart({
         </div>
       ) : (
         <ChartContainer config={config} className="aspect-auto h-[260px] w-full">
-          <BarChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
+          <BarChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
             <CartesianGrid vertical={false} strokeDasharray="2 3" strokeOpacity={0.15} />
             <XAxis
               dataKey="date"
               tickFormatter={(value: string) => String(Number(value.slice(8, 10)))}
               tickLine={false}
               axisLine={false}
-              tick={{ fontSize: 10 }}
+              tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
               minTickGap={8}
             />
             <YAxis
               tickFormatter={(v: number) => formatCurrency(v, 0)}
               tickLine={false}
               axisLine={false}
-              tick={{ fontSize: 10 }}
+              tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
               width={56}
             />
             {AI_USAGE_CATEGORIES.map((category) => (
@@ -112,7 +112,7 @@ export function DailySpendChart({
               />
             ))}
             <ChartTooltip
-              cursor={{ fill: "currentColor", fillOpacity: 0.06 }}
+              cursor={{ fill: "currentColor", fillOpacity: 0.06, stroke: "none" }}
               content={
                 <ChartTooltipContent
                   labelFormatter={(_label, payload) => {

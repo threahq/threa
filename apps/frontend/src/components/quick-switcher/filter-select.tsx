@@ -211,7 +211,7 @@ function DateSelect({ type, onSelect }: DateSelectProps) {
 
   return (
     <div className="border rounded-surface bg-popover p-2">
-      <Calendar mode="single" selected={date} onSelect={handleSelect} initialFocus className="p-0" />
+      <Calendar mode="single" selected={date} onSelect={handleSelect} className="p-0" />
     </div>
   )
 }

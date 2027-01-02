@@ -81,6 +81,15 @@ if (typeof globalThis.BroadcastChannel === "undefined") {
   globalThis.BroadcastChannel = TestBroadcastChannel as unknown as typeof BroadcastChannel
 }
 
+Blob.prototype.stream ??= function (this: Blob) {
+  return new ReadableStream({
+    start: async (controller) => {
+      controller.enqueue(new Uint8Array(await this.arrayBuffer()))
+      controller.close()
+    },
+  })
+}
+
 Element.prototype.scrollIntoView = () => {}
 
 Element.prototype.hasPointerCapture ??= () => false

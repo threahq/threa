@@ -133,7 +133,7 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
       </div>
 
       <ChartContainer config={config} className="aspect-auto h-[260px] w-full">
-        <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
+        <AreaChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
           <defs>
             <linearGradient id="actualFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={styles.stroke} stopOpacity={0.28} />
@@ -154,7 +154,7 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
             }}
             tickLine={false}
             axisLine={false}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
             interval={0}
             minTickGap={0}
           />
@@ -165,7 +165,7 @@ export function TrajectoryChart({ metrics, timezone }: { metrics: BudgetMetrics;
             tickFormatter={(v: number) => formatCurrency(v, 0)}
             tickLine={false}
             axisLine={false}
-            tick={{ fontSize: 10 }}
+            tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
             width={56}
           />
 

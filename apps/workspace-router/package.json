@@ -12,7 +12,7 @@
     "@threahq/types": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20260702.1",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@types/bun": "~1.4.5",
     "wrangler": "^4.177.0"
   }
