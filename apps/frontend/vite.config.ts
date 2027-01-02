@@ -195,6 +195,7 @@ export default defineConfig({
       injectRegister: false,
       manifest: false,
       injectManifest: {
+        rollupFormat: "iife",
         globPatterns: isE2ETest ? [] : [`**/*.{${PRECACHE_EXTENSIONS.join(",")}}`],
         globIgnores: [`**/${PRECACHE_IGNORED_FILE}`, ...PRECACHE_IGNORED_ASSETS],
         maximumFileSizeToCacheInBytes: PRECACHE_FILE_LIMIT_BYTES,
@@ -229,17 +230,17 @@ export default defineConfig({
   resolve: {
     dedupe: ["react", "react-dom", "katex"],
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   build: {
     sourcemap: "hidden",
-    rollupOptions: {
+    rolldownOptions: {
       ...(isE2ETest
         ? {
             input: {
-              index: path.resolve(__dirname, "index.html"),
-              composer: path.resolve(__dirname, "browser-fixtures/composer.html"),
+              index: path.resolve(import.meta.dirname, "index.html"),
+              composer: path.resolve(import.meta.dirname, "browser-fixtures/composer.html"),
             },
           }
         : {}),

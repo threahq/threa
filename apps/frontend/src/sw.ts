@@ -2,6 +2,9 @@
 import { PrecacheController, PrecacheRoute } from "workbox-precaching"
 import { NavigationRoute, registerRoute } from "workbox-routing"
 import {
+  appendMessage,
+  formatBody,
+  formatTitle,
   isStreamOnScreen,
   resolveTag,
   resolveRewrapTag,
@@ -9,7 +12,9 @@ import {
   withNotificationActionFailure,
   countNotifiedMessages,
   resolveLatestMessageId,
+  resolveActions,
   resolveClickedAction,
+  resolvePushActionLimit,
 } from "./lib/sw-notification-format"
 import {
   ACCOUNT_ASSERTION_HEADER,
@@ -615,92 +620,85 @@ self.addEventListener("push", (event) => {
     return
   }
 
-  const fmt = import("./lib/sw-notification-format")
   const tag =
     data.workspaceId && data.streamId
       ? resolveTag(data.workspaceId, data.streamId, data.activityType)
       : "threa-notification"
 
   event.waitUntil(
-    Promise.all([fmt, self.clients.matchAll({ type: "window", includeUncontrolled: true }), readVisibleStreams()])
-      .then(
-        async ([
-          { appendMessage, formatTitle, formatBody, resolveActions, resolvePushActionLimit },
-          clients,
+    Promise.all([self.clients.matchAll({ type: "window", includeUncontrolled: true }), readVisibleStreams()])
+      .then(async ([clients, visibleStreams]) => {
+        const focusedClients = clients.filter((c) => c.focused && new URL(c.url).origin === self.location.origin)
+        const viewingThisStream = isStreamOnScreen(
+          focusedClients.map((c) => c.url),
           visibleStreams,
-        ]) => {
-          const focusedClients = clients.filter((c) => c.focused && new URL(c.url).origin === self.location.origin)
-          const viewingThisStream = isStreamOnScreen(
-            focusedClients.map((c) => c.url),
-            visibleStreams,
-            data.workspaceId,
-            data.streamId
-          )
-          if (
-            viewingThisStream &&
-            !dropsSubscriptionOnSilentPush(self.navigator.userAgent) &&
-            (await isDevicePresent())
-          ) {
-            receipt?.settle(PUSH_RECEIPT_STAGES.SUPPRESSED, PUSH_RECEIPT_SUPPRESSION_REASONS.PRESENCE)
-            return
-          }
-          const mayHaveBeenAutoReadWhileAway = viewingThisStream
-          const announced = announcedMessage(data)
-          if (
-            announced &&
-            !mayHaveBeenAutoReadWhileAway &&
-            allowsSilentPushWhileVisible(self.navigator.userAgent) &&
-            (await visiblePageConfirmsRead(clients, announced))
-          ) {
-            receipt?.settle(PUSH_RECEIPT_STAGES.SUPPRESSED, PUSH_RECEIPT_SUPPRESSION_REASONS.READ)
-            return
-          }
-
-          const existing = await self.registration.getNotifications({ tag })
-          const previous = existing[0]?.data as PushData | undefined
-          const messages = appendMessage(previous?.messages ?? [], {
-            authorName: data.authorName,
-            contentPreview: data.contentPreview,
-            emoji: data.emoji,
-          })
-
-          const title = formatTitle(messages, data.streamName, data.activityType)
-          const body = formatBody(messages)
-
-          const options: ExtendedNotificationOptions = {
-            body,
-            icon: data.authorAvatarUrl ?? "/threa-logo-192.png",
-            badge: "/threa-logo-192.png",
-            data: {
-              ...data,
-              messageId: previous?.messageId ?? data.messageId,
-              latestMessageId: resolveLatestMessageId(previous, data),
-              messages,
-            },
-            tag,
-            renotify: true,
-            vibrate: THREA_VIBRATION_PATTERN,
-            actions: resolveActions(data.activityType, data, resolvePushActionLimit(self.navigator.userAgent)),
-          }
-
-          for (const n of existing) n.close()
-
-          await trackNotificationCreation(receipt, self.registration.showNotification(title, options))
-          await syncAppBadge()
-
-          if (data.workspaceId) {
-            await queueBootstrapSync(
-              {
-                workspaceId: data.workspaceId,
-                streamId: data.streamId ?? null,
-                messageId: data.activityType === ActivityTypes.DOC_MENTION ? null : (data.messageId ?? null),
-                workosUserId: data.workosUserId ?? null,
-              },
-              self.registration
-            ).catch(() => {})
-          }
+          data.workspaceId,
+          data.streamId
+        )
+        if (
+          viewingThisStream &&
+          !dropsSubscriptionOnSilentPush(self.navigator.userAgent) &&
+          (await isDevicePresent())
+        ) {
+          receipt?.settle(PUSH_RECEIPT_STAGES.SUPPRESSED, PUSH_RECEIPT_SUPPRESSION_REASONS.PRESENCE)
+          return
         }
-      )
+        const mayHaveBeenAutoReadWhileAway = viewingThisStream
+        const announced = announcedMessage(data)
+        if (
+          announced &&
+          !mayHaveBeenAutoReadWhileAway &&
+          allowsSilentPushWhileVisible(self.navigator.userAgent) &&
+          (await visiblePageConfirmsRead(clients, announced))
+        ) {
+          receipt?.settle(PUSH_RECEIPT_STAGES.SUPPRESSED, PUSH_RECEIPT_SUPPRESSION_REASONS.READ)
+          return
+        }
+
+        const existing = await self.registration.getNotifications({ tag })
+        const previous = existing[0]?.data as PushData | undefined
+        const messages = appendMessage(previous?.messages ?? [], {
+          authorName: data.authorName,
+          contentPreview: data.contentPreview,
+          emoji: data.emoji,
+        })
+
+        const title = formatTitle(messages, data.streamName, data.activityType)
+        const body = formatBody(messages)
+
+        const options: ExtendedNotificationOptions = {
+          body,
+          icon: data.authorAvatarUrl ?? "/threa-logo-192.png",
+          badge: "/threa-logo-192.png",
+          data: {
+            ...data,
+            messageId: previous?.messageId ?? data.messageId,
+            latestMessageId: resolveLatestMessageId(previous, data),
+            messages,
+          },
+          tag,
+          renotify: true,
+          vibrate: THREA_VIBRATION_PATTERN,
+          actions: resolveActions(data.activityType, data, resolvePushActionLimit(self.navigator.userAgent)),
+        }
+
+        for (const n of existing) n.close()
+
+        await trackNotificationCreation(receipt, self.registration.showNotification(title, options))
+        await syncAppBadge()
+
+        if (data.workspaceId) {
+          await queueBootstrapSync(
+            {
+              workspaceId: data.workspaceId,
+              streamId: data.streamId ?? null,
+              messageId: data.activityType === ActivityTypes.DOC_MENTION ? null : (data.messageId ?? null),
+              workosUserId: data.workosUserId ?? null,
+            },
+            self.registration
+          ).catch(() => {})
+        }
+      })
       .catch((error: unknown) => {
         receipt?.settle(PUSH_RECEIPT_STAGES.CREATION_FAILED)
         throw error

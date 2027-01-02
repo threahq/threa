@@ -16,7 +16,7 @@ describe("postHogSourceMapPlugins", () => {
   it("annotates before hashing and exposes maps to both upload boundaries", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "posthog-source-maps-"))
     temporaryDirectories.push(root)
-    await writeFile(path.join(root, "entry.js"), "export const answer = 42\n")
+    await writeFile(path.join(root, "entry.js"), 'document.title = "answer"\n')
 
     const uploadObservations: Array<{ fileName: string; code: string; hasMap: boolean }> = []
     const postHogPlugins = postHogSourceMapPlugins({
@@ -62,7 +62,7 @@ describe("postHogSourceMapPlugins", () => {
       plugins: [...postHogPlugins, integrityPlugin],
       build: {
         outDir: "dist",
-        rollupOptions: { input: path.join(root, "entry.js") },
+        rolldownOptions: { input: path.join(root, "entry.js") },
       },
     })
 
