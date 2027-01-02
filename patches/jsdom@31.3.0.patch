@@ -1,0 +1,31 @@
+diff --git a/lib/jsdom/browser/RenderingScheduler.js b/lib/jsdom/browser/RenderingScheduler.js
+index d23def453b92f71266afc9f76a7a3e1796de146b..b392c26bc2c84a623234e9bf214cf614693d74e5 100644
+--- a/lib/jsdom/browser/RenderingScheduler.js
++++ b/lib/jsdom/browser/RenderingScheduler.js
+@@ -1,5 +1,8 @@
+ "use strict";
+ 
++const realSetTimeout = globalThis.setTimeout;
++const realClearTimeout = globalThis.clearTimeout;
++
+ // Each top-level window and its descendant frames share one rendering opportunity.
+ // https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering
+ module.exports = class RenderingScheduler {
+@@ -32,7 +35,7 @@ module.exports = class RenderingScheduler {
+ 
+   #schedule() {
+     if (this.#timer === null) {
+-      this.#timer = setTimeout(() => this.#updateRendering(), 1000 / 60);
++      this.#timer = realSetTimeout(() => this.#updateRendering(), 1000 / 60);
+     }
+   }
+ 
+@@ -63,7 +66,7 @@ module.exports = class RenderingScheduler {
+ 
+   #stopIfIdle() {
+     if (!this.#styleUpdatePending && this.#pendingFrames.size === 0 && this.#timer !== null) {
+-      clearTimeout(this.#timer);
++      realClearTimeout(this.#timer);
+       this.#timer = null;
+     }
+   }

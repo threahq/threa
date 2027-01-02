@@ -611,6 +611,7 @@
   },
   "patchedDependencies": {
     "react-virtuoso@4.18.5": "patches/react-virtuoso@4.18.5.patch",
+    "jsdom@31.3.0": "patches/jsdom@31.3.0.patch",
     "virtua@0.49.1": "patches/virtua@0.49.1.patch",
   },
   "overrides": {

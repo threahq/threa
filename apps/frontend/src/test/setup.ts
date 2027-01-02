@@ -92,9 +92,9 @@ Blob.prototype.stream ??= function (this: Blob) {
 
 Element.prototype.scrollIntoView = () => {}
 
-Element.prototype.hasPointerCapture ??= () => false
-Element.prototype.setPointerCapture ??= () => {}
-Element.prototype.releasePointerCapture ??= () => {}
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.setPointerCapture = () => {}
+Element.prototype.releasePointerCapture = () => {}
 
 Object.defineProperty(window, "matchMedia", {
   writable: true,
