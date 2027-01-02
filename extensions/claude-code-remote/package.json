@@ -39,10 +39,10 @@
     "@threahq/harness-client": "link:../harness-client",
     "@threahq/remote-session": "link:../remote-session",
     "socket.io-client": "^4.8.4",
-    "zod": "^3.23.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "~1.4.5",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   }
 }
